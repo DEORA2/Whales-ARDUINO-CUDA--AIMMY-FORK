@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/latest"><b>Download the latest release</b></a>
+  <a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest"><b>Download the latest release</b></a>
 </p>
 
 ![Whales home page](readme_assets/whales_home.png)
@@ -20,7 +20,7 @@
 
 ## Current release: v2.6.0
 
-**[v2.6.0: Live view, much lower CPU use, faster detection](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.6.0)**, released 26 November 2026.
+**[v2.6.0: Live view, much lower CPU use, faster detection](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0)**, released 26 November 2026.
 
 | Download | What it's for |
 |---|---|
@@ -39,13 +39,13 @@ On v2.5.6 or later, Whales offers the update itself when it starts, or click **C
 
 | Version | Highlights |
 |---|---|
-| [v2.6.0](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.6.0) | Live view, much lower CPU use, faster detection |
-| [v2.5.9](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.9) | **Arduino (Raw HID)** device option and the built-in **sketch builder** |
-| [v2.5.8](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.8) | Fresher aim, less GPU work (the model only runs on new frames), small app-only updates |
-| [v2.5.7](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.7) | Switchable **Simple layout** |
-| [v2.5.6](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.6) | Automatic update check when Whales starts |
+| [v2.6.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0) | Live view, much lower CPU use, faster detection |
+| [v2.5.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.9) | **Arduino (Raw HID)** device option and the built-in **sketch builder** |
+| [v2.5.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.8) | Fresher aim, less GPU work (the model only runs on new frames), small app-only updates |
+| [v2.5.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.7) | Switchable **Simple layout** |
+| [v2.5.6](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.6) | Automatic update check when Whales starts |
 
-Every release, with its full notes: [Releases](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases).
+Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
@@ -118,7 +118,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 
 ## Install and first run
 
-1. Download `Whales-vX.X.X-Debug-x64.zip` from [Releases](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/latest) (not the "Source code" zip).
+1. Download `Whales-vX.X.X-Debug-x64.zip` from [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest) (not the "Source code" zip).
 2. Extract the **whole** zip to a normal folder. The DLLs and the `runtimes` folder must stay next to the exe.
 3. Run `WhaleCumOrganizer.exe`.
 4. Get going:
