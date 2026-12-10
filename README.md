@@ -18,8 +18,38 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
+## Current release: v2.6.0
+
+**[v2.6.0: Live view, much lower CPU use, faster detection](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.6.0)**, released 26 November 2026.
+
+| Download | What it's for |
+|---|---|
+| `Whales-v2.6.0-Debug-x64.zip` (about 210 MB) | **New installs.** The whole app, including ONNX Runtime and its CUDA provider (CUDA 12 and cuDNN 9 themselves still need installing, see [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.0-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates.** Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime version matches, so you normally never download it by hand. |
+
+On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept.
+
+**New in v2.6.0**
+
+- **Live view on Home:** the **Get set up** card is replaced by what the model sees, live, with a box and confidence on every detection and the target it would aim at highlighted. It never aims, clicks or saves images, and it stops when you leave Home, switch windows or press **Pause**.
+- **Much lower CPU use, faster detection:** ONNX Runtime's worker threads no longer spin while idle. With a 640 model running flat out, detections went from 66 to **110** a second, model time from 14.0 to **8.3 ms** a frame, and Whales' CPU use from about 11 cores to **0.4**.
+- **FPS label fixed:** after a break it no longer reads 0 for the first second of aiming.
+
+**Recent releases**
+
+| Version | Highlights |
+|---|---|
+| [v2.6.0](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.6.0) | Live view, much lower CPU use, faster detection |
+| [v2.5.9](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.9) | **Arduino (Raw HID)** device option and the built-in **sketch builder** |
+| [v2.5.8](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.8) | Fresher aim, less GPU work (the model only runs on new frames), small app-only updates |
+| [v2.5.7](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.7) | Switchable **Simple layout** |
+| [v2.5.6](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases/tag/v2.5.6) | Automatic update check when Whales starts |
+
+Every release, with its full notes: [Releases](https://github.com/DEORA2/AIMMY-2.5.0-ARDUINO-CUDA/releases).
+
 ## Contents
 
+- [Current release: v2.6.0](#current-release-v260)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
@@ -80,8 +110,8 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 - **[.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)** and the **[Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
 - **An NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** installed and on your `PATH`. Without them Whales still runs, but on the CPU, which is much slower.
 - **A mouse device** for aim assist to move your mouse:
-  - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**. Use [sketcher.raggy.cc](https://sketcher.raggy.cc/) to set up and flash the sketch. Whales talks to it over its **COM port**.
-  - Or the same **Arduino Leonardo** running the **mouse_bridge_rawhid** firmware, which Whales controls over **Raw HID** instead of a COM port (pick **Arduino (Raw HID)** on the Device page).
+  - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**, controlled over its **COM port**. Make and upload the sketch with the built-in **sketch builder** (Device → **Make a sketch for your board**), or with [sketcher.raggy.cc](https://sketcher.raggy.cc/).
+  - Or the same **Arduino Leonardo** with a **Raw HID** sketch from the sketch builder, which Whales controls without a COM port (pick **Arduino (Raw HID)** on the Device page).
   - Or an **RP2350** board running compatible HID mouse firmware.
 
   Without a device, the detection and overlays still work, but the mouse won't move.
@@ -270,7 +300,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 |---|---|
 | **Device type** | What sends the mouse movement: **Arduino** (COM port), **Arduino (Raw HID)** or **RP2350**. Picking a HID board connects to it straight away. |
 | **COM ports** (Arduino) | Lists your COM ports with a **Connect** / **Disconnect** button for each. |
-| **Raw HID status** (Arduino (Raw HID)) | Shows whether a Leonardo running the mouse_bridge_rawhid firmware is connected, with a **Reconnect** button. Whales only connects after the board answers a handshake, so a board with the normal COM-port sketch is never sent Raw HID commands. |
+| **Raw HID status** (Arduino (Raw HID)) | Shows whether a Leonardo running a Raw HID sketch from the sketch builder is connected, with a **Reconnect** button. Whales only connects after the board answers a handshake, so a board with the normal COM-port sketch is never sent Raw HID commands. |
 | **RP2350 status** | Shows whether the RP2350 is found, with a **Reconnect** button. |
 | **Send test move** | Nudges your cursor right and back twice, to check the device works. |
 | **Make a sketch for your board** | Opens the **Sketch builder** for an Arduino Leonardo + USB Host Shield. It walks you through it step by step: upload a report logger, read your mouse through the COM port, record each action with its own **Record** button (mouse at rest, left and right button, scroll up and down, move right, left, up and down), then it works out your mouse's report layout (8-bit, 16-bit or packed 12-bit movement, report IDs, button bits, wheel) and generates a pass-through sketch controlled over the **COM port** or **Raw HID**. With the Arduino IDE installed (plus the HID-Project and USB Host Shield Library 2.0 libraries), it compiles and uploads the sketches for you; otherwise save or copy them. **Use it in Whales** then switches the device type to match and connects. |
@@ -316,7 +346,7 @@ Everything is stored in a `bin` folder next to the exe:
 |---|---|
 | **Engine shows CPU** | CUDA 12 or cuDNN 9 is missing or not on your `PATH`. Install both, then restart Whales. |
 | **The mouse doesn't move** | Check the Device page: is the device connected? Use **Send test move**. For Arduino, make sure no other program has the COM port open. |
-| **"Didn't answer the Raw HID handshake"** | The Leonardo is running the normal COM-port sketch. Pick **Arduino** (COM port), or flash the mouse_bridge_rawhid firmware to use Raw HID. |
+| **"Didn't answer the Raw HID handshake"** | The Leonardo is running the normal COM-port sketch. Pick **Arduino** (COM port), or upload a Raw HID sketch from the sketch builder (step 5, **Control over: Raw HID**) to use Raw HID. |
 | **FPS stays at 0** | No model is loaded, aim assist is off, or you aren't holding the aim key. |
 | **No detections, or a black capture** | Switch **Capture method** to GDI+, check the right **Display** is selected, and lower **Minimum confidence**. |
 | **Aim is too fast or swings past targets** | Raise **Sensitivity**, or try the Classic or Ease In-Out path. |
