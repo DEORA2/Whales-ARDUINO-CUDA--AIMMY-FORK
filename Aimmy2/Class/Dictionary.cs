@@ -79,7 +79,9 @@ namespace Whales2.Class
             // New UI: shows the rarely-needed rows marked as advanced
             { "Show Advanced Settings", false },
             // Simple layout: one column, only the main options, quieter header
-            { "Simple Layout", false }
+            { "Simple Layout", false },
+            // RP2350 setup: save the board's firmware before flashing
+            { "RP2350 Backup Firmware", true }
         };
 
         public static Dictionary<string, dynamic> minimizeState = new()
@@ -107,6 +109,9 @@ namespace Whales2.Class
             // Sketch builder (Device page): the board's COM port and how the sketch is controlled
             { "Sketch Board Port", "" },
             { "Sketch Control", "COM port" },
+            // RP2350 setup (Device page): firmware control and the USB-A port's D+ pin
+            { "RP2350 Control", "COM port" },
+            { "RP2350 Host Pin", "GPIO 12 (Waveshare)" },
             { "Tracer Position", "Bottom" },
             { "Movement Path", "Cubic Bezier" },
             { "Image Size", "640" },

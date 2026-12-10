@@ -69,6 +69,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- RP2350 pass-through firmware template, filled in by the RP2350 setup page -->
+		<EmbeddedResource Include="MouseMovementLibraries\SketchBuilder\Rp2350Firmware.ino" LogicalName="Whales.Rp2350Firmware.ino" />
+	</ItemGroup>
+
+	<ItemGroup>
 	  <Compile Update="Other\ThemeManager.cs">
 	    <Generator>MSBuild:Compile</Generator>
 	  </Compile>

@@ -7,7 +7,11 @@ using System.IO;
 using System.IO.Ports;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Ellipse = System.Windows.Shapes.Ellipse;
+using Shape = System.Windows.Shapes.Shape;
 using UILibrary;
 using InputLogic;
 using Visuality;
@@ -25,6 +29,7 @@ namespace Whales2
         private const string ControlCom = "COM port";
         private const string ControlRawHid = "Raw HID";
         private static readonly TimeSpan RecordDuration = TimeSpan.FromSeconds(2.5);
+        private const int CountdownSeconds = 5;
 
         private ADropdown? _sketchPortDropdown;
         private ADropdown? _sketchControlDropdown;
@@ -41,6 +46,21 @@ namespace Whales2
         private readonly List<Button> _recordButtons = new();
         private MouseReportLayout? _layout;
         private int _reportCount;
+
+        // Recording with a countdown (one action, or every action in a row)
+        private CancellationTokenSource? _recordCts;
+        private bool _recordingAll;
+        private Button? _recordAllButton;
+        private BoardAnimation? _sketchBoard;
+        private Border? _livePanel;
+        private TextBlock? _liveStep, _liveTitle, _liveText, _liveCount;
+        private Ellipse? _liveRing;
+        private const double LiveRingSize = 86, LiveRingThickness = 6;
+
+        // "Set it all up": logger → record → pass-through sketch, with no clicking in between
+        private bool _autoSetupRunning;
+        private TaskCompletionSource<Key>? _keyChoice;   // R / Enter while the panel asks
+        private enum RecordOutcome { Good, Problem, Stopped, NoReports, NotReading }
 
         private static readonly (CaptureStep Step, string Instruction)[] RecordSteps =
         {
@@ -69,6 +89,9 @@ namespace Whales2
             var intro = new CardBuilder(this, "Make a sketch for your board",
                 "For an Arduino Leonardo with a USB Host Shield: your real mouse plugs into the shield and passes through, and Whales can move it. " +
                 "Record your mouse once, then generate a sketch controlled over the COM port or Raw HID.");
+            _sketchBoard = new BoardAnimation(BoardKind.ArduinoLeonardo);
+            _sketchBoard.SetState(BoardState.Idle, "Arduino Leonardo + USB Host Shield", "Your mouse plugs into the shield, the Leonardo plugs into your PC");
+            intro.AddElement(_sketchBoard);
             intro.AddElement(Paragraph(ide
                 ? "Arduino IDE found: Whales can compile and upload the sketches for you. It needs the HID-Project and USB Host Shield Library 2.0 libraries installed."
                 : "No Arduino IDE found: you can still save each sketch and upload it with the Arduino IDE yourself (board: Arduino Leonardo). It needs the HID-Project and USB Host Shield Library 2.0 libraries."));
@@ -79,11 +102,16 @@ namespace Whales2
 
             // 1. Report logger
             var logger = new CardBuilder(this, "1. Upload the report logger",
-                "A small sketch that prints what your mouse sends. Plug your mouse into the USB Host Shield first.");
+                "A small sketch that prints what your mouse sends. While it's on the board your mouse doesn't move the cursor, so " +
+                "\"Set it all up\" does every step in one go: logger, recording, then your sketch. Plug your mouse into the USB Host Shield first.");
             var loggerButtons = ButtonRow(
-                MakeButton("Upload report logger", () => _ = UploadSketchAsync("whales_report_logger", SketchTemplates.ReportLogger, _loggerStatus!, afterUpload: null), primary: true),
+                MakeButton("Set it all up", () => _ = AutoSetupAsync(), primary: true),
+                MakeButton("Upload logger only", () => _ = UploadSketchAsync("whales_report_logger", SketchTemplates.ReportLogger, _loggerStatus!, afterUpload: null)),
+                MakeButton("Basic sketch", () => _ = UploadBasicSketchAsync(confirm: true)),
                 MakeButton("Save .ino…", () => SaveSketchAs("whales_report_logger", SketchTemplates.ReportLogger)));
             logger.AddElement(loggerButtons);
+            logger.AddElement(Paragraph("Basic sketch: works with any mouse straight away, without recording (3 buttons, wheel, 8-bit movement). " +
+                "Handy to get your mouse back, or if recording doesn't work out."));
             _loggerStatus = Paragraph("");
             logger.AddElement(_loggerStatus);
             root.Children.Add(logger.Root);
@@ -101,7 +129,11 @@ namespace Whales2
 
             // 3. Record each action
             var record = new CardBuilder(this, "3. Record each action",
-                $"Press Record, then do the action until it finishes ({RecordDuration.TotalSeconds:0.#} s). Any order; record again to replace one.");
+                $"Record everything walks through every action with a {CountdownSeconds}-second countdown before each, so one mouse is enough. " +
+                $"Or record a single action again with its own button. Esc stops.");
+            _recordAllButton = MakeButton("Record everything", () => _ = RecordEverythingAsync(), primary: true);
+            record.AddElement(ButtonRow(_recordAllButton));
+            record.AddElement(BuildLivePanel());
             foreach (var (step, instruction) in RecordSteps)
                 record.AddElement(MakeRecordRow(step, instruction));
             root.Children.Add(record.Root);
@@ -164,6 +196,22 @@ namespace Whales2
             };
             make.AddElement(_sketchPreview);
             root.Children.Add(make.Root);
+
+            // Esc stops a recording (the mouse may be in the shield, so the keyboard is the easy way)
+            PreviewKeyDown += (_, e) =>
+            {
+                if (_currentPage != SketchPage) return;
+                if (e.Key == Key.Escape && _recordCts != null)
+                {
+                    _recordCts.Cancel();
+                    e.Handled = true;
+                }
+                else if (_keyChoice != null && e.Key is Key.R or Key.Enter or Key.Escape)
+                {
+                    _keyChoice.TrySetResult(e.Key);
+                    e.Handled = true;
+                }
+            };
 
             RefreshSketchPorts();
             return MakeScrollPage(root);
@@ -269,19 +317,20 @@ namespace Whales2
             }
         }
 
-        /// <summary>Compiles and uploads a sketch to the board's port with the Arduino IDE (after asking).</summary>
-        private async Task UploadSketchAsync(string name, string code, TextBlock status, Action? afterUpload)
+        /// <summary>Compiles and uploads a sketch to the board's port with the Arduino IDE (after asking, unless the
+        /// user already agreed to it). True when it's on the board.</summary>
+        private async Task<bool> UploadSketchAsync(string name, string code, TextBlock status, Action? afterUpload, bool confirm = true)
         {
             string? port = SketchPort;
-            if (string.IsNullOrEmpty(port)) { status.Text = "Pick the board's COM port at the top first."; return; }
+            if (string.IsNullOrEmpty(port)) { status.Text = "Pick the board's COM port at the top first."; return false; }
             if (!ArduinoUploader.IsAvailable)
             {
                 status.Text = "No Arduino IDE found. Use \"Save .ino…\" and upload it with the Arduino IDE.";
-                return;
+                return false;
             }
-            if (MessageBox.Show($"Upload {name} to the board on {port}?\n\nThis replaces the sketch currently on that board.",
+            if (confirm && MessageBox.Show($"Upload {name} to the board on {port}?\n\nThis replaces the sketch currently on that board.",
                     "Sketch builder", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
+                return false;
 
             // The port must be free: stop reading the mouse, and disconnect Whales' own COM connection to it
             StopReading();
@@ -289,20 +338,26 @@ namespace Whales2
             if (UsesArduinoHid) { MouseManager.ArduinoHid?.Dispose(); MouseManager.ArduinoHid = null; UpdateHidStatus(); }
 
             status.Text = $"Compiling and uploading to {port}… (this takes up to a minute)";
+            _sketchBoard?.SetState(BoardState.Uploading, $"Uploading {name}", $"Compiling and sending it to the board on {port}");
             string ino = ArduinoUploader.Save(name, code);
             var outcome = await ArduinoUploader.RunAsync(ino, port);
             if (outcome.Success)
             {
                 status.Text = $"Uploaded to {port}. Saved a copy at {ino}";
+                _sketchBoard?.SetState(BoardState.Done, $"Uploaded {name}", $"The board on {port} is running it now");
                 afterUpload?.Invoke();
+                RefreshSketchPorts();
+                return true;
             }
             else
             {
                 var lines = outcome.Output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
                 var errors = lines.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
                 status.Text = "Upload failed: " + string.Join(" | ", errors.Count > 0 ? errors : lines.TakeLast(3));
+                _sketchBoard?.SetState(BoardState.Error, "Upload failed", "See the message under the buttons");
             }
             RefreshSketchPorts(); // the Leonardo's port can change while it resets
+            return false;
         }
 
         private void ToggleReading()
@@ -323,6 +378,7 @@ namespace Whales2
                 _reportCount = 0;
                 _readStatus!.Text = $"Reading {port}… move or click your mouse. If nothing shows, upload the report logger (step 1).";
                 _readButton!.Content = "Stop reading";
+                _sketchBoard?.SetState(BoardState.Live, $"Reading your mouse on {port}", "Each dot is a report from your mouse");
             }
             catch (Exception ex)
             {
@@ -332,8 +388,11 @@ namespace Whales2
 
         private void StopReading()
         {
+            _recordCts?.Cancel();
             var capture = _capture;
             _capture = null;
+            if (capture != null && _sketchBoard?.State == BoardState.Live)
+                _sketchBoard.SetState(BoardState.Idle, "Arduino Leonardo + USB Host Shield", "Not reading");
             capture?.Dispose();
             if (_readButton != null) _readButton.Content = "Start reading";
             if (_readStatus != null && capture != null) _readStatus.Text = "Stopped reading.";
@@ -348,41 +407,360 @@ namespace Whales2
             }
             Dispatcher.BeginInvoke(() =>
             {
+                _sketchBoard?.Pulse();
                 if (_latestReport != null)
                     _latestReport.Text = $"Latest report ({_reportCount}): " + string.Join(" ", report.Select(b => b.ToString("X2")));
             });
         }
 
+        /// <summary>Records one action again, after the countdown.</summary>
         private async Task RecordStepAsync(CaptureStep step)
         {
             if (_capture == null) { _stepStatus[step].Text = "Start reading first (step 2)"; return; }
-            if (_recordingStep != null) return;
+            if (_recordCts != null) return;
+
+            var cts = new CancellationTokenSource();
+            _recordCts = cts;
+            SetRecordingUi(busy: true);
+            try
+            {
+                int index = Array.FindIndex(RecordSteps, s => s.Step == step) + 1;
+                ShowLive(LiveMode.Countdown, $"Action {index}", $"Get ready: {MouseReportAnalyzer.StepTitle(step)}", "", CountdownSeconds.ToString());
+                ScrollLivePanelIntoView();
+                bool ok = await RecordWithCountdownAsync(step, index, cts.Token);
+                AnalyzeRecordings();
+                ShowLive(ok ? LiveMode.Done : LiveMode.Problem, "",
+                    ok ? $"{MouseReportAnalyzer.StepTitle(step)} recorded" : "Nothing came from the board",
+                    ok ? (_layout != null ? "Your mouse's layout is ready: make your sketch in step 5." : "") : "Check that your mouse is plugged into the shield, then try again.");
+            }
+            catch (OperationCanceledException)
+            {
+                _stepStatus[step].Text = _captures.ContainsKey(step) ? _stepStatus[step].Text : "Not recorded";
+                ShowLive(LiveMode.Problem, "", "Stopped", "");
+            }
+            finally
+            {
+                _recordCts = null;
+                SetRecordingUi(busy: false);
+                RestoreSketchBoard();
+            }
+        }
+
+        /// <summary>Records every action in a row: waits for the mouse to show up through the shield, then a
+        /// countdown before each action. One mouse is enough: nothing needs clicking until it's done.</summary>
+        private async Task<RecordOutcome> RecordEverythingAsync()
+        {
+            if (_recordCts != null) { _recordCts.Cancel(); return RecordOutcome.Stopped; }
+            if (_capture == null)
+            {
+                ToggleReading();   // start reading on the board's port
+                if (_capture == null)
+                {
+                    ShowLive(LiveMode.Problem, "", "Couldn't start reading", _readStatus?.Text ?? "Pick the board's COM port at the top first.");
+                    return RecordOutcome.NotReading;
+                }
+            }
+
+            var cts = new CancellationTokenSource();
+            _recordCts = cts;
+            _recordingAll = true;
+            SetRecordingUi(busy: true);
+            try
+            {
+                // 1. Wait until the mouse is plugged into the shield: any report from it will do
+                int seen = _reportCount;
+                ShowLive(LiveMode.Waiting, "Before you start", "Plug your mouse into the USB Host Shield",
+                    "Then click it once. Recording starts by itself when Whales sees your mouse through the board.");
+                ScrollLivePanelIntoView();
+                _sketchBoard?.SetState(BoardState.Waiting, "Waiting for your mouse", "Plug it into the USB Host Shield, then click once");
+                var deadline = DateTime.UtcNow.AddSeconds(90);
+                while (_reportCount == seen)
+                {
+                    if (DateTime.UtcNow > deadline) throw new TimeoutException();
+                    await Task.Delay(100, cts.Token);
+                }
+                await Task.Delay(600, cts.Token);   // let that click finish
+
+                // 2. Every action, each after a countdown
+                int recorded = 0;
+                for (int i = 0; i < RecordSteps.Length; i++)
+                    if (await RecordWithCountdownAsync(RecordSteps[i].Step, i + 1, cts.Token)) recorded++;
+
+                AnalyzeRecordings();
+                bool good = _layout != null;
+                ShowLive(good ? LiveMode.Done : LiveMode.Problem, "",
+                    good ? $"All {RecordSteps.Length} actions recorded"
+                         : recorded == RecordSteps.Length ? "Recorded, but the layout didn't add up" : $"{recorded} of {RecordSteps.Length} actions recorded",
+                    good ? "Your mouse's layout is ready. Make your sketch in step 5 (plug your mouse back into the PC if you need it to click)."
+                         : "Some need recording again: see the rows below and the result in step 4.");
+                _sketchBoard?.SetState(good ? BoardState.Done : BoardState.Error,
+                    good ? "Your mouse is recorded" : "Some actions need recording again",
+                    good ? _layout!.Describe() : "See step 4");
+                return good ? RecordOutcome.Good : RecordOutcome.Problem;
+            }
+            catch (OperationCanceledException)
+            {
+                ShowLive(LiveMode.Problem, "", "Stopped", "Press Record everything to start again. Actions already recorded are kept.");
+                return RecordOutcome.Stopped;
+            }
+            catch (TimeoutException)
+            {
+                ShowLive(LiveMode.Problem, "", "Nothing came from the board",
+                    "Is the report logger uploaded (step 1) and your mouse plugged into the USB Host Shield? Then press Record everything again.");
+                _sketchBoard?.SetState(BoardState.Error, "No reports from the board", "Upload the report logger (step 1), then plug your mouse into the shield");
+                return RecordOutcome.NoReports;
+            }
+            finally
+            {
+                _recordCts = null;
+                _recordingAll = false;
+                SetRecordingUi(busy: false);
+                RestoreSketchBoard();
+            }
+        }
+
+        /// <summary>After recording: the board picture goes back to what's true now (keeps a Done / Problem result).</summary>
+        private void RestoreSketchBoard()
+        {
+            if (_sketchBoard == null || _sketchBoard.State is BoardState.Done or BoardState.Error) return;
+            if (_layout != null)
+                _sketchBoard.SetState(BoardState.Done, "Your mouse is recorded", _layout.Describe());
+            else if (_capture != null)
+                _sketchBoard.SetState(BoardState.Live, "Reading your mouse", "Each dot is a report from your mouse");
+            else
+                _sketchBoard.SetState(BoardState.Idle, "Arduino Leonardo + USB Host Shield", "Not reading");
+        }
+
+        /// <summary>Countdown, then records one action into _captures. False when the board sent nothing.</summary>
+        private async Task<bool> RecordWithCountdownAsync(CaptureStep step, int index, CancellationToken token)
+        {
+            try
+            {
+                return await RecordWithCountdownCoreAsync(step, index, token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Stopped part-way: the row shows what's actually kept, not "Recording…"
+                _stepStatus[step].Text = _captures.TryGetValue(step, out var kept)
+                    ? $"✓ {kept.Count} report{(kept.Count == 1 ? "" : "s")}" : "Not recorded";
+                throw;
+            }
+        }
+
+        private async Task<bool> RecordWithCountdownCoreAsync(CaptureStep step, int index, CancellationToken token)
+        {
+            string title = MouseReportAnalyzer.StepTitle(step);
+            string instruction = RecordSteps.First(s => s.Step == step).Instruction;
+            string stepLabel = _recordingAll ? $"Action {index} of {RecordSteps.Length}" : $"Action {index}";
+            var status = _stepStatus[step];
+
+            StartLiveRing(CountdownSeconds, accent: true);
+            for (int n = CountdownSeconds; n > 0; n--)
+            {
+                ShowLive(LiveMode.Countdown, stepLabel, $"Get ready: {title}", instruction, n.ToString());
+                status.Text = $"Starting in {n}…";
+                _sketchBoard?.SetState(BoardState.Live, $"Get ready: {title}", $"Recording starts in {n}");
+                await Task.Delay(1000, token);
+            }
 
             var buffer = new List<byte[]>();
             lock (_captureLock) { _recordingStep = step; _recordingBuffer = buffer; }
-            foreach (var b in _recordButtons) b.IsEnabled = false;
-
-            var status = _stepStatus[step];
-            var end = DateTime.UtcNow + RecordDuration;
-            while (DateTime.UtcNow < end)
+            try
             {
-                status.Text = $"Recording… {Math.Ceiling((end - DateTime.UtcNow).TotalSeconds):0}";
-                await Task.Delay(200);
+                StartLiveRing(RecordDuration.TotalSeconds, accent: false);
+                ShowLive(LiveMode.Recording, stepLabel, $"Recording: {title}", instruction, "REC");
+                _sketchBoard?.SetState(BoardState.Recording, $"Recording: {title}", instruction);
+                var end = DateTime.UtcNow + RecordDuration;
+                while (DateTime.UtcNow < end)
+                {
+                    status.Text = $"Recording… {Math.Ceiling((end - DateTime.UtcNow).TotalSeconds):0}";
+                    await Task.Delay(100, token);
+                }
+            }
+            finally
+            {
+                lock (_captureLock) { _recordingStep = null; _recordingBuffer = null; }
             }
 
             List<byte[]> recorded;
-            lock (_captureLock) { recorded = buffer.ToList(); _recordingStep = null; _recordingBuffer = null; }
-            foreach (var b in _recordButtons) b.IsEnabled = true;
-
+            lock (_captureLock) recorded = buffer.ToList();
             if (recorded.Count == 0)
             {
                 status.Text = "Nothing received, try again";
-                return;
+                return false;
             }
             _captures[step] = recorded;
             status.Text = $"✓ {recorded.Count} report{(recorded.Count == 1 ? "" : "s")}";
-            AnalyzeRecordings();
+            return true;
         }
+
+        /// <summary>Scrolls so the countdown panel sits well inside the page, not at its bottom edge.</summary>
+        private void ScrollLivePanelIntoView()
+        {
+            if (_livePanel == null) return;
+            _livePanel.UpdateLayout();
+            _livePanel.BringIntoView(new Rect(0, -120, _livePanel.ActualWidth, _livePanel.ActualHeight + 420));
+        }
+
+        private void SetRecordingUi(bool busy)
+        {
+            foreach (var b in _recordButtons) b.IsEnabled = !busy;
+            if (_recordAllButton != null) _recordAllButton.Content = busy ? "Stop (Esc)" : "Record everything";
+        }
+
+        #region Live recording panel
+
+        private enum LiveMode { Waiting, Countdown, Recording, Done, Problem }
+
+        private FrameworkElement BuildLivePanel()
+        {
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+
+            // Countdown ring with the number in the middle
+            var ringHost = new Grid { Width = LiveRingSize, Height = LiveRingSize, Margin = new Thickness(0, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center };
+            ringHost.Children.Add(new Ellipse { Stroke = Res<Brush>("UI.Box"), StrokeThickness = LiveRingThickness });
+            _liveRing = new Ellipse
+            {
+                StrokeThickness = LiveRingThickness,
+                StrokeDashCap = PenLineCap.Round,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new RotateTransform(-90)
+            };
+            _liveRing.SetResourceReference(Shape.StrokeProperty, "ThemeColor");
+            ringHost.Children.Add(_liveRing);
+            _liveCount = new TextBlock
+            {
+                FontFamily = Res<FontFamily>("UIHeadFont"),
+                FontSize = 34,
+                FontWeight = FontWeights.Bold,
+                Foreground = Res<Brush>("UI.Text"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform(1, 1)
+            };
+            ringHost.Children.Add(_liveCount);
+            grid.Children.Add(ringHost);
+
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            _liveStep = MakeSmall("", 11.5);
+            _liveStep.FontWeight = FontWeights.SemiBold;
+            text.Children.Add(_liveStep);
+            _liveTitle = new TextBlock
+            {
+                FontFamily = Res<FontFamily>("UIHeadFont"),
+                FontSize = 19,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Res<Brush>("UI.Text"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 4)
+            };
+            text.Children.Add(_liveTitle);
+            _liveText = MakeSmall("", 13);
+            _liveText.TextWrapping = TextWrapping.Wrap;
+            text.Children.Add(_liveText);
+            Grid.SetColumn(text, 1);
+            grid.Children.Add(text);
+
+            _livePanel = new Border
+            {
+                Background = Res<Brush>("UI.KeyBg"),
+                BorderBrush = Res<Brush>("UI.Box"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(18, 14, 18, 14),
+                Margin = new Thickness(14, 4, 14, 10),
+                Child = grid,
+                Visibility = Visibility.Collapsed
+            };
+            return _livePanel;
+        }
+
+        private void ShowLive(LiveMode mode, string step, string title, string text, string? count = null)
+        {
+            if (_livePanel == null || _liveRing == null || _liveCount == null) return;
+            _livePanel.Visibility = Visibility.Visible;
+            _liveStep!.Text = step;
+            _liveStep.Visibility = string.IsNullOrEmpty(step) ? Visibility.Collapsed : Visibility.Visible;
+            _liveTitle!.Text = title;
+            _liveText!.Text = text;
+
+            string shown = count ?? mode switch
+            {
+                LiveMode.Waiting => "…",
+                LiveMode.Done => "✓",
+                LiveMode.Problem => "!",
+                _ => ""
+            };
+            _liveCount.FontSize = shown.Length > 2 ? 18 : 34;
+            if (_liveCount.Text != shown)
+            {
+                _liveCount.Text = shown;
+                // Pop the new number in
+                var pop = new DoubleAnimation(1.35, 1, TimeSpan.FromMilliseconds(300)) { EasingFunction = new BackEase { Amplitude = 0.4, EasingMode = EasingMode.EaseOut } };
+                Timeline.SetDesiredFrameRate(pop, 30);
+                var scale = (ScaleTransform)_liveCount.RenderTransform;
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+            }
+
+            switch (mode)
+            {
+                case LiveMode.Recording:
+                    _liveRing.Stroke = new SolidColorBrush(Color.FromRgb(0xFF, 0x4D, 0x5E));
+                    _liveCount.Foreground = _liveRing.Stroke;
+                    break;
+                case LiveMode.Done:
+                    StopLiveRing(full: true);
+                    _liveRing.Stroke = new SolidColorBrush(Color.FromRgb(0x3D, 0xDC, 0x84));
+                    _liveCount.Foreground = _liveRing.Stroke;
+                    break;
+                case LiveMode.Problem:
+                    StopLiveRing(full: true);
+                    _liveRing.Stroke = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x3B));
+                    _liveCount.Foreground = _liveRing.Stroke;
+                    break;
+                case LiveMode.Waiting:
+                    StopLiveRing(full: true);
+                    _liveRing.SetResourceReference(Shape.StrokeProperty, "ThemeColor");
+                    _liveCount.Foreground = Res<Brush>("UI.Text");
+                    var breathe = new DoubleAnimation(0.25, 1, TimeSpan.FromSeconds(0.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+                    Timeline.SetDesiredFrameRate(breathe, 30);
+                    _liveRing.BeginAnimation(OpacityProperty, breathe);
+                    break;
+                default:
+                    _liveRing.SetResourceReference(Shape.StrokeProperty, "ThemeColor");
+                    _liveCount.Foreground = Res<Brush>("UI.Text");
+                    break;
+            }
+        }
+
+        /// <summary>The ring empties over the given time (countdown or recording).</summary>
+        private void StartLiveRing(double seconds, bool accent)
+        {
+            if (_liveRing == null) return;
+            _liveRing.BeginAnimation(OpacityProperty, null);
+            _liveRing.Opacity = 1;
+            double circumference = Math.PI * (LiveRingSize - LiveRingThickness) / LiveRingThickness;
+            _liveRing.StrokeDashArray = new DoubleCollection { circumference, circumference * 2 };
+            var drain = new DoubleAnimation(0, circumference, TimeSpan.FromSeconds(seconds));
+            Timeline.SetDesiredFrameRate(drain, 30);
+            _liveRing.BeginAnimation(Shape.StrokeDashOffsetProperty, drain);
+        }
+
+        private void StopLiveRing(bool full)
+        {
+            if (_liveRing == null) return;
+            _liveRing.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
+            _liveRing.BeginAnimation(OpacityProperty, null);
+            _liveRing.Opacity = 1;
+            _liveRing.StrokeDashOffset = 0;
+            if (full) _liveRing.StrokeDashArray = null;
+        }
+
+        #endregion
 
         private void AnalyzeRecordings()
         {
@@ -403,6 +781,8 @@ namespace Whales2
             lines.AddRange(result.Problems.Select(p => "Problem: " + p));
             lines.AddRange(result.Notes);
             if (_layout != null) lines.Add("Looks good. Make your sketch below.");
+            if (_layout != null && !_recordingAll && _recordCts == null)
+                _sketchBoard?.SetState(BoardState.Done, "Your mouse is recorded", _layout.Describe());
             _layoutText.Text = string.Join("\n", lines);
             UpdateSketchPreview();
         }
@@ -415,7 +795,7 @@ namespace Whales2
         }
 
         /// <summary>Switches Whales' device type to match the sketch and connects to the board.</summary>
-        private void UseSketchInWhales()
+        private void UseSketchInWhales(bool navigate = true)
         {
             string method = SketchUsesRawHid ? "Arduino (Raw HID)" : "Arduino";
             if (uiManager.D_MouseMovementMethod != null)
@@ -428,11 +808,173 @@ namespace Whales2
             UpdateHidStatus();
             UpdateStatus();
 
-            ShowPage("Device");
+            if (navigate) ShowPage("Device");
         }
+
+        #region Set it all up
+
+        /// <summary>Uploads the report logger, records the mouse, then uploads the pass-through sketch and connects,
+        /// without needing a click in between: the mouse in the shield doesn't move the cursor while the logger runs.
+        /// If recording is stopped or doesn't work out, the basic sketch goes on so the mouse works again.</summary>
+        private async Task AutoSetupAsync()
+        {
+            if (_autoSetupRunning || _recordCts != null) return;
+            string? port = SketchPort;
+            if (string.IsNullOrEmpty(port)) { _loggerStatus!.Text = "Pick the board's COM port at the top first."; return; }
+            if (!ArduinoUploader.IsAvailable) { _loggerStatus!.Text = "No Arduino IDE found, so Whales can't upload sketches. Install the Arduino IDE first."; return; }
+
+            string control = SketchUsesRawHid ? "Raw HID" : "the COM port";
+            if (MessageBox.Show(
+                    $"Set up the board on {port}?\n\n" +
+                    "1. Uploads the report logger. From here until the end your mouse doesn't move the cursor.\n" +
+                    $"2. Records your mouse: click it once to start, then follow the {CountdownSeconds}-second countdowns on screen.\n" +
+                    $"3. Uploads your pass-through sketch (controlled over {control}; change that in step 5) and connects Whales.\n\n" +
+                    "This replaces the sketch on the board. Press Esc any time to stop: Whales then puts a basic sketch on so your mouse works again.",
+                    "Sketch builder", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            _autoSetupRunning = true;
+            try
+            {
+                // 1. Report logger (Record everything is off while uploading; it doubles as Stop while recording)
+                SetRecordAllEnabled(false);
+                ShowLive(LiveMode.Waiting, "Step 1 of 3", "Uploading the report logger", "Compiling and uploading. This takes up to a minute.");
+                ScrollLivePanelIntoView();
+                if (!await UploadSketchAsync("whales_report_logger", SketchTemplates.ReportLogger, _loggerStatus!, afterUpload: null, confirm: false))
+                {
+                    ShowLive(LiveMode.Problem, "", "Couldn't upload the report logger", _loggerStatus!.Text + " The sketch already on the board is still there.");
+                    return;
+                }
+
+                // 2. Record (again with R if it doesn't work out)
+                while (true)
+                {
+                    SetRecordAllEnabled(true);
+                    var outcome = await StartReadingWithRetryAsync() ? await RecordEverythingAsync() : RecordOutcome.NotReading;
+                    if (outcome == RecordOutcome.Good) break;
+                    if (outcome == RecordOutcome.Stopped || outcome == RecordOutcome.NotReading)
+                    {
+                        await RestoreMouseAsync(outcome == RecordOutcome.Stopped ? "Stopped" : "Couldn't read the board");
+                        return;
+                    }
+
+                    // Didn't work out: R records again, Enter (or waiting) puts the basic sketch on
+                    var key = await AskKeyAsync(_liveTitle?.Text ?? "Recording didn't work out",
+                        "Press R to record everything again, or Enter to put a basic sketch on so your mouse works again.", seconds: 30);
+                    if (key != Key.R)
+                    {
+                        await RestoreMouseAsync("Recording didn't work out");
+                        return;
+                    }
+                }
+
+                // 3. The pass-through sketch
+                SetRecordAllEnabled(false);
+                ShowLive(LiveMode.Waiting, "Step 3 of 3", "Uploading your sketch", $"Your mouse's own layout, controlled over {control}. Up to a minute.");
+                ScrollLivePanelIntoView();
+                if (!await UploadSketchAsync(CurrentSketchName, CurrentSketch()!, _sketchStatus!, afterUpload: null, confirm: false))
+                {
+                    await RestoreMouseAsync("Couldn't upload your sketch");
+                    return;
+                }
+                await ConnectAfterUploadAsync();
+                ShowLive(LiveMode.Done, "", "All set",
+                    $"Your mouse moves the cursor again and Whales is connected over {control}. Use \"Send test move\" on the Device page to check.");
+            }
+            finally
+            {
+                _autoSetupRunning = false;
+                _keyChoice = null;
+                SetRecordAllEnabled(true);
+            }
+        }
+
+        private void SetRecordAllEnabled(bool enabled)
+        {
+            if (_recordAllButton != null) _recordAllButton.IsEnabled = enabled;
+            foreach (var b in _recordButtons) b.IsEnabled = enabled && _recordCts == null;
+        }
+
+        /// <summary>Puts the basic any-mouse sketch on so the mouse works again, and connects Whales to it.</summary>
+        private async Task RestoreMouseAsync(string why)
+        {
+            SetRecordAllEnabled(false);
+            ShowLive(LiveMode.Waiting, "", why + ": putting a basic sketch on",
+                "So your mouse works again. It handles any mouse without recording. Record again any time with \"Set it all up\".");
+            ScrollLivePanelIntoView();
+            if (await UploadBasicSketchAsync(confirm: false))
+                ShowLive(LiveMode.Done, "", "Your mouse works again (basic sketch)",
+                    "The basic sketch is on the board and Whales is connected. Press \"Set it all up\" to record your mouse for the full version.");
+            else
+                ShowLive(LiveMode.Problem, "", "Couldn't upload the basic sketch",
+                    (_loggerStatus?.Text ?? "") + " Plug your mouse into the PC to click, then press \"Basic sketch\" in step 1.");
+        }
+
+        /// <summary>Uploads the basic pass-through sketch (no recording needed), controlled like step 5 says.</summary>
+        private async Task<bool> UploadBasicSketchAsync(bool confirm)
+        {
+            bool rawHid = SketchUsesRawHid;
+            string name = rawHid ? "whales_mouse_basic_rawhid" : "whales_mouse_basic_com";
+            if (!await UploadSketchAsync(name, SketchTemplates.Basic(rawHid), _loggerStatus!, afterUpload: null, confirm)) return false;
+            await ConnectAfterUploadAsync();
+            return true;
+        }
+
+        /// <summary>Waits for the board to come back after an upload, then connects Whales to it.</summary>
+        private async Task ConnectAfterUploadAsync()
+        {
+            string? port = SketchPort;
+            var until = DateTime.UtcNow.AddSeconds(8);
+            while (DateTime.UtcNow < until && (port == null || !SerialPort.GetPortNames().Contains(port)))
+            {
+                await Task.Delay(300);
+                RefreshSketchPorts();
+                port = SketchPort;
+            }
+            await Task.Delay(1500);   // let the sketch start
+            UseSketchInWhales(navigate: false);
+        }
+
+        /// <summary>Starts reading the board; right after an upload its port can take a few seconds to come back.</summary>
+        private async Task<bool> StartReadingWithRetryAsync()
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (_capture == null && DateTime.UtcNow < until)
+            {
+                RefreshSketchPorts();
+                if (SketchPort is string port && SerialPort.GetPortNames().Contains(port))
+                    ToggleReading();
+                if (_capture == null) await Task.Delay(500);
+            }
+            return _capture != null;
+        }
+
+        /// <summary>Shows a question in the panel and waits for R / Enter / Esc; Enter when the time runs out.</summary>
+        private async Task<Key> AskKeyAsync(string title, string text, int seconds)
+        {
+            var choice = new TaskCompletionSource<Key>();
+            _keyChoice = choice;
+            try
+            {
+                StartLiveRing(seconds, accent: true);
+                for (int left = seconds; left > 0 && !choice.Task.IsCompleted; left--)
+                {
+                    ShowLive(LiveMode.Countdown, "Your choice", title, text, left.ToString());
+                    await Task.WhenAny(choice.Task, Task.Delay(1000));
+                }
+                return choice.Task.IsCompleted ? choice.Task.Result : Key.Enter;
+            }
+            finally
+            {
+                _keyChoice = null;
+            }
+        }
+
+        #endregion
 
         private void DisposeSketchBuilder()
         {
+            _recordCts?.Cancel();
             StopReading();
         }
 

@@ -37,6 +37,7 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
             (0xCAFE, 0x4002),
             (0x2341, 0x8036),
             (0x2341, 0x0036),  // Leonardo in bootloader mode — skipped at runtime by the output-report check
+            (0x2E8A, -1),      // RP2350 running Whales' Raw HID firmware (Raspberry Pi VID, any PID)
         };
 
         private const byte CMD_MOVE = 0x01;
@@ -334,7 +335,7 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
                         if (!HidD_GetAttributes(handle, ref attrs)) continue;
                         bool match = false;
                         foreach (var (v, p) in accepted)
-                            if (attrs.VendorID == v && attrs.ProductID == p) { match = true; break; }
+                            if (attrs.VendorID == v && (p < 0 || attrs.ProductID == p)) { match = true; break; }
                         if (!match) continue;
 
                         if (!HidD_GetPreparsedData(handle, out IntPtr preparsed)) continue;

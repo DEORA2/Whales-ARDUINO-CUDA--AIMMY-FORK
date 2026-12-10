@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -67,20 +69,87 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
         public sealed record Outcome(bool Success, string Output);
 
         /// <summary>Compiles the sketch for the Leonardo; with a port, also uploads it.</summary>
-        public static async Task<Outcome> RunAsync(string inoPath, string? uploadPort)
+        public static Task<Outcome> RunAsync(string inoPath, string? uploadPort) => RunAsync(inoPath, uploadPort, Fqbn, null);
+
+        /// <summary>Compiles the sketch for a board; with a port, also uploads it. buildDir keeps the build output
+        /// (e.g. the RP2350's .uf2) in a known folder.</summary>
+        public static Task<Outcome> RunAsync(string inoPath, string? uploadPort, string fqbn, string? buildDir)
         {
             var (tool, exe) = FindTool();
             if (tool == Tool.None || exe == null)
-                return new Outcome(false, "No Arduino IDE found. Install the Arduino IDE, or save the sketch and upload it yourself.");
+                return Task.FromResult(new Outcome(false, "No Arduino IDE found. Install the Arduino IDE, or save the sketch and upload it yourself."));
 
+            string build = buildDir == null ? "" : tool == Tool.Ide1 ? $"--pref build.path=\"{buildDir}\" " : $"--output-dir \"{buildDir}\" ";
             string args = tool == Tool.Ide1
                 ? (uploadPort == null
-                    ? $"--verify --board {Fqbn} \"{inoPath}\""
-                    : $"--upload --board {Fqbn} --port {uploadPort} \"{inoPath}\"")
+                    ? $"--verify --board {fqbn} {build}\"{inoPath}\""
+                    : $"--upload --board {fqbn} --port {uploadPort} {build}\"{inoPath}\"")
                 : (uploadPort == null
-                    ? $"compile --fqbn {Fqbn} \"{Path.GetDirectoryName(inoPath)}\""
-                    : $"compile --upload --fqbn {Fqbn} --port {uploadPort} \"{Path.GetDirectoryName(inoPath)}\"");
+                    ? $"compile --fqbn {fqbn} {build}\"{Path.GetDirectoryName(inoPath)}\""
+                    : $"compile --upload --fqbn {fqbn} --port {uploadPort} {build}\"{Path.GetDirectoryName(inoPath)}\"");
+            return RunToolAsync(exe, args, TimeSpan.FromMinutes(4));
+        }
 
+        /// <summary>Installs a library from the Arduino Library Manager (e.g. "Pico PIO USB").</summary>
+        public static Task<Outcome> InstallLibraryAsync(string name)
+        {
+            var (tool, exe) = FindTool();
+            if (tool == Tool.None || exe == null) return Task.FromResult(new Outcome(false, "No Arduino IDE found."));
+            return RunToolAsync(exe, tool == Tool.Ide1 ? $"--install-library \"{name}\"" : $"lib install \"{name}\"", TimeSpan.FromMinutes(5));
+        }
+
+        /// <summary>Installs a boards package (e.g. "rp2040:rp2040") from a board manager URL.</summary>
+        public static Task<Outcome> InstallBoardsAsync(string package, string indexUrl)
+        {
+            var (tool, exe) = FindTool();
+            if (tool == Tool.None || exe == null) return Task.FromResult(new Outcome(false, "No Arduino IDE found."));
+            string args = tool == Tool.Ide1
+                ? $"--pref boardsmanager.additional.urls={MergeBoardUrls(indexUrl)} --save-prefs --install-boards {package}"
+                : $"core install {package} --additional-urls {indexUrl}";
+            return RunToolAsync(exe, args, TimeSpan.FromMinutes(15));
+        }
+
+        /// <summary>The Arduino IDE 1.x board manager URLs with indexUrl added, so other boards keep working.</summary>
+        private static string MergeBoardUrls(string indexUrl)
+        {
+            var urls = new List<string>();
+            try
+            {
+                string prefs = Path.Combine(Arduino15Dir, "preferences.txt");
+                if (File.Exists(prefs))
+                    foreach (var line in File.ReadAllLines(prefs))
+                        if (line.StartsWith("boardsmanager.additional.urls="))
+                            urls.AddRange(line["boardsmanager.additional.urls=".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            }
+            catch { }
+            if (!urls.Contains(indexUrl, StringComparer.OrdinalIgnoreCase)) urls.Add(indexUrl);
+            return string.Join(",", urls);
+        }
+
+        /// <summary>Where the Arduino IDE keeps installed boards packages.</summary>
+        public static string Arduino15Dir =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arduino15");
+
+        /// <summary>The sketchbook's libraries folder (from the IDE preferences, else Documents\Arduino\libraries).</summary>
+        public static string LibrariesDir
+        {
+            get
+            {
+                try
+                {
+                    string prefs = Path.Combine(Arduino15Dir, "preferences.txt");
+                    if (File.Exists(prefs))
+                        foreach (var line in File.ReadAllLines(prefs))
+                            if (line.StartsWith("sketchbook.path=") && line.Length > "sketchbook.path=".Length)
+                                return Path.Combine(line["sketchbook.path=".Length..].Trim(), "libraries");
+                }
+                catch { }
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Arduino", "libraries");
+            }
+        }
+
+        private static async Task<Outcome> RunToolAsync(string exe, string args, TimeSpan timeout)
+        {
             var psi = new ProcessStartInfo(exe, args)
             {
                 UseShellExecute = false,
@@ -95,10 +164,10 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 var stdout = process.StandardOutput.ReadToEndAsync();
                 var stderr = process.StandardError.ReadToEndAsync();
                 var exited = process.WaitForExitAsync();
-                if (await Task.WhenAny(exited, Task.Delay(TimeSpan.FromMinutes(4))) != exited)
+                if (await Task.WhenAny(exited, Task.Delay(timeout)) != exited)
                 {
                     try { process.Kill(true); } catch { }
-                    return new Outcome(false, "The Arduino tools took more than 4 minutes and were stopped.");
+                    return new Outcome(false, $"The Arduino tools took more than {timeout.TotalMinutes:0} minutes and were stopped.");
                 }
                 string output = (await stdout + "\n" + await stderr).Trim();
                 return new Outcome(process.ExitCode == 0, output);

@@ -35,6 +35,16 @@ On v2.5.6 or later, Whales offers the update itself when it starts, or click **C
 - **Much lower CPU use, faster detection:** ONNX Runtime's worker threads no longer spin while idle. With a 640 model running flat out, detections went from 66 to **110** a second, model time from 14.0 to **8.3 ms** a frame, and Whales' CPU use from about 11 cores to **0.4**.
 - **FPS label fixed:** after a break it no longer reads 0 for the first second of aiming.
 
+**In the latest source, not in a release yet**
+
+These are on the `Aimmy-V2-CUDA` branch and will be in the next release:
+
+- **RP2350 setup (in testing):** Device → **Set up an RP2350 board** builds and flashes pass-through firmware for an RP2350 with a USB-A port (such as the Waveshare RP2350-USB-A), controlled over the COM port or Raw HID. The firmware reads your mouse's layout by itself, so nothing has to be recorded. It hasn't been tried on many boards and mice yet.
+- **Set it all up** in the sketch builder: uploads the report logger, records your mouse and uploads your sketch in one go, so you never need to click while your mouse is in the USB Host Shield. **Record everything** gives a 5-second countdown before each action, and Esc stops.
+- **Basic sketch:** a pass-through sketch that works with any mouse without recording it. Whales also puts it on if a recording is stopped, so your mouse never stays stuck.
+- **Animated board pictures** on the sketch builder and RP2350 setup pages.
+- The updater and links use the renamed repository.
+
 **Recent releases**
 
 | Version | Highlights |
@@ -110,9 +120,9 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 - **[.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)** and the **[Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
 - **An NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** installed and on your `PATH`. Without them Whales still runs, but on the CPU, which is much slower.
 - **A mouse device** for aim assist to move your mouse:
-  - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**, controlled over its **COM port**. Make and upload the sketch with the built-in **sketch builder** (Device → **Make a sketch for your board**), or with [sketcher.raggy.cc](https://sketcher.raggy.cc/).
+  - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**, controlled over its **COM port**. Make and upload the sketch with the built-in **sketch builder** (Device → **Make a sketch for your board**).
   - Or the same **Arduino Leonardo** with a **Raw HID** sketch from the sketch builder, which Whales controls without a COM port (pick **Arduino (Raw HID)** on the Device page).
-  - Or an **RP2350** board running compatible HID mouse firmware.
+  - Or an **RP2350** board with a USB-A port (such as the Waveshare RP2350-USB-A). Whales can build and flash its firmware for you (Device → **Set up an RP2350 board**). **In testing:** this hasn't been tried on many boards and mice yet.
 
   Without a device, the detection and overlays still work, but the mouse won't move.
 
@@ -303,7 +313,8 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Raw HID status** (Arduino (Raw HID)) | Shows whether a Leonardo running a Raw HID sketch from the sketch builder is connected, with a **Reconnect** button. Whales only connects after the board answers a handshake, so a board with the normal COM-port sketch is never sent Raw HID commands. |
 | **RP2350 status** | Shows whether the RP2350 is found, with a **Reconnect** button. |
 | **Send test move** | Nudges your cursor right and back twice, to check the device works. |
-| **Make a sketch for your board** | Opens the **Sketch builder** for an Arduino Leonardo + USB Host Shield. It walks you through it step by step: upload a report logger, read your mouse through the COM port, record each action with its own **Record** button (mouse at rest, left and right button, scroll up and down, move right, left, up and down), then it works out your mouse's report layout (8-bit, 16-bit or packed 12-bit movement, report IDs, button bits, wheel) and generates a pass-through sketch controlled over the **COM port** or **Raw HID**. With the Arduino IDE installed (plus the HID-Project and USB Host Shield Library 2.0 libraries), it compiles and uploads the sketches for you; otherwise save or copy them. **Use it in Whales** then switches the device type to match and connects. |
+| **Make a sketch for your board** | Opens the **Sketch builder** for an Arduino Leonardo + USB Host Shield. **Set it all up** does the whole thing in one go, so you never need to click while your mouse is plugged into the shield (it doesn't move the cursor while the report logger runs): it uploads the report logger, records your mouse, uploads your pass-through sketch and connects Whales. If you stop it (Esc) or the recording doesn't work out, it puts the **Basic sketch** on so your mouse works again; the basic sketch works with any mouse without recording (3 buttons, wheel, 8-bit movement) and has its own button too. Step by step, it is: upload a report logger, read your mouse through the COM port, then press **Record everything**: it waits until it sees your mouse through the shield, then walks through each action (mouse at rest, left and right button, scroll up and down, move right, left, up and down) with a 5-second countdown before each, so one mouse is enough (Esc stops; each action also has its own **Record** button to redo it). It then works out your mouse's report layout (8-bit, 16-bit or packed 12-bit movement, report IDs, button bits, wheel) and generates a pass-through sketch controlled over the **COM port** or **Raw HID**. An animated picture of the mouse, board and PC shows what's happening (reading, recording, uploading). With the Arduino IDE installed (plus the HID-Project and USB Host Shield Library 2.0 libraries), it compiles and uploads the sketches for you; otherwise save or copy them. **Use it in Whales** then switches the device type to match and connects. |
+| **Set up an RP2350 board** (in testing) | **In testing:** it hasn't been tried on many boards and mice yet, so keep **Back up the current firmware first** on. Opens **RP2350 setup**, for an RP2350 board with a USB-A port (such as the Waveshare RP2350-USB-A). Your mouse plugs into the USB-A port and passes through to the PC. The firmware reads your mouse's HID report descriptor by itself, so there is nothing to record. Choose **COM port** control (Whales' **Arduino** device type) or **Raw HID** (**Arduino (Raw HID)**, no COM port needed), and the USB-A D+ pin (GPIO 12 on the Waveshare board). **Build and flash** builds the firmware with the Arduino IDE (it offers to install the RP2350 boards package and the Pico PIO USB library if they're missing), puts the board in BOOT mode (a board already running Whales firmware is rebooted into it; otherwise hold BOOT while plugging it in), backs up the current firmware to a .uf2 if **Back up the current firmware first** is on, and copies the new firmware to the board. **Check board** shows the firmware version and which mouse it sees, and **Use it in Whales** switches the device type and connects. **Save .uf2…** and **Save .ino…** let you flash it yourself. An animated picture of the board shows each stage (building, BOOT mode, backing up, flashing, done). |
 | **Display** | Which monitor the model watches, if you have more than one. |
 | **Refresh displays** | Updates the list after you plug in or unplug a monitor. |
 | **Capture method** | **DirectX** is faster; **GDI+** works on more systems. Try GDI+ if you get a black screen or no detections. |
@@ -393,6 +404,7 @@ It builds the full zip and a small app-only zip (without the ONNX Runtime / CUDA
 **This fork**
 
 - Arduino, CUDA, new interface and aiming changes by **[DEORA2](https://github.com/DEORA2)**
+- RP2350 firmware built on [arduino-pico](https://github.com/earlephilhower/arduino-pico) (Earle Philhower), [Adafruit TinyUSB](https://github.com/adafruit/Adafruit_TinyUSB_Arduino) and [Pico-PIO-USB](https://github.com/sekigon-gonnoc/Pico-PIO-USB) (sekigon-gonnoc)
 
 If you like the project, please give the [original Aimmy repository](https://github.com/Babyhamsta/Aimmy) a ⭐.
 

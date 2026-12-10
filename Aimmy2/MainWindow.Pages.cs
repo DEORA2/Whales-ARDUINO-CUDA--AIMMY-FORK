@@ -43,7 +43,8 @@ namespace Whales2
             ["Models"] = "Detection models, configs and detection settings",
             ["Device"] = "Mouse hardware and screen capture",
             ["Settings"] = "Hotkeys, appearance and app options",
-            ["Sketch builder"] = "Record your mouse, then generate a sketch for your Arduino"
+            ["Sketch builder"] = "Record your mouse, then generate a sketch for your Arduino",
+            ["RP2350 setup"] = "In testing: build and flash pass-through firmware for an RP2350 board"
         };
         // Plainer wording used by the Simple layout
         private static readonly Dictionary<string, string> SimplePageSubtitles = new()
@@ -54,7 +55,8 @@ namespace Whales2
             ["Models"] = "Pick the AI model that finds players",
             ["Device"] = "Connect the Arduino, Arduino (Raw HID) or RP2350 that moves your mouse",
             ["Settings"] = "Keys, colour and app options",
-            ["Sketch builder"] = "Make the Arduino sketch that moves your mouse"
+            ["Sketch builder"] = "Make the Arduino sketch that moves your mouse",
+            ["RP2350 setup"] = "In testing: put Whales firmware on your RP2350 board"
         };
 
         // Rows (by setting key) that the Simple layout hides: fine-tuning most people never touch
@@ -155,6 +157,7 @@ namespace Whales2
                 _pages["Device"] = BuildDevicePage();
                 _pages["Settings"] = BuildSettingsPage();
                 _pages[SketchPage] = BuildSketchBuilderPage();
+                _pages[Rp2350Page] = BuildRp2350SetupPage();
                 _pages["Home"] = BuildHomePage();
 
                 RestoreDropdowns(savedDropdowns);
@@ -317,6 +320,7 @@ namespace Whales2
             AIManager.DynamicModelStatusChanged -= OnDynamicModelStatusChanged;
             uiManager.DisplaySelector?.Dispose();
             DisposeSketchBuilder();
+            DisposeRp2350Setup();
             SetLiveViewVisible(false);
         }
 
@@ -1630,7 +1634,9 @@ namespace Whales2
                 .AddAction("Send test move", "Nudges your cursor right and back to check the device works",
                     () => _ = MouseManager.SendTestMoveAsync())
                 .AddAction("Make a sketch for your board", "Step by step: record your mouse, then generate and upload a COM or Raw HID sketch",
-                    () => ShowPage(SketchPage), when: () => !UsesRp2350);
+                    () => ShowPage(SketchPage), when: () => !UsesRp2350)
+                .AddAction("Set up an RP2350 board (in testing)", "Builds and flashes pass-through firmware for an RP2350 with a USB-A port, controlled over COM or Raw HID",
+                    () => ShowPage(Rp2350Page));
             left.Children.Add(output.Root);
 
             // Screen capture
@@ -1668,14 +1674,15 @@ namespace Whales2
             {
                 _hidStatusText.Text = MouseManager.HidDevice != null
                     ? "RP2350 connected"
-                    : "RP2350 not found. Plug it in, then press Reconnect.";
+                    : "RP2350 not found. Plug it in, then press Reconnect. (This option is for the Logitech-ID RP2350 firmware; " +
+                      "with the firmware from \"Set up an RP2350 board (in testing)\", pick Arduino or Arduino (Raw HID).)";
             }
 
             if (_arduinoHidStatusText != null)
             {
                 _arduinoHidStatusText.Text = MouseManager.ArduinoHid?.IsConnected == true
                     ? "Arduino (Raw HID) connected"
-                    : "Not found. Flash mouse_bridge_rawhid.ino to your Leonardo, plug it in, then press Reconnect.";
+                    : "Not found. Flash a Raw HID sketch (sketch builder) to your Leonardo, or Raw HID firmware to your RP2350, plug it in, then press Reconnect.";
             }
         }
 
