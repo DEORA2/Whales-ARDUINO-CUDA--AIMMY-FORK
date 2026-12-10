@@ -6,7 +6,8 @@ namespace Whales2.Other
     internal static class AppInfo
     {
         public const string RepoOwner = "DEORA2";
-        public const string RepoName = "AIMMY-2.5.0-ARDUINO-CUDA";
+        // Renamed from AIMMY-2.5.0-ARDUINO-CUDA; builds up to v2.6.0 still reach it through GitHub's redirect
+        public const string RepoName = "Whales-ARDUINO-CUDA--AIMMY-FORK";
         public const string RepoUrl = "https://github.com/" + RepoOwner + "/" + RepoName;
 
         /// <summary>Version as "major.minor.build", e.g. "2.5.5".</summary>

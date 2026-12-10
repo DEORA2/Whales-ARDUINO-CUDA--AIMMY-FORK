@@ -393,7 +393,6 @@ It builds the full zip and a small app-only zip (without the ONNX Runtime / CUDA
 **This fork**
 
 - Arduino, CUDA, new interface and aiming changes by **[DEORA2](https://github.com/DEORA2)**
-- Arduino sketch builder by [sketcher.raggy.cc](https://sketcher.raggy.cc/)
 
 If you like the project, please give the [original Aimmy repository](https://github.com/Babyhamsta/Aimmy) a ⭐.
 
