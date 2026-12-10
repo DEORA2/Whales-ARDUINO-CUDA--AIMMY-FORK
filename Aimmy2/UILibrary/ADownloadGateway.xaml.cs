@@ -1,4 +1,5 @@
 ﻿using Other;
+using Whales2.Other;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
@@ -25,8 +26,7 @@ namespace Whales2.UILibrary
                 DownloadButton.Content = "\xE895";
                 SetupHttpClientHeaders();
 
-                var encodedName = Uri.EscapeDataString(Name);
-                var downloadUri = new Uri($"https://github.com/BabyHamsta/Whales/raw/Whales-V2/{Path}/{encodedName}");
+                var downloadUri = new Uri(AppInfo.CommunityFileUrl(Path, Name));
                 var downloadResult = await DownloadFileAsync(downloadUri, Path, Name);
 
                 if (downloadResult)

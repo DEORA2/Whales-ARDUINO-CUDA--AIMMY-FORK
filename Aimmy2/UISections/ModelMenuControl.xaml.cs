@@ -1,4 +1,5 @@
 ﻿using Whales2.UILibrary;
+using Whales2.Other;
 using Other;
 using System.Diagnostics;
 using System.IO;
@@ -100,8 +101,8 @@ namespace Whales2.Controls
                 // Load data in parallel
                 var tasks = new[]
                 {
-                    FileManager.RetrieveAndAddFiles("https://api.github.com/repos/Babyhamsta/Aimmy/contents/models", "bin\\models", availableModels),
-                    FileManager.RetrieveAndAddFiles("https://api.github.com/repos/Babyhamsta/Aimmy/contents/configs", "bin\\configs", availableConfigs)
+                    FileManager.RetrieveAndAddFiles(AppInfo.CommunityListUrl("models"), "bin\\models", availableModels),
+                    FileManager.RetrieveAndAddFiles(AppInfo.CommunityListUrl("configs"), "bin\\configs", availableConfigs)
                 };
 
                 await Task.WhenAll(tasks);
