@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Whales: AI aim assist on CUDA, with Arduino and RP2350 mouse output</title>
+  <meta name="description" content="Whales is a free AI aim assist for Windows. A fork of Aimmy 2.5.0 that runs YOLO models on NVIDIA CUDA and moves the mouse through an Arduino or RP2350 board, with 18 movement paths, prediction and sticky aim.">
+  <meta name="theme-color" content="#08090c">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Whales: AI aim assist on CUDA and real hardware">
+  <meta property="og:description" content="A fork of Aimmy 2.5.0 with NVIDIA CUDA detection, Arduino / RP2350 mouse output, 18 movement paths and a new interface.">
+  <!-- Link previews need absolute URLs: once the public hostname is set up, add
+       <meta property="og:url" content="https://YOUR-HOSTNAME/">
+       <meta property="og:image" content="https://YOUR-HOSTNAME/assets/img/whales_home.png">
+       and change twitter:card below to summary_large_image. -->
+  <meta name="twitter:card" content="summary">
+  <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script type="module" src="assets/js/site.js"></script>
+  <script type="module" src="assets/js/hero.js"></script>
+  <script type="module" src="assets/js/lab.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="top">
+    <nav class="nav container" aria-label="Main">
+      <a class="brand" href="#top" aria-label="Whales home">
+        <img src="assets/img/whales_logo.svg" alt="" width="34" height="34">
+        <span>WHALES<small>AI aim assist</small></span>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links nav-cta" aria-label="Open menu">
+        <svg aria-hidden="true"><use href="assets/img/icons.svg#i-menu"/></svg>
+      </button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="#features">Features</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#paths">Movement paths</a></li>
+        <li><a href="#hardware">Hardware</a></li>
+        <li><a href="#start">Get started</a></li>
+        <li><a href="#changelog">Changelog</a></li>
+        <li><a href="docs.html">Docs</a></li>
+      </ul>
+      <div class="nav-cta" id="nav-cta">
+        <a class="btn btn-sm btn-ghost" data-discord hidden href="#" rel="noopener">
+          <svg aria-hidden="true"><use href="assets/img/icons.svg#i-chat"/></svg>Discord
+        </a>
+        <a class="btn btn-sm" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
+          <svg aria-hidden="true"><use href="assets/img/icons.svg#i-github"/></svg>GitHub
+        </a>
+        <a class="btn btn-sm btn-primary" href="#downloads">
+          <svg aria-hidden="true"><use href="assets/img/icons.svg#i-download"/></svg>Download
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1" rel="noopener">
+            <b>NEW</b><span data-release-title>v2.6.1: RP2350 setup (in testing) and one-mouse Arduino setup</span>
+          </a>
+          <h1 id="hero-title">
+            <span class="line">Lock on with CUDA.</span>
+            <span class="line accent-text">Move with real hardware.</span>
+          </h1>
+          <p class="hero-lead">
+            <strong>Whales</strong> is a free AI aim assist for Windows. It runs a YOLO model on your NVIDIA GPU and moves your mouse
+            through an <strong>Arduino</strong> or <strong>RP2350</strong> board, with 18 movement paths, prediction and sticky aim.
+            A fork of <a href="https://github.com/Babyhamsta/Aimmy" rel="noopener">Aimmy 2.5.0</a>.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg>
+              <span>Download <span data-version>v2.6.1</span></span>
+            </a>
+            <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-github"/></svg>View source
+            </a>
+            <a class="btn btn-lg btn-ghost" href="docs.html">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-book"/></svg>Read the docs
+            </a>
+          </div>
+          <p class="hero-meta" data-hero-meta>Windows 10 / 11, 64-bit. Full download about 210 MB.</p>
+          <ul class="hero-checks">
+            <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>No keys, no ads, no paid features</li>
+            <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Source-available (PolyForm Noncommercial)</li>
+            <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Updates itself</li>
+          </ul>
+        </div>
+
+        <figure class="liveview reveal">
+          <div class="liveview-bar">
+            <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="title">Live view</span>
+            <div class="chips">
+              <span class="chip"><span class="dot" aria-hidden="true"></span>Engine <b>CUDA</b></span>
+              <span class="chip">Path <b data-hero-path>Human</b></span>
+              <button class="chip motion-toggle" type="button" data-motion-toggle aria-pressed="false">
+                <svg aria-hidden="true"><use href="assets/img/icons.svg#i-pause"/></svg><span>Pause animations</span>
+              </button>
+            </div>
+          </div>
+          <div class="liveview-stage">
+            <canvas id="hero-canvas" width="640" height="480" role="img"
+              aria-label="Animated illustration: figures walk through a search circle, each gets a detection box with a confidence label, and a crosshair travels to the selected target along a movement path."></canvas>
+          </div>
+          <figcaption class="liveview-foot">
+            <span><b>Illustration</b>, not a recording. The crosshair runs Whales' own path and tracking maths.</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================= MARQUEE ================= -->
+    <div class="marquee" role="region" aria-label="Highlights">
+      <div class="marquee-track">
+        <ul class="marquee-group">
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>NVIDIA CUDA + CUDA graphs</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg>YOLOv5 to v12</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg>Arduino over COM or Raw HID</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-cpu"/></svg>RP2350 pass-through</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-route"/></svg>18 movement paths</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-activity"/></svg>Kalman and EMA prediction</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-target"/></svg>Sticky aim</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-eye"/></svg>Live view</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-refresh"/></svg>Built-in updater</li>
+        </ul>
+        <ul class="marquee-group" aria-hidden="true">
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>NVIDIA CUDA + CUDA graphs</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg>YOLOv5 to v12</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg>Arduino over COM or Raw HID</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-cpu"/></svg>RP2350 pass-through</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-route"/></svg>18 movement paths</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-activity"/></svg>Kalman and EMA prediction</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-target"/></svg>Sticky aim</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-eye"/></svg>Live view</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-refresh"/></svg>Built-in updater</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- ================= STATS ================= -->
+    <section class="section-tight" aria-label="At a glance">
+      <div class="container">
+        <div class="stats">
+          <div class="card stat reveal">
+            <div class="value">18</div>
+            <div class="label">movement paths, each with a live preview</div>
+          </div>
+          <div class="card stat reveal reveal-delay-1">
+            <div class="value">v5<small>to</small>v12</div>
+            <div class="label">YOLO ONNX output formats, detected on load</div>
+          </div>
+          <div class="card stat reveal reveal-delay-2">
+            <div class="value">160<small>to 1024 px</small></div>
+            <div class="label">model image sizes</div>
+          </div>
+          <div class="card stat reveal reveal-delay-3">
+            <div class="value">3</div>
+            <div class="label">mouse devices: Arduino COM, Arduino Raw HID, RP2350</div>
+          </div>
+          <div class="card stat reveal reveal-delay-3">
+            <div class="value">3</div>
+            <div class="label">prediction methods: Kalman, Shall0e, wisethef0x EMA</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= APP TOUR ================= -->
+    <section class="section" id="tour" aria-labelledby="tour-title">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">The app</span>
+          <h2 id="tour-title">A new interface, <span class="accent-text">built around what you change most</span></h2>
+          <p>A sidebar with Home, Aim, Visuals, Models, Device and Settings pages, live status chips, a quick-tune panel, and a
+            <strong>Show advanced</strong> switch that hides the settings most people never touch.</p>
+        </div>
+
+        <div class="tour">
+          <div class="tour-tabs" role="tablist" aria-label="App pages">
+            <button class="tour-tab" type="button" role="tab" id="tab-home" aria-controls="panel-home" aria-selected="true">
+              <span class="t-name"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-home"/></svg>Home</span>
+              <span class="t-desc">The aim assist switch, live status, the steps still missing, and Quick tune for sensitivity, FOV and confidence.</span>
+            </button>
+            <button class="tour-tab" type="button" role="tab" id="tab-aim" aria-controls="panel-aim" aria-selected="false" tabindex="-1">
+              <span class="t-name"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-crosshair"/></svg>Aim</span>
+              <span class="t-desc">Activation, movement, auto trigger, targeting and prediction, with an animated preview of the chosen path.</span>
+            </button>
+            <button class="tour-tab" type="button" role="tab" id="tab-visuals" aria-controls="panel-visuals" aria-selected="false" tabindex="-1">
+              <span class="t-name"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-eye"/></svg>Visuals</span>
+              <span class="t-desc">FOV area, dynamic FOV, boxes, confidence labels and tracers, with a preview at real proportions.</span>
+            </button>
+            <button class="tour-tab" type="button" role="tab" id="tab-models" aria-controls="panel-models" aria-selected="false" tabindex="-1">
+              <span class="t-name"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg>Models</span>
+              <span class="t-desc">Your .onnx models and .cfg configs, the community model list, detection settings and a model switch key.</span>
+            </button>
+          </div>
+
+          <div class="tour-stage">
+            <div class="tour-panel" role="tabpanel" id="panel-home" aria-labelledby="tab-home">
+              <button class="window zoomable" type="button" data-full="assets/img/whales_home.png" aria-label="Enlarge the Home page screenshot">
+                <img src="assets/img/whales_home.png" width="1220" height="820" alt="Whales Home page: aim assist switch, detection speed, engine and mouse device status, setup steps and Quick tune sliders.">
+              </button>
+            </div>
+            <div class="tour-panel" role="tabpanel" id="panel-aim" aria-labelledby="tab-aim" hidden>
+              <button class="window zoomable" type="button" data-full="assets/img/whales_aim.png" aria-label="Enlarge the Aim page screenshot">
+                <img src="assets/img/whales_aim.png" width="1220" height="820" loading="lazy" alt="Whales Aim page: activation, targeting, movement with sensitivity and movement path, and prediction cards, with a path preview.">
+              </button>
+            </div>
+            <div class="tour-panel" role="tabpanel" id="panel-visuals" aria-labelledby="tab-visuals" hidden>
+              <button class="window zoomable" type="button" data-full="assets/img/whales_visuals.png" aria-label="Enlarge the Visuals page screenshot">
+                <img src="assets/img/whales_visuals.png" width="1220" height="820" loading="lazy" alt="Whales Visuals page: FOV area settings and a preview of the FOV circle and a target box.">
+              </button>
+            </div>
+            <div class="tour-panel" role="tabpanel" id="panel-models" aria-labelledby="tab-models" hidden>
+              <button class="window zoomable" type="button" data-full="assets/img/whales_models.png" aria-label="Enlarge the Models page screenshot">
+                <img src="assets/img/whales_models.png" width="1220" height="820" loading="lazy" alt="Whales Models page: model library tabs, minimum confidence and model switching.">
+              </button>
+            </div>
+            <p class="tour-caption">Screenshots of the Whales app. Click a screenshot to enlarge it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">What this fork adds</span>
+          <h2 id="features-title">Built on Aimmy 2.5.0, <span class="accent-text">rebuilt for speed and hardware</span></h2>
+          <p>Whales keeps Aimmy's idea and credits its makers. On top of it come a CUDA engine, hardware mouse output, a new interface
+            and reworked aiming. Aimmy's software mouse methods and DirectML are replaced by hardware devices and CUDA (or the CPU).</p>
+        </div>
+
+        <div class="features">
+          <article class="card feature wide reveal">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg></div>
+            <h3>CUDA detection engine</h3>
+            <p>Runs the model on NVIDIA CUDA through ONNX Runtime GPU instead of DirectML, with CUDA graphs when the model supports
+              them: about 40% faster per frame in the developer's testing. Falls back to the CPU if CUDA isn't available.</p>
+          </article>
+          <article class="card feature wide reveal reveal-delay-1">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-mouse"/></svg></div>
+            <h3>Hardware mouse output</h3>
+            <p>Moves the mouse through an Arduino with a USB Host Shield over a COM port or Raw HID, or an RP2350 board as a USB HID
+              device. Movement comes from real hardware, not Windows' software input.</p>
+          </article>
+          <article class="card feature reveal">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-route"/></svg></div>
+            <h3>18 movement paths</h3>
+            <p>Choose how the crosshair travels to a new target, from Classic and Linear to Bezier, Spiral, Elastic and Human, each with a live preview.</p>
+          </article>
+          <article class="card feature reveal reveal-delay-1">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-crosshair"/></svg></div>
+            <h3>Reworked aiming</h3>
+            <p>Frame-rate independent speed, lead for moving targets, sub-pixel accuracy, and an overshoot brake that stops the aim swinging past targets.</p>
+          </article>
+          <article class="card feature reveal reveal-delay-2">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-target"/></svg></div>
+            <h3>Sticky aim, rewritten</h3>
+            <p>Follows the same target between frames, holds on through brief detection drop-outs, and only switches when you move onto another target.</p>
+          </article>
+          <article class="card feature reveal reveal-delay-3">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-activity"/></svg></div>
+            <h3>Prediction</h3>
+            <p>Aim where a moving target is going: Kalman Filter, Shall0e's Prediction or wisethef0x's EMA Prediction, with adjustable lead.</p>
+          </article>
+          <article class="card feature reveal">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg></div>
+            <h3>Any YOLO export</h3>
+            <p>YOLOv5 to v12, detect, segment, pose and OBB models, and end-to-end exports with built-in NMS, at image sizes from 160 to 1024 px.</p>
+          </article>
+          <article class="card feature reveal reveal-delay-1">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-eye"/></svg></div>
+            <h3>Live view</h3>
+            <p>See what the model sees on the Home page: boxes, confidence labels and the target it would pick. It never aims while it only shows.</p>
+          </article>
+          <article class="card feature reveal reveal-delay-2">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-layout"/></svg></div>
+            <h3>New interface</h3>
+            <p>Sidebar pages, live status chips, Quick tune, a Show advanced switch and a Simple layout that keeps only the main options.</p>
+          </article>
+          <article class="card feature reveal reveal-delay-3">
+            <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-memory"/></svg></div>
+            <h3>Lighter on memory</h3>
+            <p>Memory-hungry options are off, and libraries ship as normal DLLs instead of being packed into the exe.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head center">
+          <span class="eyebrow">How it works</span>
+          <h2 id="how-title">Six steps, <span class="accent-text">every frame</span></h2>
+        </div>
+        <ol class="pipeline">
+          <li class="pipe-step reveal">
+            <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-monitor"/></svg><span class="num">1</span></div>
+            <h3>Screen capture</h3>
+            <p>A square around your crosshair, through DirectX or GDI+.</p>
+          </li>
+          <li class="pipe-step reveal reveal-delay-1">
+            <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-cpu"/></svg><span class="num">2</span></div>
+            <h3>YOLO model</h3>
+            <p>ONNX Runtime on CUDA, only on new frames.</p>
+          </li>
+          <li class="pipe-step reveal reveal-delay-2">
+            <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-target"/></svg><span class="num">3</span></div>
+            <h3>Pick a target</h3>
+            <p>Inside your FOV, above your minimum confidence, sticky if you want.</p>
+          </li>
+          <li class="pipe-step reveal reveal-delay-3">
+            <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-crosshair"/></svg><span class="num">4</span></div>
+            <h3>Aim point</h3>
+            <p>Center, top or bottom, offsets and prediction.</p>
+          </li>
+          <li class="pipe-step reveal reveal-delay-2">
+            <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-route"/></svg><span class="num">5</span></div>
+            <h3>Movement path</h3>
+            <p>Path, smoothing, overshoot brake and jitter.</p>
+          </li>
+          <li class="pipe-step reveal reveal-delay-3">
+            <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg><span class="num">6</span></div>
+            <h3>Your device</h3>
+            <p>The Arduino or RP2350 moves the mouse.</p>
+          </li>
+        </ol>
+        <p class="pipeline-note reveal">While you hold your aim key, Whales captures a square around your crosshair, runs it through the
+          model, picks a target inside your FOV, works out where on the target to aim, and sends a small mouse movement to your device.
+          This repeats every frame, usually hundreds of times a second.</p>
+      </div>
+    </section>
+
+    <!-- ================= PATH LAB ================= -->
+    <section class="section" id="paths" aria-labelledby="paths-title">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Movement path lab</span>
+          <h2 id="paths-title">Try every path <span class="accent-text">right here</span></h2>
+          <p>This is the Aim page preview, rebuilt for the web from the app's own code: the same path shapes, tracking step,
+            smoothing, 150 px cap and whole-pixel moves. Pick a path and change the settings to see how the crosshair gets onto
+            a still target.</p>
+        </div>
+
+        <div class="lab">
+          <div class="card lab-view reveal">
+            <div class="lab-canvas-wrap">
+              <canvas id="lab-path" width="840" height="340" role="img" aria-label="Movement path preview: the crosshair's route from its start point to the target."></canvas>
+              <p class="lab-chart-label">Distance to target, frame by frame</p>
+              <canvas id="lab-chart" width="840" height="128" role="img" aria-label="Chart of the distance to the target for each frame."></canvas>
+            </div>
+            <p class="lab-caption" id="lab-caption" aria-live="polite"><strong>Human</strong>A fast, slightly curved flick that lands just short, then a slow correction.</p>
+            <button class="btn btn-sm motion-toggle" type="button" data-motion-toggle aria-pressed="false">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-pause"/></svg><span>Pause animations</span>
+            </button>
+          </div>
+
+          <div class="card lab-controls reveal reveal-delay-1">
+            <h3 id="path-list-label">Movement path</h3>
+            <ul class="path-grid" id="path-grid" aria-labelledby="path-list-label"></ul>
+
+            <div class="control">
+              <div class="control-row">
+                <label for="lab-sens">Sensitivity</label>
+                <output class="value" id="lab-sens-out" for="lab-sens">0.8</output>
+              </div>
+              <span class="hint">Lower is faster and snappier, higher is slower and smoother.</span>
+              <input type="range" id="lab-sens" min="0.01" max="1" step="0.01" value="0.8">
+            </div>
+
+            <div class="control">
+              <div class="switch-row">
+                <div>
+                  <span class="label" id="lab-smooth-label">Smoothing</span>
+                  <span class="hint">Averages each move with the previous one.</span>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox" id="lab-smooth" aria-labelledby="lab-smooth-label">
+                  <span aria-hidden="true"></span>
+                </label>
+              </div>
+              <div class="control-row">
+                <label for="lab-smooth-amt">Smoothing amount</label>
+                <output class="value" id="lab-smooth-amt-out" for="lab-smooth-amt">0.5</output>
+              </div>
+              <input type="range" id="lab-smooth-amt" min="0.01" max="1" step="0.01" value="0.5" disabled>
+            </div>
+
+            <div class="control">
+              <div class="control-row">
+                <label for="lab-jitter">Jitter</label>
+                <output class="value" id="lab-jitter-out" for="lab-jitter">0 px</output>
+              </div>
+              <span class="hint">Random movement of up to this many pixels each frame. An advanced setting in the app.</span>
+              <input type="range" id="lab-jitter" min="0" max="15" step="1" value="0">
+            </div>
+
+            <p class="lab-note">Simulated at 144 FPS on a 16:9 screen, like the app does when nothing is running. The Human path and
+              jitter use a different random generator than the app, so their exact wiggles differ.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= HARDWARE ================= -->
+    <section class="section" id="hardware" aria-labelledby="hardware-title">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Hardware</span>
+          <h2 id="hardware-title">Your mouse, <span class="accent-text">passed through a board</span></h2>
+          <p>Your mouse plugs into the board and the board plugs into your PC. Whales tells the board how far to move. Without a device,
+            detection and overlays still work, but the mouse won't move.</p>
+        </div>
+
+        <div class="devices">
+          <article class="card device reveal">
+            <div class="device-art" aria-hidden="true">
+              <svg viewBox="0 0 320 120">
+                <g fill="none" stroke="#6f7983" stroke-width="2" stroke-linecap="round">
+                  <path d="M54 60 H 96"/>
+                  <path d="M216 60 H 256"/>
+                </g>
+                <rect x="28" y="40" width="26" height="40" rx="13" fill="#1d2228" stroke="#a1aab3" stroke-width="2"/>
+                <path d="M41 46v10" stroke="#a1aab3" stroke-width="2" stroke-linecap="round"/>
+                <rect x="104" y="26" width="112" height="68" rx="6" fill="#123a4a" stroke="#3fb6c4" stroke-width="1.5"/>
+                <rect x="112" y="34" width="96" height="52" rx="3" fill="#0f2f3c" stroke="#3fb6c4" stroke-opacity=".5"/>
+                <rect x="96" y="48" width="14" height="24" rx="2" fill="#e0284e"/>
+                <g fill="#c3cdd3" opacity=".7">
+                  <rect x="118" y="29" width="4" height="4"/><rect x="126" y="29" width="4" height="4"/><rect x="134" y="29" width="4" height="4"/><rect x="142" y="29" width="4" height="4"/><rect x="150" y="29" width="4" height="4"/><rect x="158" y="29" width="4" height="4"/><rect x="166" y="29" width="4" height="4"/><rect x="174" y="29" width="4" height="4"/>
+                  <rect x="118" y="87" width="4" height="4"/><rect x="126" y="87" width="4" height="4"/><rect x="134" y="87" width="4" height="4"/><rect x="142" y="87" width="4" height="4"/><rect x="150" y="87" width="4" height="4"/><rect x="158" y="87" width="4" height="4"/>
+                </g>
+                <rect x="150" y="46" width="28" height="22" rx="2" fill="#1d2228" stroke="#6f7983"/>
+                <text x="160" y="80" fill="#3fb6c4" font-size="8" font-family="monospace" text-anchor="middle" opacity=".9">HOST SHIELD</text>
+                <rect x="256" y="34" width="42" height="30" rx="3" fill="#1d2228" stroke="#a1aab3" stroke-width="2"/>
+                <path d="M270 72h14M277 64v8" stroke="#a1aab3" stroke-width="2" stroke-linecap="round"/>
+                <text x="236" y="52" fill="#ff4b6e" font-size="9" font-family="monospace" text-anchor="middle">COM</text>
+              </svg>
+            </div>
+            <div class="device-head">
+              <h3>Arduino + USB Host Shield</h3>
+              <span class="tag">COM port</span>
+            </div>
+            <p>An Arduino such as a Leonardo, with a USB Host Shield, controlled over its COM port. Pick <strong>Arduino</strong> on the Device page.</p>
+            <ul>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Make and upload the sketch with the built-in sketch builder</li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Click the port chip in the header to connect</li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Send test move nudges the cursor to check it works</li>
+            </ul>
+          </article>
+
+          <article class="card device reveal reveal-delay-1">
+            <div class="device-art" aria-hidden="true">
+              <svg viewBox="0 0 320 120">
+                <g fill="none" stroke="#6f7983" stroke-width="2" stroke-linecap="round">
+                  <path d="M54 60 H 96"/>
+                  <path d="M216 60 H 256"/>
+                </g>
+                <rect x="28" y="40" width="26" height="40" rx="13" fill="#1d2228" stroke="#a1aab3" stroke-width="2"/>
+                <path d="M41 46v10" stroke="#a1aab3" stroke-width="2" stroke-linecap="round"/>
+                <rect x="104" y="26" width="112" height="68" rx="6" fill="#123a4a" stroke="#3fb6c4" stroke-width="1.5"/>
+                <rect x="112" y="34" width="96" height="52" rx="3" fill="#0f2f3c" stroke="#3fb6c4" stroke-opacity=".5"/>
+                <rect x="96" y="48" width="14" height="24" rx="2" fill="#e0284e"/>
+                <rect x="140" y="46" width="28" height="22" rx="2" fill="#1d2228" stroke="#6f7983"/>
+                <g fill="none" stroke="#ff4b6e" stroke-width="2" stroke-linecap="round" opacity=".9">
+                  <path d="M180 48a12 12 0 0 1 0 24"/>
+                  <path d="M188 42a20 20 0 0 1 0 36"/>
+                </g>
+                <rect x="256" y="34" width="42" height="30" rx="3" fill="#1d2228" stroke="#a1aab3" stroke-width="2"/>
+                <path d="M270 72h14M277 64v8" stroke="#a1aab3" stroke-width="2" stroke-linecap="round"/>
+                <text x="236" y="52" fill="#ff4b6e" font-size="9" font-family="monospace" text-anchor="middle">HID</text>
+              </svg>
+            </div>
+            <div class="device-head">
+              <h3>Arduino Leonardo</h3>
+              <span class="tag">Raw HID</span>
+            </div>
+            <p>The same Leonardo and shield with a Raw HID sketch from the sketch builder. Whales talks to it without a COM port. Pick <strong>Arduino (Raw HID)</strong>.</p>
+            <ul>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>No COM port to pick or keep free</li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Connects only after the board answers a handshake</li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>A board with the COM-port sketch is never sent Raw HID commands</li>
+            </ul>
+          </article>
+
+          <article class="card device reveal reveal-delay-2">
+            <div class="device-art" aria-hidden="true">
+              <svg viewBox="0 0 320 120">
+                <g fill="none" stroke="#6f7983" stroke-width="2" stroke-linecap="round">
+                  <path d="M54 60 H 118"/>
+                  <path d="M200 60 H 256"/>
+                </g>
+                <rect x="28" y="40" width="26" height="40" rx="13" fill="#1d2228" stroke="#a1aab3" stroke-width="2"/>
+                <path d="M41 46v10" stroke="#a1aab3" stroke-width="2" stroke-linecap="round"/>
+                <rect x="130" y="34" width="62" height="52" rx="5" fill="#17191d" stroke="#a1aab3" stroke-width="1.5"/>
+                <rect x="118" y="46" width="20" height="28" rx="2" fill="#c3cdd3" stroke="#6f7983"/>
+                <rect x="122" y="52" width="12" height="16" rx="1" fill="#2a1016"/>
+                <rect x="188" y="52" width="12" height="16" rx="3" fill="#6f7983"/>
+                <rect x="150" y="50" width="20" height="20" rx="2" fill="#2a1016" stroke="#e0284e"/>
+                <text x="161" y="98" fill="#a1aab3" font-size="8" font-family="monospace" text-anchor="middle">RP2350</text>
+                <rect x="256" y="34" width="42" height="30" rx="3" fill="#1d2228" stroke="#a1aab3" stroke-width="2"/>
+                <path d="M270 72h14M277 64v8" stroke="#a1aab3" stroke-width="2" stroke-linecap="round"/>
+                <text x="228" y="52" fill="#ff4b6e" font-size="9" font-family="monospace" text-anchor="middle">USB</text>
+              </svg>
+            </div>
+            <div class="device-head">
+              <h3>RP2350 with USB-A</h3>
+              <span class="tag tag-warn">In testing</span>
+            </div>
+            <p>An RP2350 board with a USB-A port, such as the Waveshare RP2350-USB-A. Whales builds and flashes the pass-through firmware for you.
+              Then pick <strong>Arduino</strong> (COM port) or <strong>Arduino (Raw HID)</strong>, or press <strong>Use it in Whales</strong> after flashing.</p>
+            <ul>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Reads your mouse's HID report descriptor by itself: nothing to record</li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Control over the COM port or Raw HID</li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Can back up the current firmware to a .uf2 first</li>
+            </ul>
+            <p class="device-foot">Not tried on many boards and mice yet, so keep the firmware backup on.</p>
+          </article>
+        </div>
+
+        <div class="card builder reveal">
+          <div>
+            <span class="tag tag-accent">Sketch builder</span>
+            <h3>Set it all up, <span class="accent-text">in one go</span></h3>
+            <p>For an Arduino Leonardo with a USB Host Shield. One button records your mouse and uploads your sketch, so you never need
+              to click while your mouse is plugged into the shield. If you stop it with Esc, or the recording doesn't work out, the
+              basic pass-through sketch goes on so your mouse keeps working.</p>
+          </div>
+          <ol class="builder-steps">
+            <li><b>Report logger</b>Uploaded first, so Whales can read your mouse through the COM port.</li>
+            <li><b>Record everything</b>Rest, buttons, scroll and each direction, with a 5-second countdown before each action.</li>
+            <li><b>Your sketch</b>Works out the report layout and generates a pass-through sketch for COM port or Raw HID.</li>
+            <li><b>Use it in Whales</b>Uploads it, switches the device type to match and connects.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= GET STARTED ================= -->
+    <section class="section" id="start" aria-labelledby="start-title">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Get started</span>
+          <h2 id="start-title">From zip to <span class="accent-text">locked on</span></h2>
+          <p>Download the full zip for a new install. After that, Whales offers each new release itself when it starts, and keeps your
+            models and settings.</p>
+        </div>
+
+        <div class="start">
+          <div class="card reveal">
+            <h3><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Requirements</h3>
+            <ul class="req-list">
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg><span><strong>Windows 10 or 11</strong>, 64-bit.</span></li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg><span>The <a href="https://dotnet.microsoft.com/en-us/download/dotnet/8.0" rel="noopener">.NET 8 Desktop Runtime (x64)</a> and the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" rel="noopener">Visual C++ Redistributable (x64)</a>.</span></li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg><span><strong>An NVIDIA GPU</strong> with the CUDA 12 runtime and cuDNN 9 installed and on your <code>PATH</code>. Without them Whales runs on the CPU, which is much slower.</span></li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg><span><strong>A mouse device</strong>: an Arduino with a USB Host Shield, or an RP2350 board with a USB-A port.</span></li>
+            </ul>
+          </div>
+
+          <div class="card reveal reveal-delay-1">
+            <h3><svg aria-hidden="true"><use href="assets/img/icons.svg#i-terminal"/></svg>Install and first run</h3>
+            <ol class="steps">
+              <li><span>Download <strong data-asset-full-label>Whales-v2.6.1-Debug-x64.zip</strong> below (not the "Source code" zip).</span></li>
+              <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
+              <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
+                <ol>
+                  <li>Load a model on the Models page: drag in an <code>.onnx</code> file. Community models are in
+                    <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models" rel="noopener">Aimmy's models folder</a>.</li>
+                  <li>Connect your mouse device on the Device page.</li>
+                  <li>Turn on aim assist and hold your aim key (right mouse button by default). <kbd>Delete</kbd> turns it off and on.</li>
+                </ol>
+              </div></li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="card downloads reveal" id="downloads">
+          <div class="dl-row">
+            <div>
+              <div class="dl-name" data-asset-full-name>Whales-v2.6.1-Debug-x64.zip</div>
+              <p class="dl-desc"><strong>New installs.</strong> The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 still need installing.</p>
+              <div class="dl-meta">
+                <span class="tag" data-asset-full-size>about 210 MB</span>
+                <span class="tag tag-ok" data-asset-full-count hidden></span>
+              </div>
+            </div>
+            <a class="btn btn-primary" data-asset-full-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-download"/></svg>Full download
+            </a>
+          </div>
+          <div class="dl-row">
+            <div>
+              <div class="dl-name" data-asset-app-name>Whales-v2.6.1-app-only-ort1.23.20251021.3.zip</div>
+              <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime matches, so you normally never download it by hand.</p>
+              <div class="dl-meta">
+                <span class="tag" data-asset-app-size>about 6 MB</span>
+                <span class="tag tag-ok" data-asset-app-count hidden></span>
+              </div>
+            </div>
+            <a class="btn" data-asset-app-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-download"/></svg>App only
+            </a>
+          </div>
+        </div>
+
+        <div class="card build-card reveal" id="build">
+          <div class="dl-row">
+            <div>
+              <div class="dl-name">Build from source</div>
+              <p class="dl-desc">Install the <a href="https://dotnet.microsoft.com/en-us/download/dotnet/8.0" rel="noopener">.NET 8 SDK</a>, clone the repository and build the x64 configuration. The app lands in <code>Aimmy2\bin\x64\Debug\net8.0-windows\</code>.</p>
+              <div class="codeblock"><span class="prompt" aria-hidden="true">PS&gt; </span><span data-copy-text>dotnet build Aimmy2\Aimmy2.csproj -c Debug -p:Platform=x64</span><button class="copy-btn" type="button" aria-label="Copy the build command"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-copy"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CHANGELOG ================= -->
+    <section class="section" id="changelog" aria-labelledby="changelog-title">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Changelog</span>
+          <h2 id="changelog-title">Recent releases</h2>
+          <p>Every release, with its full notes, is on <a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases" rel="noopener">GitHub Releases</a>.</p>
+        </div>
+        <ol class="releases" id="release-list">
+          <li class="release latest reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1" rel="noopener">v2.6.1</a>
+                <span class="tag tag-accent">Latest</span>
+                <span class="date">10 Dec 2026</span>
+              </div>
+              <p>RP2350 setup (in testing), Set it all up for the Arduino sketch builder, a basic sketch that works with any mouse, and animated board pictures.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0" rel="noopener">v2.6.0</a>
+                <span class="date">26 Nov 2026</span>
+              </div>
+              <p>Live view, much lower CPU use, faster detection.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.9" rel="noopener">v2.5.9</a>
+                <span class="date">26 Nov 2026</span>
+              </div>
+              <p>Arduino (Raw HID) device option and the built-in sketch builder.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.8" rel="noopener">v2.5.8</a>
+                <span class="date">25 Nov 2026</span>
+              </div>
+              <p>Fresher aim, less GPU work (the model only runs on new frames), small app-only updates.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.7" rel="noopener">v2.5.7</a>
+                <span class="date">25 Nov 2026</span>
+              </div>
+              <p>Switchable Simple layout.</p>
+            </div>
+          </li>
+        </ol>
+        <p class="release-source" id="release-source">Built into the page; refreshed from GitHub when it can be reached.</p>
+      </div>
+    </section>
+
+    <!-- ================= FAQ ================= -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="container">
+        <div class="section-head center">
+          <span class="eyebrow">FAQ</span>
+          <h2 id="faq-title">Questions and fixes</h2>
+        </div>
+        <div class="faq">
+          <details class="card">
+            <summary>Is Whales free?</summary>
+            <div class="answer">
+              <p>Yes. There are no keys, ads or paid features. Like Aimmy, it is licensed under the PolyForm Noncommercial License: you
+                may use and modify it, but it may never be sold or used commercially.</p>
+            </div>
+          </details>
+          <details class="card">
+            <summary>Is this Aimmy?</summary>
+            <div class="answer">
+              <p>No. Whales is a fork of <a href="https://github.com/Babyhamsta/Aimmy" rel="noopener">Aimmy</a> 2.5.0, made by Babyhamsta,
+                MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors. Whales is not made
+                or supported by the Aimmy team, so please don't ask them for help with it.</p>
+            </div>
+          </details>
+          <details class="card">
+            <summary>Do I need an NVIDIA GPU?</summary>
+            <div class="answer">
+              <p>For good speed, yes: Whales runs the model on CUDA, which needs an NVIDIA GPU with CUDA 12 and cuDNN 9 on your <code>PATH</code>.
+                Without them it still runs, but on the CPU, which is much slower. The Engine chip in the header shows which one is in use.</p>
+            </div>
+          </details>
+          <details class="card">
+            <summary>Do I need an Arduino or RP2350?</summary>
+            <div class="answer">
+              <p>To move the mouse, yes. Without a device, detection and the overlays still work, but the mouse won't move. See
+                <a href="#hardware">Hardware</a> for the three supported setups.</p>
+            </div>
+          </details>
+          <details class="card">
+            <summary>Which models work?</summary>
+            <div class="answer">
+              <p>YOLO ONNX exports from YOLOv5, v7, v8, v9, v10, v11 and v12, including detect, segment, pose and OBB models, and
+                end-to-end exports with built-in NMS. The output format and number of classes are detected when the model loads. Set
+                <strong>Image size</strong> to the size the model was exported at (640 for most models).</p>
+            </div>
+          </details>
+          <details class="card">
+            <summary>How do updates work?</summary>
+            <div class="answer">
+              <p>From v2.5.6 on, Whales checks for a newer release a few seconds after it opens and asks before installing it. You can also
+                click <strong>Check for Updates</strong> in Settings → About. Your models and settings are kept.</p>
+            </div>
+          </details>
+          <details class="card">
+            <summary>The Engine shows CPU, or the mouse doesn't move</summary>
+            <div class="answer">
+              <p><strong>Engine shows CPU:</strong> CUDA 12 or cuDNN 9 is missing or not on your <code>PATH</code>. Install both, then restart Whales.</p>
+              <p><strong>Mouse doesn't move:</strong> check the Device page and use <strong>Send test move</strong>. For Arduino, make sure no
+                other program has the COM port open.</p>
+              <p>More fixes are in the <a href="docs.html#troubleshooting">troubleshooting guide</a>.</p>
+            </div>
+          </details>
+          <details class="card">
+            <summary>No detections, or a black capture</summary>
+            <div class="answer">
+              <p>Switch <strong>Capture method</strong> to GDI+, check the right <strong>Display</strong> is selected, and lower
+                <strong>Minimum confidence</strong>.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CREDITS ================= -->
+    <section class="section" id="credits" aria-labelledby="credits-title">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Credits</span>
+          <h2 id="credits-title">Built entirely on <span class="accent-text">Aimmy</span></h2>
+          <p>All credit for the original project goes to the Aimmy team and its contributors.</p>
+        </div>
+        <div class="credits">
+          <div class="card reveal">
+            <h3>Aimmy core team</h3>
+            <ul>
+              <li><strong><a href="https://github.com/Babyhamsta" rel="noopener">Babyhamsta</a></strong>: AI logic</li>
+              <li><strong><a href="https://github.com/MarsInsanity" rel="noopener">MarsQQ</a></strong>: design</li>
+              <li><strong><a href="https://github.com/TaylorIsBlue" rel="noopener">Taylor</a></strong>: optimisation</li>
+            </ul>
+          </div>
+          <div class="card reveal reveal-delay-1">
+            <h3>Aimmy contributors</h3>
+            <ul>
+              <li><strong><a href="https://github.com/whoswhip" rel="noopener">Whoswhip</a></strong> and <strong><a href="https://github.com/Camilia2o7" rel="noopener">Camilia2o7</a></strong>, key contributors</li>
+              <li><strong>Shall0e</strong> and <strong>Wisethef0x</strong>, whose prediction methods are included</li>
+              <li><strong>HakaCat</strong>, <strong>Themida</strong> and <strong>Ninja</strong></li>
+              <li><strong>cobble (@castme)</strong>, for the click-through overlay</li>
+              <li>Everyone in the Aimmy commit history, and the community members who made and shared models and configs</li>
+            </ul>
+          </div>
+          <div class="card reveal reveal-delay-2">
+            <h3>This fork</h3>
+            <ul>
+              <li>Arduino, CUDA, new interface and aiming changes by <strong><a href="https://github.com/DEORA2" rel="noopener">DEORA2</a></strong></li>
+              <li>RP2350 firmware built on <a href="https://github.com/earlephilhower/arduino-pico" rel="noopener">arduino-pico</a> (Earle Philhower),
+                <a href="https://github.com/adafruit/Adafruit_TinyUSB_Arduino" rel="noopener">Adafruit TinyUSB</a> and
+                <a href="https://github.com/sekigon-gonnoc/Pico-PIO-USB" rel="noopener">Pico-PIO-USB</a> (sekigon-gonnoc)</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card credits-banner reveal">
+          <p><strong>Like the project?</strong> Please give the original Aimmy repository a star. Aimmy's own website is
+            <a href="https://aimmy.dev/" rel="noopener">aimmy.dev</a>.</p>
+          <a class="btn" href="https://github.com/Babyhamsta/Aimmy" rel="noopener">
+            <svg aria-hidden="true"><use href="assets/img/icons.svg#i-star"/></svg>Star Aimmy on GitHub
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CTA ================= -->
+    <section class="section-tight" aria-labelledby="cta-title">
+      <div class="container">
+        <div class="cta-band reveal">
+          <img src="assets/img/whales_logo.svg" alt="" width="64" height="64">
+          <h2 id="cta-title">Ready to try <span class="accent-text">Whales <span data-version>v2.6.1</span></span>?</h2>
+          <p>Free and source-available. Extract, run, load a model, connect your board.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="#downloads">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-download"/></svg>Download
+            </a>
+            <a class="btn btn-lg" href="docs.html">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-book"/></svg>Every option explained
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-wordmark" aria-hidden="true">WHALES</div>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="#top" aria-label="Whales, back to top">
+            <img src="assets/img/whales_logo.svg" alt="" width="34" height="34">
+            <span>WHALES<small>AI aim assist</small></span>
+          </a>
+          <p>AI aim assist for Windows, with NVIDIA CUDA detection and Arduino / RP2350 hardware mouse output. A fork of Aimmy 2.5.0.</p>
+        </div>
+        <div>
+          <h4>Whales</h4>
+          <ul>
+            <li><a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">Latest release</a></li>
+            <li><a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">Source code</a></li>
+            <li><a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/issues" rel="noopener">Issues</a></li>
+            <li data-discord-item hidden><a data-discord href="#" rel="noopener">Discord</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Learn</h4>
+          <ul>
+            <li><a href="docs.html">Every option explained</a></li>
+            <li><a href="docs.html#troubleshooting">Troubleshooting</a></li>
+            <li><a href="docs.html#models">Supported models</a></li>
+            <li><a href="#paths">Movement path lab</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Aimmy</h4>
+          <ul>
+            <li><a href="https://github.com/Babyhamsta/Aimmy" rel="noopener">Original repository</a></li>
+            <li><a href="https://aimmy.dev/" rel="noopener">aimmy.dev</a></li>
+            <li><a href="#credits">Credits</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Licensed under the PolyForm Noncommercial License, the same as Aimmy. Not for sale or commercial use.</span>
+        <span>Whales is not made or supported by the Aimmy team.</span>
+      </div>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Enlarged screenshot">
+    <form method="dialog"><button class="lightbox-close" aria-label="Close"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-close"/></svg></button></form>
+  </dialog>
+</body>
+</html>
