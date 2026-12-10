@@ -18,28 +18,20 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.6.0
+## Current release: v2.6.1
 
-**[v2.6.0: Live view, much lower CPU use, faster detection](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0)**, released 26 November 2026.
+**[v2.6.1: RP2350 setup (in testing), one-mouse Arduino setup, board animations](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1)**, released 10 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.6.0-Debug-x64.zip` (about 210 MB) | **New installs.** The whole app, including ONNX Runtime and its CUDA provider (CUDA 12 and cuDNN 9 themselves still need installing, see [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.0-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates.** Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime version matches, so you normally never download it by hand. |
+| `Whales-v2.6.1-Debug-x64.zip` (about 210 MB) | **New installs.** The whole app, including ONNX Runtime and its CUDA provider (CUDA 12 and cuDNN 9 themselves still need installing, see [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.1-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates.** Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime version matches, so you normally never download it by hand. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept.
 
-**New in v2.6.0**
+**New in v2.6.1**
 
-- **Live view on Home:** the **Get set up** card is replaced by what the model sees, live, with a box and confidence on every detection and the target it would aim at highlighted. It never aims, clicks or saves images, and it stops when you leave Home, switch windows or press **Pause**.
-- **Much lower CPU use, faster detection:** ONNX Runtime's worker threads no longer spin while idle. With a 640 model running flat out, detections went from 66 to **110** a second, model time from 14.0 to **8.3 ms** a frame, and Whales' CPU use from about 11 cores to **0.4**.
-- **FPS label fixed:** after a break it no longer reads 0 for the first second of aiming.
-
-**In the latest source, not in a release yet**
-
-These are on the `Aimmy-V2-CUDA` branch and will be in the next release:
-
-- **RP2350 setup (in testing):** Device → **Set up an RP2350 board** builds and flashes pass-through firmware for an RP2350 with a USB-A port (such as the Waveshare RP2350-USB-A), controlled over the COM port or Raw HID. The firmware reads your mouse's layout by itself, so nothing has to be recorded. It hasn't been tried on many boards and mice yet.
+- **RP2350 setup (in testing):** Device → **Set up an RP2350 board** builds and flashes pass-through firmware for an RP2350 with a USB-A port (such as the Waveshare RP2350-USB-A), controlled over the COM port or Raw HID. The firmware reads your mouse's layout by itself, so nothing has to be recorded. It hasn't been tried on many boards and mice yet, so keep the firmware backup on.
 - **Set it all up** in the sketch builder: uploads the report logger, records your mouse and uploads your sketch in one go, so you never need to click while your mouse is in the USB Host Shield. **Record everything** gives a 5-second countdown before each action, and Esc stops.
 - **Basic sketch:** a pass-through sketch that works with any mouse without recording it. Whales also puts it on if a recording is stopped, so your mouse never stays stuck.
 - **Animated board pictures** on the sketch builder and RP2350 setup pages.
@@ -49,17 +41,17 @@ These are on the `Aimmy-V2-CUDA` branch and will be in the next release:
 
 | Version | Highlights |
 |---|---|
+| [v2.6.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1) | **RP2350 setup** (in testing), **Set it all up** for the Arduino sketch builder, basic sketch, board animations |
 | [v2.6.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0) | Live view, much lower CPU use, faster detection |
 | [v2.5.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.9) | **Arduino (Raw HID)** device option and the built-in **sketch builder** |
 | [v2.5.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.8) | Fresher aim, less GPU work (the model only runs on new frames), small app-only updates |
 | [v2.5.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.7) | Switchable **Simple layout** |
-| [v2.5.6](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.6) | Automatic update check when Whales starts |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.6.0](#current-release-v260)
+- [Current release: v2.6.1](#current-release-v261)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
