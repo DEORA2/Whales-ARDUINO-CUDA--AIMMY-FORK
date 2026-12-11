@@ -11,7 +11,7 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css?v=docs2">
-  <script type="module" src="assets/js/site.js?v=263"></script>
+  <script type="module" src="assets/js/site.js?v=264"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -83,7 +83,7 @@
         <p>What each page of Whales is for, what every switch and slider does, and what to do when something doesn't work.
           Options marked <span class="tag">advanced</span> only show when <strong>Show advanced</strong> is on in the header;
           <span class="tag tag-warn">in testing</span> means it's new and hasn't been tried on many setups yet.
-          Written for Whales <span data-version>v2.6.3</span>.</p>
+          Written for Whales <span data-version>v2.6.4</span>.</p>
       </header>
 
       <nav class="doc-jump" aria-label="Jump to">
@@ -110,7 +110,7 @@
           <ol class="doc-steps">
             <li><div><strong class="step-title">Download a build</strong><p>Download one build from <a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest">Releases</a>: <code>Whales-vX.X.X-Debug-x64.zip</code> is the <strong>CUDA build</strong> for NVIDIA cards, <code>Whales-vX.X.X-DirectML-Debug-x64.zip</code> the <strong>DirectML build</strong> for any DirectX 12 card (NVIDIA, AMD or Intel).</p><p class="opt-more">Pick one of those, not the "Source code" zip. You can switch builds later when you update.</p></div></li>
             <li><div><strong class="step-title">Extract the whole zip</strong><p>Extract the <strong>whole</strong> zip into a normal folder.</p><p class="opt-more">The DLLs and the <code>runtimes</code> folder (files the app needs to run) must stay next to the exe (the program file).</p></div></li>
-            <li><div><strong class="step-title">Start Whales</strong><p>Run <code>WhaleCumOrganizer.exe</code>.</p></div></li>
+            <li><div><strong class="step-title">Start Whales</strong><p>Run <code>WhaleCumOrganizer.exe</code>.</p><p class="opt-more">From v2.6.4 a short start-up animation plays first (the whale tail lands with a splash), then the main window opens. If animation effects are turned off in Windows, it's skipped and the main window opens straight away.</p></div></li>
           </ol>
         </div>
         <div class="opt-group">
@@ -124,7 +124,7 @@
         </div>
         <div class="doc-prose">
           <h3>Good to know</h3>
-          <p><kbd>Delete</kbd> turns aim assist off. Press it again to turn it back on.</p><p><strong>Updates:</strong> from v2.5.6 on, Whales updates itself. It offers new releases when it starts, or when you click <strong>Check for Updates</strong> in Settings, and it keeps your models and settings. Once you have v2.6.3 or later, it asks which build to install, <strong>CUDA or DirectML</strong>, with yours picked already. Updating from an older version installs the CUDA build; to move to DirectML, extract the DirectML zip to a new folder and copy your <code>bin</code> folder into it.</p><p>If you update by hand, copy your old <code>bin</code> folder next to the new exe to keep your models and settings.</p>
+          <p><kbd>Delete</kbd> turns aim assist off. Press it again to turn it back on.</p><p><strong>Updates:</strong> from v2.5.6 on, Whales updates itself. It offers new releases when it starts, or when you click <strong>Check for Updates</strong> in Settings, and it keeps your models and settings. Once you have v2.6.3 or later, it asks which build to install, <strong>CUDA or DirectML</strong>, with yours picked already. From v2.6.4, <strong>Settings → Switch build</strong> changes the build any time. Updating from a version before v2.6.3 installs the CUDA build; switch afterwards, or extract the DirectML zip to a new folder and copy your <code>bin</code> folder into it.</p><p>If you update by hand, copy your old <code>bin</code> folder next to the new exe to keep your models and settings.</p>
         </div>
         <div class="doc-prose">
           <h3>What you need</h3>
@@ -145,7 +145,7 @@
             <div class="opt"><dt>Aim assist switch</dt><dd><p>The main on/off switch for aim assist, at the bottom of the sidebar. The same switch is on Home and Aim.</p><p class="opt-more">Below it you can see the model status, your aim key and your aim assist toggle key.</p></dd></div>
             <div class="opt"><dt>Show advanced</dt><dd><p>Shows or hides the advanced settings on every page.</p><p class="opt-more">Options marked <strong>advanced</strong> in these docs only appear when this is on.</p></dd></div>
             <div class="opt"><dt>FPS</dt><dd><p>How many new screen frames the model checked in the last second (FPS means frames per second).</p><p class="opt-more">The model only runs when your screen changes, so this can't go above your monitor's refresh rate, or your game's frame rate if that's lower. It shows 0 while you aren't aiming.</p></dd></div>
-            <div class="opt"><dt>Engine</dt><dd><p>Shows what is running the model: <strong>CUDA</strong> (your NVIDIA graphics card, CUDA build), <strong>DirectML</strong> (your graphics card, DirectML build) or <strong>CPU</strong> (your processor).</p><p class="opt-more">When a model loads, a message tells you whether CUDA graphs (the fastest mode) are in use. Click it to check your CUDA setup; while a setup runs in the background, it shows the progress. In the DirectML build, a click shows which build you have and which graphics card the model runs on.</p></dd></div>
+            <div class="opt"><dt>Engine</dt><dd><p>Shows what is running the model: <strong>CUDA</strong> (your NVIDIA graphics card, CUDA build), <strong>DirectML</strong> (your graphics card, DirectML build) or <strong>CPU</strong> (your processor).</p><p class="opt-more">When a model loads, a message tells you whether CUDA graphs (the fastest mode) are in use. Click it to check your CUDA setup; while a setup runs in the background, it shows the progress. In the DirectML build, a click shows which build you have and which graphics card the model runs on, with a <strong>Switch to CUDA</strong> button.</p></dd></div>
             <div class="opt"><dt>Port chip</dt><dd><p>Shows whether your mouse device is connected.</p><p class="opt-more">With <strong>Arduino</strong> (COM port), click it to pick a port and connect or disconnect. With <strong>Arduino (Raw HID)</strong> or <strong>RP2350</strong>, it shows that board's status, and clicking it opens the Device page.</p></dd></div>
           </dl>
         </div>
@@ -401,6 +401,7 @@
             <div class="opt"><dt>Keep window on top</dt><dd><p>Keeps the Whales window above your other windows.</p></dd></div>
             <div class="opt"><dt>Check for updates on start</dt><dd><p>A few seconds after Whales opens, it checks for a newer release. If there is one, it opens the update window: pick the <strong>CUDA</strong> or <strong>DirectML</strong> build (yours is picked already) and click <strong>Update</strong>.</p><p class="opt-more">On by default. It downloads the build, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales, and you can cancel while it downloads. Your models and settings are kept. If there's no update, it stays silent.</p></dd></div>
             <div class="opt"><dt>Set up CUDA on start</dt><dd><p>CUDA build only. On by default. When Whales opens, before the model loads, it looks for NVIDIA's CUDA 12 and cuDNN 9, which let the model run on your graphics card.</p><p class="opt-more">Installed but not on your <code>PATH</code> (so Windows can't find them)? It adds their folders to it. Missing? It offers to download only what's missing from NVIDIA (about 1.4 GB at most) into <code>%LOCALAPPDATA%\Whales\cuda12</code>, with no installer windows or admin rights, then moves the model onto CUDA. If your NVIDIA driver is older than 528.33, it tells you to update it.</p></dd></div>
+            <div class="opt"><dt>Switch build</dt><dd><p>Installs the other build of the latest release in place of yours: <strong>DirectML</strong> if you have CUDA, <strong>CUDA</strong> if you have DirectML.</p><p class="opt-more">It opens the update window with the other build picked. <strong>Switch to DirectML</strong> / <strong>Switch to CUDA</strong> downloads its whole zip, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales. Your models and settings are kept.</p></dd></div>
             <div class="opt"><dt>Check CUDA and cuDNN</dt><dd><p>CUDA build only. Shows where CUDA and cuDNN were found, and sets them up if they're missing.</p><p class="opt-more">It can also switch a model that's still running on the CPU over to CUDA, or install Whales' own copy.</p></dd></div>
             <div class="opt"><dt>Save config</dt><dd><p>Saves all your current settings as a <code>.cfg</code> file you can load later from the <a href="#models-page">Models page</a>.</p></dd></div>
             <div class="opt"><dt>Debug mode <span class="tag">advanced</span></dt><dd><p>Logs extra details to help with troubleshooting.</p></dd></div>
