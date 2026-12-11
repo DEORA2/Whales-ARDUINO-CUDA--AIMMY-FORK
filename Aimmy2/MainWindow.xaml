@@ -166,7 +166,7 @@
                                     <Border Style="{StaticResource UI.KeyCap}" Margin="0,0,2,0">
                                         <TextBlock x:Name="SidebarStopKey" Style="{StaticResource UI.KeyCapText}" Text="Delete" />
                                     </Border>
-                                    <TextBlock Style="{StaticResource UI.Small}" Text=" stops everything" VerticalAlignment="Center" />
+                                    <TextBlock Style="{StaticResource UI.Small}" Text=" toggles aim assist" VerticalAlignment="Center" />
                                 </WrapPanel>
                             </StackPanel>
                         </Border>

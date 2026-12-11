@@ -71,6 +71,8 @@ namespace Whales2.Class
             { "Debug Mode", false },
             { "UI TopMost", false },
             { "Check For Updates On Start", true },
+            // Find CUDA 12 / cuDNN 9 on start: put them on PATH, or offer to download them
+            { "Set Up CUDA On Start", true },
             //--
             { "StreamGuard", false },
             //--
