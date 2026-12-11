@@ -18,7 +18,7 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css">
-  <script type="module" src="assets/js/site.js?v=265"></script>
+  <script type="module" src="assets/js/site.js?v=266"></script>
   <script type="module" src="assets/js/hero.js"></script>
   <script type="module" src="assets/js/lab.js"></script>
 </head>
@@ -62,8 +62,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.5" rel="noopener">
-            <b>NEW</b><span data-release-title>v2.6.5: the Arduino sketch builder sets itself up, with one move of the mouse</span>
+          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.6" rel="noopener">
+            <b>NEW</b><span data-release-title>v2.6.6: Set it all up finds your board on any COM port, reads every interface of your mouse and ends with Raw HID</span>
           </a>
           <h1 id="hero-title">
             <span class="line">Lock on with CUDA.</span>
@@ -77,7 +77,7 @@
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg>
-              <span>Download <span data-version>v2.6.5</span> (CUDA)</span>
+              <span>Download <span data-version>v2.6.6</span> (CUDA)</span>
             </a>
             <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-github"/></svg>View source
@@ -495,7 +495,7 @@
             </div>
             <p>An Arduino such as a Leonardo, with a USB Host Shield, controlled over its COM port. Pick <strong>Arduino</strong> on the Device page.</p>
             <ul>
-              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Make and upload the sketch with the built-in sketch builder (no Arduino IDE needed)</li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Make and upload the sketch with the built-in sketch builder (it sets up the Arduino IDE if you have no Arduino software)</li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Click the port chip in the header to connect</li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Send test move nudges the cursor to check it works</li>
             </ul>
@@ -575,16 +575,16 @@
             <span class="tag tag-accent">Sketch builder</span>
             <h3>Set it all up, <span class="accent-text">in one go</span></h3>
             <p>For an Arduino Leonardo with a USB Host Shield. Start with your mouse plugged into the PC and press Set it all up (or F9):
-              Whales installs what's missing (with no Arduino IDE, it offers to set up Arduino's own tools first), uploads a report
-              logger, then tells you when to move your mouse into the shield. After that you follow the countdowns with the mouse in
+              Whales finds the board on any COM port, installs what's missing (with no Arduino software, it offers to set up the Arduino IDE first),
+              uploads a report logger, then tells you when to move your mouse into the shield. After that you follow the countdowns with the mouse in
               the shield, without a click in Whales. Press Esc while recording, or if the recording doesn't work out, and the basic
               pass-through sketch goes on so your mouse keeps working.</p>
           </div>
           <ol class="builder-steps">
-            <li><b>Get ready</b>Installs the libraries, and Arduino's tools if you have none, while your mouse is still in the PC.</li>
+            <li><b>Get ready</b>Installs the libraries, and the Arduino IDE if you have no Arduino software, while your mouse is still in the PC.</li>
             <li><b>Move your mouse</b>A chime says when: unplug it from the PC, plug it into the shield, and move it or click once.</li>
             <li><b>Record everything</b>Rest, buttons, scroll and each direction, with a 5-second countdown before each action.</li>
-            <li><b>Your sketch</b>Works out the report layout, uploads a pass-through sketch (COM port or Raw HID) and connects Whales.</li>
+            <li><b>Your sketch</b>Works out the report layout, uploads a Raw HID pass-through sketch and connects Whales over Raw HID.</li>
           </ol>
         </div>
       </div>
@@ -615,7 +615,7 @@
           <div class="card reveal reveal-delay-1">
             <h3><svg aria-hidden="true"><use href="assets/img/icons.svg#i-terminal"/></svg>Install and first run</h3>
             <ol class="steps">
-              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.6.5-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.6.5-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
+              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.6.6-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.6.6-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
               <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
               <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
                 <ol>
@@ -632,7 +632,7 @@
         <div class="card downloads reveal" id="downloads">
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-full-name>Whales-v2.6.5-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-full-name>Whales-v2.6.6-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, CUDA build</strong> (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip: Whales finds them or sets them up for you when it opens.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 210 MB</span>
@@ -645,7 +645,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-dml-name>Whales-v2.6.5-DirectML-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-dml-name>Whales-v2.6.6-DirectML-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, DirectML build</strong> (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML. No CUDA or cuDNN to install.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-dml-size>about 21 MB</span>
@@ -658,7 +658,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-app-name>Whales-v2.6.5-app-only-ort1.23.20251021.3.zip</div>
+              <div class="dl-name" data-asset-app-name>Whales-v2.6.6-app-only-ort1.23.20251021.3.zip</div>
               <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files, without ONNX Runtime. Each build has one (the DirectML one is on the release page), and the built-in updater picks the right one, so you normally never download it by hand.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-app-size>about 6 MB</span>
@@ -695,8 +695,17 @@
           <li class="release latest reveal">
             <div class="card release-card">
               <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.5" rel="noopener">v2.6.5</a>
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.6" rel="noopener">v2.6.6</a>
                 <span class="tag tag-accent">Latest</span>
+                <span class="date">11 Dec 2026</span>
+              </div>
+              <p>Set it all up finds your board on any COM port, reads every interface of your mouse (receivers with a keyboard interface first work now), and ends with Raw HID. With no Arduino software, Whales sets up the full Arduino IDE.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.5" rel="noopener">v2.6.5</a>
                 <span class="date">11 Dec 2026</span>
               </div>
               <p>The Arduino sketch builder installs its libraries, and Arduino's tools if you have none, and Set it all up needs only one move of your mouse.</p>
@@ -727,15 +736,6 @@
                 <span class="date">11 Dec 2026</span>
               </div>
               <p>CUDA setup on launch: Whales finds CUDA 12 and cuDNN 9 or installs them for you. Community model and config downloads work again.</p>
-            </div>
-          </li>
-          <li class="release reveal">
-            <div class="card release-card">
-              <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1" rel="noopener">v2.6.1</a>
-                <span class="date">10 Dec 2026</span>
-              </div>
-              <p>RP2350 setup (in testing), Set it all up for the Arduino sketch builder, a basic sketch that works with any mouse, and animated board pictures.</p>
             </div>
           </li>
         </ol>
