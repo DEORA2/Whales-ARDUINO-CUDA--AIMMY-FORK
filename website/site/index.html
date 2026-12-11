@@ -62,8 +62,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1" rel="noopener">
-            <b>NEW</b><span data-release-title>v2.6.1: RP2350 setup (in testing) and one-mouse Arduino setup</span>
+          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2" rel="noopener">
+            <b>NEW</b><span data-release-title>v2.6.2: CUDA setup on launch, working community downloads</span>
           </a>
           <h1 id="hero-title">
             <span class="line">Lock on with CUDA.</span>
@@ -77,7 +77,7 @@
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg>
-              <span>Download <span data-version>v2.6.1</span></span>
+              <span>Download <span data-version>v2.6.2</span></span>
             </a>
             <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-github"/></svg>View source
@@ -297,7 +297,7 @@
 
         <div class="card builder reveal" id="cuda-setup">
           <div>
-            <span class="tag tag-accent">CUDA setup</span> <span class="tag">Next update</span>
+            <span class="tag tag-accent">CUDA setup</span>
             <h3>Finds CUDA, <span class="accent-text">or sets it up for you</span></h3>
             <p>CUDA 12 and cuDNN 9 are what let the model run on your NVIDIA GPU, and Whales now checks for them every time it opens.
               If they're installed but Windows can't find them, it adds them to your <code>PATH</code>. If they're missing, one click
@@ -580,7 +580,7 @@
             <ul class="req-list">
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg><span><strong>Windows 10 or 11</strong>, 64-bit.</span></li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg><span>The <a href="https://dotnet.microsoft.com/en-us/download/dotnet/8.0" rel="noopener">.NET 8 Desktop Runtime (x64)</a> and the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" rel="noopener">Visual C++ Redistributable (x64)</a>.</span></li>
-              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg><span><strong>An NVIDIA GPU</strong> with the CUDA 12 runtime and cuDNN 9 on your <code>PATH</code>. From the next update, Whales <a href="#cuda-setup">finds them or sets them up for you</a>. Without them Whales runs on the CPU, which is much slower.</span></li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg><span><strong>An NVIDIA GPU</strong> with the CUDA 12 runtime and cuDNN 9 on your <code>PATH</code>. Whales <a href="#cuda-setup">finds them or sets them up for you</a> when it opens. Without them Whales runs on the CPU, which is much slower.</span></li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg><span><strong>A mouse device</strong>: an Arduino with a USB Host Shield, or an RP2350 board with a USB-A port.</span></li>
             </ul>
           </div>
@@ -588,7 +588,7 @@
           <div class="card reveal reveal-delay-1">
             <h3><svg aria-hidden="true"><use href="assets/img/icons.svg#i-terminal"/></svg>Install and first run</h3>
             <ol class="steps">
-              <li><span>Download <strong data-asset-full-label>Whales-v2.6.1-Debug-x64.zip</strong> below (not the "Source code" zip).</span></li>
+              <li><span>Download <strong data-asset-full-label>Whales-v2.6.2-Debug-x64.zip</strong> below (not the "Source code" zip).</span></li>
               <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
               <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
                 <ol>
@@ -605,8 +605,8 @@
         <div class="card downloads reveal" id="downloads">
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-full-name>Whales-v2.6.1-Debug-x64.zip</div>
-              <p class="dl-desc"><strong>New installs.</strong> The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 still need installing (from the next update, Whales sets them up for you).</p>
+              <div class="dl-name" data-asset-full-name>Whales-v2.6.2-Debug-x64.zip</div>
+              <p class="dl-desc"><strong>New installs.</strong> The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip: Whales finds them or sets them up for you when it opens.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 210 MB</span>
                 <span class="tag tag-ok" data-asset-full-count hidden></span>
@@ -618,7 +618,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-app-name>Whales-v2.6.1-app-only-ort1.23.20251021.3.zip</div>
+              <div class="dl-name" data-asset-app-name>Whales-v2.6.2-app-only-ort1.23.20251021.3.zip</div>
               <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime matches, so you normally never download it by hand.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-app-size>about 6 MB</span>
@@ -655,8 +655,17 @@
           <li class="release latest reveal">
             <div class="card release-card">
               <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1" rel="noopener">v2.6.1</a>
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2" rel="noopener">v2.6.2</a>
                 <span class="tag tag-accent">Latest</span>
+                <span class="date">11 Dec 2026</span>
+              </div>
+              <p>CUDA setup on launch: Whales finds CUDA 12 and cuDNN 9 or installs them for you. Community model and config downloads work again.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1" rel="noopener">v2.6.1</a>
                 <span class="date">10 Dec 2026</span>
               </div>
               <p>RP2350 setup (in testing), Set it all up for the Arduino sketch builder, a basic sketch that works with any mouse, and animated board pictures.</p>
@@ -687,15 +696,6 @@
                 <span class="date">25 Nov 2026</span>
               </div>
               <p>Fresher aim, less GPU work (the model only runs on new frames), small app-only updates.</p>
-            </div>
-          </li>
-          <li class="release reveal">
-            <div class="card release-card">
-              <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.7" rel="noopener">v2.5.7</a>
-                <span class="date">25 Nov 2026</span>
-              </div>
-              <p>Switchable Simple layout.</p>
             </div>
           </li>
         </ol>
@@ -827,7 +827,7 @@
       <div class="container">
         <div class="cta-band reveal">
           <img src="assets/img/whales_logo.svg" alt="" width="64" height="64">
-          <h2 id="cta-title">Ready to try <span class="accent-text">Whales <span data-version>v2.6.1</span></span>?</h2>
+          <h2 id="cta-title">Ready to try <span class="accent-text">Whales <span data-version>v2.6.2</span></span>?</h2>
           <p>Free and source-available. Extract, run, load a model, connect your board.</p>
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" href="#downloads">

@@ -302,6 +302,7 @@ function formatDate(iso) {
 
 // Short highlights for known versions (from the README); other releases show their GitHub title.
 const HIGHLIGHTS = {
+  "v2.6.2": "CUDA setup on launch: Whales finds CUDA 12 and cuDNN 9 or installs them for you. Community model and config downloads work again.",
   "v2.6.1": "RP2350 setup (in testing), Set it all up for the Arduino sketch builder, a basic sketch that works with any mouse, and animated board pictures.",
   "v2.6.0": "Live view, much lower CPU use, faster detection.",
   "v2.5.9": "Arduino (Raw HID) device option and the built-in sketch builder.",
