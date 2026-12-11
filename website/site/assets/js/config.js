@@ -8,8 +8,10 @@ export const SITE = Object.freeze({
   // How long GitHub API answers are reused from localStorage before asking again (unauthenticated limit: 60 requests/hour per visitor IP).
   cacheMinutes: 30,
   // Release assets are matched by these patterns.
-  fullAssetPattern: /-Debug-x64\.zip$/i,
-  appOnlyAssetPattern: /-app-only-.*\.zip$/i,
+  // CUDA build (the names releases always used) and DirectML build ("-DirectML-" in the name).
+  fullAssetPattern: /^(?!.*-DirectML-).*-Debug-x64\.zip$/i,
+  appOnlyAssetPattern: /^(?!.*-DirectML-).*-app-only-.*\.zip$/i,
+  directmlAssetPattern: /-DirectML-Debug-x64\.zip$/i,
   // How many releases the changelog shows.
   changelogCount: 6,
 });

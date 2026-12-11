@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Whales: AI aim assist on CUDA, with Arduino and RP2350 mouse output</title>
-  <meta name="description" content="Whales is a free AI aim assist for Windows. A fork of Aimmy 2.5.0 that runs YOLO models on NVIDIA CUDA and moves the mouse through an Arduino or RP2350 board, with 18 movement paths, prediction and sticky aim.">
+  <title>Whales: AI aim assist on CUDA or DirectML, with Arduino and RP2350 mouse output</title>
+  <meta name="description" content="Whales is a free AI aim assist for Windows. A fork of Aimmy 2.5.0 that runs YOLO models on NVIDIA CUDA, or on any DirectX 12 GPU with its DirectML build, and moves the mouse through an Arduino or RP2350 board, with 18 movement paths, prediction and sticky aim.">
   <meta name="theme-color" content="#08090c">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -62,22 +62,22 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2" rel="noopener">
-            <b>NEW</b><span data-release-title>v2.6.2: CUDA setup on launch, working community downloads</span>
+          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.3" rel="noopener">
+            <b>NEW</b><span data-release-title>v2.6.3: a DirectML build, and an updater that asks which build you want</span>
           </a>
           <h1 id="hero-title">
             <span class="line">Lock on with CUDA.</span>
             <span class="line accent-text">Move with real hardware.</span>
           </h1>
           <p class="hero-lead">
-            <strong>Whales</strong> is a free AI aim assist for Windows. It runs a YOLO model on your NVIDIA GPU and moves your mouse
+            <strong>Whales</strong> is a free AI aim assist for Windows. It runs a YOLO model on your graphics card (NVIDIA with CUDA, or any DirectX 12 card with the DirectML build) and moves your mouse
             through an <strong>Arduino</strong> or <strong>RP2350</strong> board, with 18 movement paths, prediction and sticky aim.
             A fork of <a href="https://github.com/Babyhamsta/Aimmy" rel="noopener">Aimmy 2.5.0</a>.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg>
-              <span>Download <span data-version>v2.6.2</span></span>
+              <span>Download <span data-version>v2.6.3</span> (CUDA)</span>
             </a>
             <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-github"/></svg>View source
@@ -86,7 +86,7 @@
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-book"/></svg>Read the docs
             </a>
           </div>
-          <p class="hero-meta" data-hero-meta>Windows 10 / 11, 64-bit. Full download about 210 MB.</p>
+          <p class="hero-meta"><span data-hero-meta>Windows 10 / 11, 64-bit. CUDA build for NVIDIA, about 210 MB.</span> AMD or Intel card? Get the <a href="#downloads">DirectML build</a>.</p>
           <ul class="hero-checks">
             <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>No keys, no ads, no paid features</li>
             <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Source-available (PolyForm Noncommercial)</li>
@@ -122,6 +122,7 @@
       <div class="marquee-track">
         <ul class="marquee-group">
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>NVIDIA CUDA + CUDA graphs</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-monitor"/></svg>DirectML build for AMD and Intel</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg>YOLOv5 to v12</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg>Arduino over COM or Raw HID</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-cpu"/></svg>RP2350 pass-through</li>
@@ -133,6 +134,7 @@
         </ul>
         <ul class="marquee-group" aria-hidden="true">
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>NVIDIA CUDA + CUDA graphs</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-monitor"/></svg>DirectML build for AMD and Intel</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg>YOLOv5 to v12</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg>Arduino over COM or Raw HID</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-cpu"/></svg>RP2350 pass-through</li>
@@ -237,15 +239,17 @@
           <span class="eyebrow">What this fork adds</span>
           <h2 id="features-title">Built on Aimmy 2.5.0, <span class="accent-text">rebuilt for speed and hardware</span></h2>
           <p>Whales keeps Aimmy's idea and credits its makers. On top of it come a CUDA engine, hardware mouse output, a new interface
-            and reworked aiming. Aimmy's software mouse methods and DirectML are replaced by hardware devices and CUDA (or the CPU).</p>
+            and reworked aiming. Aimmy's software mouse methods are replaced by hardware devices, and every release comes as a
+            CUDA build and a DirectML build.</p>
         </div>
 
         <div class="features">
           <article class="card feature wide reveal">
             <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg></div>
-            <h3>CUDA detection engine</h3>
-            <p>Runs the model on NVIDIA CUDA through ONNX Runtime GPU instead of DirectML, with CUDA graphs when the model supports
-              them: about 40% faster per frame in the developer's testing. Falls back to the CPU if CUDA isn't available.</p>
+            <h3>CUDA engine, or DirectML</h3>
+            <p>Runs the model on NVIDIA CUDA through ONNX Runtime GPU, with CUDA graphs when the model supports them: about 40%
+              faster per frame in the developer's testing. A separate <a href="#directml">DirectML build</a> runs it on any
+              DirectX 12 graphics card instead. Both fall back to the CPU if the GPU can't be used.</p>
           </article>
           <article class="card feature wide reveal reveal-delay-1">
             <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-mouse"/></svg></div>
@@ -312,6 +316,25 @@
             <li><b>Switch to CUDA</b>Checks your GPU and moves the loaded model onto CUDA, usually without a restart.</li>
           </ol>
         </div>
+
+        <div class="card builder reveal" id="directml">
+          <div>
+            <span class="tag tag-accent">New in v2.6.3</span>
+            <h3>CUDA or DirectML, <span class="accent-text">your pick on every update</span></h3>
+            <p>Every release now comes as two builds. The <strong>CUDA build</strong> is for NVIDIA cards: it uses CUDA graphs, and
+              Whales <a href="#cuda-setup">sets up CUDA 12 and cuDNN 9</a> for you. The <strong>DirectML build</strong> runs the model
+              on any DirectX 12 graphics card, NVIDIA, AMD or Intel, with nothing extra to install, on the card Windows calls
+              high-performance. From v2.6.3 on, the update window asks which build to install, with yours picked already, so
+              you can switch whenever you update. Updating from an older version installs the CUDA build; to get the DirectML
+              build now, extract its zip to a new folder and copy your <code>bin</code> folder (models and settings) into it.</p>
+          </div>
+          <ol class="builder-steps">
+            <li><b>Pick a build</b>CUDA or DirectML, with the download size of each. The one you have is picked already.</li>
+            <li><b>Download</b>With speed and time left, and <strong>Cancel</strong> while it downloads.</li>
+            <li><b>Check</b>Against GitHub's SHA-256 checksum. When it unpacks a full zip, it also makes sure it really is the build you picked.</li>
+            <li><b>Install and restart</b>Your models and settings stay. Switching builds removes the old build's ONNX Runtime files.</li>
+          </ol>
+        </div>
       </div>
     </section>
 
@@ -331,7 +354,7 @@
           <li class="pipe-step reveal reveal-delay-1">
             <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-cpu"/></svg><span class="num">2</span></div>
             <h3>YOLO model</h3>
-            <p>ONNX Runtime on CUDA, only on new frames.</p>
+            <p>ONNX Runtime on CUDA or DirectML, only on new frames.</p>
           </li>
           <li class="pipe-step reveal reveal-delay-2">
             <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-target"/></svg><span class="num">3</span></div>
@@ -570,8 +593,8 @@
         <div class="section-head">
           <span class="eyebrow">Get started</span>
           <h2 id="start-title">From zip to <span class="accent-text">locked on</span></h2>
-          <p>Download the full zip for a new install. After that, Whales offers each new release itself when it starts, and keeps your
-            models and settings.</p>
+          <p>Download the full zip of a build for a new install. After that, Whales offers each new release itself when it starts,
+            lets you pick CUDA or DirectML, and keeps your models and settings.</p>
         </div>
 
         <div class="start">
@@ -580,7 +603,8 @@
             <ul class="req-list">
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg><span><strong>Windows 10 or 11</strong>, 64-bit.</span></li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg><span>The <a href="https://dotnet.microsoft.com/en-us/download/dotnet/8.0" rel="noopener">.NET 8 Desktop Runtime (x64)</a> and the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" rel="noopener">Visual C++ Redistributable (x64)</a>.</span></li>
-              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg><span><strong>An NVIDIA GPU</strong> with the CUDA 12 runtime and cuDNN 9 on your <code>PATH</code>. Whales <a href="#cuda-setup">finds them or sets them up for you</a> when it opens. Without them Whales runs on the CPU, which is much slower.</span></li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg><span><strong>CUDA build:</strong> an NVIDIA GPU with the CUDA 12 runtime and cuDNN 9 on your <code>PATH</code>. Whales <a href="#cuda-setup">finds them or sets them up for you</a> when it opens. Without them Whales runs on the CPU, which is much slower.</span></li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-monitor"/></svg><span><strong>DirectML build:</strong> any DirectX 12 graphics card, NVIDIA, AMD or Intel. No CUDA or cuDNN needed.</span></li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg><span><strong>A mouse device</strong>: an Arduino with a USB Host Shield, or an RP2350 board with a USB-A port.</span></li>
             </ul>
           </div>
@@ -588,7 +612,7 @@
           <div class="card reveal reveal-delay-1">
             <h3><svg aria-hidden="true"><use href="assets/img/icons.svg#i-terminal"/></svg>Install and first run</h3>
             <ol class="steps">
-              <li><span>Download <strong data-asset-full-label>Whales-v2.6.2-Debug-x64.zip</strong> below (not the "Source code" zip).</span></li>
+              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.6.3-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.6.3-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
               <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
               <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
                 <ol>
@@ -605,21 +629,34 @@
         <div class="card downloads reveal" id="downloads">
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-full-name>Whales-v2.6.2-Debug-x64.zip</div>
-              <p class="dl-desc"><strong>New installs.</strong> The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip: Whales finds them or sets them up for you when it opens.</p>
+              <div class="dl-name" data-asset-full-name>Whales-v2.6.3-Debug-x64.zip</div>
+              <p class="dl-desc"><strong>New installs, CUDA build</strong> (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip: Whales finds them or sets them up for you when it opens.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 210 MB</span>
                 <span class="tag tag-ok" data-asset-full-count hidden></span>
               </div>
             </div>
             <a class="btn btn-primary" data-asset-full-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
-              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-download"/></svg>Full download
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-download"/></svg>CUDA build
             </a>
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-app-name>Whales-v2.6.2-app-only-ort1.23.20251021.3.zip</div>
-              <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime matches, so you normally never download it by hand.</p>
+              <div class="dl-name" data-asset-dml-name>Whales-v2.6.3-DirectML-Debug-x64.zip</div>
+              <p class="dl-desc"><strong>New installs, DirectML build</strong> (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML. No CUDA or cuDNN to install.</p>
+              <div class="dl-meta">
+                <span class="tag" data-asset-dml-size>about 21 MB</span>
+                <span class="tag tag-ok" data-asset-dml-count hidden></span>
+              </div>
+            </div>
+            <a class="btn btn-primary" data-asset-dml-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
+              <svg aria-hidden="true"><use href="assets/img/icons.svg#i-download"/></svg>DirectML build
+            </a>
+          </div>
+          <div class="dl-row">
+            <div>
+              <div class="dl-name" data-asset-app-name>Whales-v2.6.3-app-only-ort1.23.20251021.3.zip</div>
+              <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files, without ONNX Runtime. Each build has one (the DirectML one is on the release page), and the built-in updater picks the right one, so you normally never download it by hand.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-app-size>about 6 MB</span>
                 <span class="tag tag-ok" data-asset-app-count hidden></span>
@@ -655,8 +692,17 @@
           <li class="release latest reveal">
             <div class="card release-card">
               <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2" rel="noopener">v2.6.2</a>
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.3" rel="noopener">v2.6.3</a>
                 <span class="tag tag-accent">Latest</span>
+                <span class="date">11 Dec 2026</span>
+              </div>
+              <p>A DirectML build for any DirectX 12 graphics card, next to the CUDA one, and a new update window that asks which build to install.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2" rel="noopener">v2.6.2</a>
                 <span class="date">11 Dec 2026</span>
               </div>
               <p>CUDA setup on launch: Whales finds CUDA 12 and cuDNN 9 or installs them for you. Community model and config downloads work again.</p>
@@ -687,15 +733,6 @@
                 <span class="date">26 Nov 2026</span>
               </div>
               <p>Arduino (Raw HID) device option and the built-in sketch builder.</p>
-            </div>
-          </li>
-          <li class="release reveal">
-            <div class="card release-card">
-              <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.8" rel="noopener">v2.5.8</a>
-                <span class="date">25 Nov 2026</span>
-              </div>
-              <p>Fresher aim, less GPU work (the model only runs on new frames), small app-only updates.</p>
             </div>
           </li>
         </ol>
