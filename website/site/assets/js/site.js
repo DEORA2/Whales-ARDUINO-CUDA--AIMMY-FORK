@@ -241,8 +241,10 @@ function initDiscord() {
 // ---------- Live release data from the GitHub API ----------
 const API = "https://api.github.com";
 
-/** Returns { data, fresh }. fresh is false when the answer is an expired cache entry used because GitHub couldn't be reached. */
-async function cachedJson(url) {
+/** Returns { data, fresh }. fresh is false when the answer is an expired cache entry used because GitHub couldn't be reached.
+ *  outdated(data) says a saved answer is known to be behind (the page itself shows something newer): GitHub is asked again
+ *  even before the saved answer expires. */
+async function cachedJson(url, outdated = () => false) {
   const key = `whales:${url}`;
   const maxAge = SITE.cacheMinutes * 60 * 1000;
   let cached = null;
@@ -250,7 +252,7 @@ async function cachedJson(url) {
     cached = JSON.parse(localStorage.getItem(key) || "null");
   } catch { /* storage blocked or corrupt */ }
   const hasCache = cached && typeof cached.time === "number" && "data" in cached;
-  if (hasCache && Date.now() - cached.time < maxAge) return { data: cached.data, fresh: true };
+  if (hasCache && Date.now() - cached.time < maxAge && !outdated(cached.data)) return { data: cached.data, fresh: true };
 
   try {
     const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
@@ -421,15 +423,18 @@ async function initLiveReleases() {
   if (!SITE.repo || !/^[\w.-]+\/[\w.-]+$/.test(SITE.repo)) return;
   // The version built into the page, read before anything overwrites it
   const builtIn = parseVersion($("[data-version]")?.textContent);
+  const latestOf = (releases) => Array.isArray(releases) ? releases.find((r) => isRelease(r) && !r.draft && !r.prerelease) : undefined;
+  // A list whose latest release is older than the page's own version is behind: saved in this browser before a release,
+  // or GitHub hasn't listed the new one yet. It's asked for again, and never replaces what the page shows.
+  const behind = (releases) => {
+    if (!builtIn) return false;
+    const version = parseVersion(latestOf(releases)?.tag_name);
+    return !version || compareVersions(version, builtIn) < 0;
+  };
   try {
-    const { data: releases, fresh } = await cachedJson(`${API}/repos/${SITE.repo}/releases?per_page=${Math.max(SITE.changelogCount, 10)}`);
-    if (!Array.isArray(releases)) return;
-    const latest = releases.find((r) => isRelease(r) && !r.draft && !r.prerelease);
-    if (!fresh) {
-      // An expired answer is only used if it isn't older than what the page already shows
-      const cachedVersion = parseVersion(latest?.tag_name);
-      if (!cachedVersion || (builtIn && compareVersions(cachedVersion, builtIn) < 0)) return;
-    }
+    const { data: releases, fresh } = await cachedJson(`${API}/repos/${SITE.repo}/releases?per_page=${Math.max(SITE.changelogCount, 10)}`, behind);
+    if (!Array.isArray(releases) || behind(releases)) return;
+    const latest = latestOf(releases);
     if (latest) applyLatest(latest);
     renderReleases(releases, fresh);
   } catch {
