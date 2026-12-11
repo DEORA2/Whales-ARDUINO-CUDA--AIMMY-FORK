@@ -303,6 +303,7 @@ function formatDate(iso) {
 
 // Short highlights for known versions (from the README); other releases show their GitHub title.
 const HIGHLIGHTS = {
+  "v2.6.5": "The Arduino sketch builder installs its libraries, and Arduino's tools if you have none, and Set it all up needs only one move of your mouse.",
   "v2.6.4": "Switch between the CUDA and DirectML builds any time from Settings, and an animated start-up with a water splash.",
   "v2.6.3": "A DirectML build for any DirectX 12 graphics card, next to the CUDA one, and a new update window that asks which build to install.",
   "v2.6.2": "CUDA setup on launch: Whales finds CUDA 12 and cuDNN 9 or installs them for you. Community model and config downloads work again.",
