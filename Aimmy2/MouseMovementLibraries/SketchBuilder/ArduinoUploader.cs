@@ -76,8 +76,8 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
 
         /// <summary>
         /// The COM ports of Arduino Leonardo (or compatible ATmega32u4) boards that are plugged in, on whatever COM number
-        /// Windows gave them. Found by USB id (every ATmega32u4 board in Arduino's AVR boards: Leonardo, Micro, Esplora,
-        /// Yún, LilyPad USB, ...; SparkFun's 32u4 boards), or by a name like "Arduino Leonardo". With none of those, any
+        /// Windows gave them. Found by USB id (every 16 MHz ATmega32u4 board in Arduino's AVR boards: Leonardo, Micro,
+        /// Esplora, Yún, ...; SparkFun's 32u4 boards), or by a name like "Arduino Leonardo". With none of those, any
         /// native USB serial board (a clone with its own USB id). The port number comes from the device's own registry
         /// entry, so a board whose Windows name doesn't show "(COMx)" (a sketch can rename the board) is found too.
         /// Boards running a sketch come first, a board sitting in its bootloader last.
@@ -134,26 +134,29 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
 
         internal enum PortKind { Board, Bootloader, UsbSerial, Other }
 
-        // From the vid.N / pid.N lists of the ATmega32u4 boards in Arduino's AVR boards (boards.txt, core 1.8.8): the
-        // 0x80xx / 0x82xx ids are the board running a sketch, 0x00xx / 0x02xx the same board in its bootloader.
+        // From the vid.N / pid.N lists of the 16 MHz ATmega32u4 boards in Arduino's AVR boards (boards.txt, core 1.8.8),
+        // the ones a Leonardo sketch runs on: the 0x80xx / 0x82xx ids are the board running a sketch, 0x00xx / 0x02xx the
+        // same board in its bootloader.
         private static readonly HashSet<string> Board32u4 = new(StringComparer.OrdinalIgnoreCase)
         {
             "2341:8036", "2341:8037", "2341:8237", "2341:803C", "2341:8038", "2341:8039", "2341:8041",
-            "2A03:8036", "2A03:8037", "2A03:803C", "2A03:8038", "2A03:8039", "2A03:8040", "2A03:8041", "2A03:8050", "2A03:8056", "2A03:8001",
-            "1B4F:9208", "239A:8011"
+            "2A03:8036", "2A03:8037", "2A03:803C", "2A03:8038", "2A03:8039", "2A03:8040", "2A03:8041", "2A03:8050", "2A03:8056", "2A03:8001"
         };
         private static readonly HashSet<string> Bootloader32u4 = new(StringComparer.OrdinalIgnoreCase)
         {
             "2341:0036", "2341:0037", "2341:0237", "2341:003C", "2341:0038", "2341:0039", "2341:0041",
-            "2A03:0036", "2A03:0037", "2A03:003C", "2A03:0038", "2A03:0039", "2A03:0040", "2A03:0041", "2A03:0050", "2A03:0056", "2A03:0001",
-            "1B4F:9207"
+            "2A03:0036", "2A03:0037", "2A03:003C", "2A03:0038", "2A03:0039", "2A03:0040", "2A03:0041", "2A03:0050", "2A03:0056", "2A03:0001"
         };
+        // ATmega32u4 boards that run at 8 MHz (LilyPad USB, Circuit Playground in the same boards.txt): every sketch Whales
+        // makes is built for the 16 MHz Leonardo, and on these the board's USB wouldn't come up after the upload
+        private static readonly HashSet<string> Board32u4At8MHz = new(StringComparer.OrdinalIgnoreCase) { "1B4F:9207", "1B4F:9208", "239A:8011" };
 
         /// <summary>What a COM port's device is, for picking the Leonardo. Pure, so it can be checked without hardware.</summary>
         internal static PortKind Classify(SerialDevice device)
         {
             var id = Regex.Match(device.PnpId, @"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", RegexOptions.IgnoreCase);
             string vid = id.Success ? id.Groups[1].Value.ToUpperInvariant() : "", usb = id.Success ? $"{vid}:{id.Groups[2].Value.ToUpperInvariant()}" : "";
+            if (Board32u4At8MHz.Contains(usb)) return PortKind.Other;
             if (Board32u4.Contains(usb)) return PortKind.Board;
             if (Bootloader32u4.Contains(usb)) return PortKind.Bootloader;
             // SparkFun's ATmega32u4 boards (Pro Micro, Fio, ...) use more ids than Arduino's boards list
