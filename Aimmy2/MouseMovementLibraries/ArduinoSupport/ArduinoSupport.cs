@@ -44,15 +44,8 @@ namespace MouseMovementLibraries.ArduinoSupport
                 try { serialPort.DiscardInBuffer(); } catch { }
             };
 
-            try
-            {
-                serialPort.Open();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Failed to open {comPort}: {ex.Message}", "COM Port Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                throw;
-            }
+            // MouseManager.InitArduino says why when this fails (one message, or none while a setup retries)
+            serialPort.Open();
         }
 
         public void SendMouseCommand(int x, int y, int click)
@@ -123,12 +116,13 @@ namespace MouseMovementLibraries.ArduinoSupport
             catch (InvalidOperationException) { }
         }
 
+        /// <summary>Closes the port. Never throws: closing a board that was just unplugged can fail.</summary>
         public void Close()
         {
             lock (writeLock)
             {
-                if (serialPort.IsOpen)
-                    serialPort.Close();
+                try { if (serialPort.IsOpen) serialPort.Close(); } catch { }
+                try { serialPort.Dispose(); } catch { }
             }
         }
     }

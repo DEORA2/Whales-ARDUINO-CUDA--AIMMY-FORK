@@ -41,9 +41,12 @@ namespace Whales2
 
         private ReportCapture? _capture;
         private readonly object _captureLock = new();
-        private readonly Dictionary<CaptureStep, List<byte[]>> _captures = new();
+        private readonly Dictionary<CaptureStep, List<HidReport>> _captures = new();
         private CaptureStep? _recordingStep;
-        private List<byte[]>? _recordingBuffer;
+        private List<HidReport>? _recordingBuffer;
+        private readonly Dictionary<int, HidReport> _lastReports = new();   // the last report from each endpoint
+        private bool _shieldDeviceSeen;   // the report logger said a mouse is connected to the shield
+        private bool _uploadRunning;
         private readonly Dictionary<CaptureStep, TextBlock> _stepStatus = new();
         private readonly List<Button> _recordButtons = new();
         private MouseReportLayout? _layout;
@@ -98,7 +101,7 @@ namespace Whales2
             intro.AddElement(_sketchBoard);
             _sketchToolsText = Paragraph("");
             intro.AddElement(_sketchToolsText);
-            _sketchToolsButton = ButtonRow(MakeButton("Set up the Arduino tools", () => OfferArduinoTools(leonardo: true, then: null), primary: true));
+            _sketchToolsButton = ButtonRow(MakeButton("Set up the Arduino IDE", () => OfferArduinoTools(leonardo: true, then: null), primary: true));
             intro.AddElement(_sketchToolsButton);
             RefreshSketchToolsText();
             intro.AddDropdown("Sketch Board Port", "Board's COM port", "The Leonardo's port, for uploading and reading the mouse",
@@ -114,8 +117,11 @@ namespace Whales2
                 "it works through the board at the end. Mouse already in the shield? Press F9 to start.");
             var loggerButtons = ButtonRow(
                 MakeButton("Set it all up (F9)", () => _ = AutoSetupAsync(), primary: true),
-                MakeButton("Upload logger only", () => _ = UploadSketchAsync("whales_report_logger", SketchTemplates.ReportLogger, _loggerStatus!, afterUpload: null)),
-                MakeButton("Basic sketch", () => _ = UploadBasicSketchAsync(confirm: true)),
+                MakeButton("Upload logger only", () =>
+                {
+                    if (!SetupHasBoard(_loggerStatus)) _ = UploadSketchAsync("whales_report_logger", SketchTemplates.ReportLogger, _loggerStatus!, afterUpload: null);
+                }),
+                MakeButton("Basic sketch", () => { if (!SetupHasBoard(_loggerStatus)) _ = BasicSketchButtonAsync(); }),
                 MakeButton("Save .ino…", () => SaveSketchAs("whales_report_logger", SketchTemplates.ReportLogger)));
             logger.AddElement(loggerButtons);
             logger.AddElement(Paragraph("Basic sketch: works with any mouse straight away, without recording (3 buttons, wheel, 8-bit movement). " +
@@ -126,7 +132,7 @@ namespace Whales2
 
             // 2. Read the mouse
             var read = new CardBuilder(this, "2. Read your mouse", "Whales listens to the report logger on the board's COM port");
-            _readButton = MakeButton("Start reading", ToggleReading, primary: true);
+            _readButton = MakeButton("Start reading", () => { if (!SetupHasBoard(_readStatus)) ToggleReading(); }, primary: true);
             read.AddElement(ButtonRow(_readButton));
             _readStatus = Paragraph("Not reading.");
             read.AddElement(_readStatus);
@@ -162,12 +168,14 @@ namespace Whales2
                     });
             _useButton = MakeButton("Use it in Whales", () =>
             {
+                if (SetupHasBoard(_sketchStatus)) return;
                 if (_layout == null) { ShowSketchStatus("Record every action first (step 3), then upload the sketch."); return; }
                 UseSketchInWhales();
             });
             make.AddElement(ButtonRow(
                 MakeButton("Upload to board", () =>
                 {
+                    if (SetupHasBoard(_sketchStatus)) return;
                     if (_layout == null) { ShowSketchStatus("Record every action first (step 3)."); return; }
                     _ = UploadSketchAsync(CurrentSketchName, CurrentSketch()!, _sketchStatus!,
                         afterUpload: () => ShowSketchStatus(_sketchStatus!.Text + "\nNow press \"Use it in Whales\"."));
@@ -245,8 +253,8 @@ namespace Whales2
             bool ready = ArduinoUploader.IsAvailable;
             _sketchToolsText.Text = ready
                 ? "Arduino tools found: Whales compiles and uploads the sketches for you. The first time, it also installs the HID-Project and USB Host Shield Library 2.0 libraries they need (needs the internet)."
-                : "No Arduino tools found. Whales can set up Arduino's own command-line tool for you " +
-                  $"({UpdateManager.FormatSize(ArduinoCliSetup.DownloadSize)}, no installer), or install the Arduino IDE yourself. " +
+                : "No Arduino tools found. Whales can set up the latest Arduino IDE for you (from Arduino's GitHub, about " +
+                  $"{UpdateManager.FormatSize(ArduinoIdeSetup.Fallback.Zip.Size)}, no installer or admin rights), or install it yourself. " +
                   "You can also save each sketch and upload it with the Arduino IDE (board: Arduino Leonardo).";
             if (_sketchToolsButton != null) _sketchToolsButton.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -362,6 +370,15 @@ namespace Whales2
         private async Task<bool> UploadSketchAsync(string name, string code, TextBlock status, Action? afterUpload, bool confirm = true)
         {
             string? port = SketchPort;
+            if (string.IsNullOrEmpty(port) || !SerialPort.GetPortNames().Contains(port))
+            {
+                // None chosen, or the chosen port is gone (the board came back on another port): the port Windows has for an Arduino
+                if ((await Task.Run(() => ArduinoUploader.FindArduinoPort(fresh: true))) is string found)
+                {
+                    port = found;
+                    if (_sketchPortDropdown != null) SelectDropdownValue(_sketchPortDropdown, found);
+                }
+            }
             if (string.IsNullOrEmpty(port)) { status.Text = "Pick the board's COM port at the top first."; return false; }
             if (!ArduinoUploader.IsAvailable)
             {
@@ -369,39 +386,122 @@ namespace Whales2
                 OfferArduinoTools(leonardo: true, then: null);
                 return false;
             }
+            if (_uploadRunning) { status.Text = "Another upload is running. Wait for it to finish."; return false; }
             if (confirm && MessageBox.Show($"Upload {name} to the board on {port}?\n\nThis replaces the sketch currently on that board.",
                     "Sketch builder", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return false;
 
-            // The port must be free: stop reading the mouse, and disconnect Whales' own COM connection to it
-            StopReading();
-            if (connectedPort == port) DisconnectPort();
-            if (UsesArduinoHid) { MouseManager.ArduinoHid?.Dispose(); MouseManager.ArduinoHid = null; UpdateHidStatus(); }
+            _uploadRunning = true;
+            try
+            {
+                // How Whales was connected to the board, to connect again if the upload fails (the old sketch stays on it)
+                string? previousCom = connectedPort;
+                bool previousRawHid = MouseManager.ArduinoHid?.IsConnected == true;
+                var portsBefore = SerialPort.GetPortNames();
 
-            status.Text = $"Compiling and uploading to {port}… (this takes up to a minute)";
-            _sketchBoard?.SetState(BoardState.Uploading, $"Uploading {name}", $"Compiling and sending it to the board on {port}");
-            string ino = ArduinoUploader.Save(name, code);
-            var outcome = await ArduinoUploader.CompileAsync(ino, code, port, line =>
-            {
-                status.Text = line;
-                if (_autoSetupRunning && _liveText != null) _liveText.Text = line;
-            }, _setupCts?.Token ?? default);
-            if (outcome.Success)
-            {
-                Dictionary.dropdownState["Sketch Board Port"] = port;   // the board is really on this port
-                status.Text = $"Uploaded to {port}. Saved a copy at {ino}";
-                _sketchBoard?.SetState(BoardState.Done, $"Uploaded {name}", $"The board on {port} is running it now");
-                afterUpload?.Invoke();
-                RefreshSketchPorts();
-                return true;
-            }
-            else
-            {
-                status.Text = "Upload failed: " + LastErrorLines(outcome.Output);
+                // The port must be free: stop reading the mouse, and disconnect Whales' own connections to the board
+                bool hadPortOpen = _capture != null || connectedPort == port;
+                StopReading();
+                if (connectedPort == port) DisconnectPort();
+                if (MouseManager.ArduinoHid != null) { MouseManager.ArduinoHid.Dispose(); MouseManager.ArduinoHid = null; UpdateHidStatus(); }
+                if (await PortInUseAsync(port, hadPortOpen) is string busy)
+                {
+                    status.Text = busy;
+                    _sketchBoard?.SetState(BoardState.Error, $"{port} is in use", "Close the other program, then try again");
+                    await ReconnectAfterFailedUploadAsync(previousCom, previousRawHid);
+                    return false;
+                }
+
+                status.Text = $"Compiling and uploading to {port}… (this takes up to a minute)";
+                _sketchBoard?.SetState(BoardState.Uploading, $"Uploading {name}", $"Compiling and sending it to the board on {port}");
+                string ino = ArduinoUploader.Save(name, code);
+                var outcome = await ArduinoUploader.CompileAsync(ino, code, port, line =>
+                {
+                    status.Text = line;
+                    if (_autoSetupRunning && _liveText != null) _liveText.Text = line;
+                }, _setupCts?.Token ?? default);
+                string log = Path.Combine(Path.GetDirectoryName(ino)!, "last_upload.log");
+                try { File.WriteAllText(log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {name} -> {port}\n\n{outcome.Output}"); } catch { }
+
+                if (outcome.Success)
+                {
+                    // The board restarts and can come back on another COM port: Windows tells boards apart by a USB serial
+                    // number that depends on the sketch, so the logger and the mouse sketches each get a port of their own
+                    status.Text = "Uploaded. Waiting for the board to start…";
+                    if (_autoSetupRunning && _liveText != null) _liveText.Text = status.Text;
+                    string? back = await WaitForBoardPortAsync(port, portsBefore, TimeSpan.FromSeconds(30));
+                    if (back != null) Dictionary.dropdownState["Sketch Board Port"] = back;   // where the board really is now
+                    RefreshSketchPorts();
+                    status.Text = back == null
+                        ? $"Uploaded to {port}, but the board hasn't shown up again yet. If it doesn't, unplug it and plug it back in. Saved a copy at {ino}"
+                        : back == port ? $"Uploaded to {port}. Saved a copy at {ino}"
+                                       : $"Uploaded. The board is on {back} now (it was on {port}). Saved a copy at {ino}";
+                    _sketchBoard?.SetState(BoardState.Done, $"Uploaded {name}", $"The board on {back ?? port} is running it now");
+                    afterUpload?.Invoke();
+                    return true;
+                }
+
+                status.Text = "Upload failed: " + ExplainUploadFailure(outcome.Output, port) + $" Full output: {log}";
                 _sketchBoard?.SetState(BoardState.Error, "Upload failed", "See the message under the buttons");
+                RefreshSketchPorts(); // the Leonardo's port can change while it resets
+                await ReconnectAfterFailedUploadAsync(previousCom, previousRawHid);
+                return false;
             }
-            RefreshSketchPorts(); // the Leonardo's port can change while it resets
-            return false;
+            finally
+            {
+                _uploadRunning = false;
+            }
+        }
+
+        /// <summary>After an upload: the port the board comes back on once its sketch starts (any COM number), or null if
+        /// it doesn't show up in time. Only this board counts: a port that's new since the upload, or the one uploaded to,
+        /// never another board that was already plugged in. A port has to stay for over a second, so the bootloader's
+        /// short-lived port (while the board resets) isn't taken for the board.</summary>
+        private static async Task<string?> WaitForBoardPortAsync(string uploadedTo, string[] portsBefore, TimeSpan timeout)
+        {
+            var started = DateTime.UtcNow;
+            string? candidate = null;
+            var candidateSince = DateTime.MinValue;
+            await Task.Delay(700);
+            while (DateTime.UtcNow - started < timeout)
+            {
+                var boards = await ArduinoUploader.FindBoardPortsAsync(fresh: true);
+                var mine = boards.Where(p => p == uploadedTo || !portsBefore.Contains(p)).ToList();
+                string? pick = mine.FirstOrDefault(p => p != uploadedTo) ?? mine.FirstOrDefault();
+
+                // A board Windows doesn't know as an Arduino: a port that's new since the upload, else the same one again
+                if (pick == null && DateTime.UtcNow - started > TimeSpan.FromSeconds(3))
+                {
+                    var present = SerialPort.GetPortNames();
+                    var added = present.Except(portsBefore).ToList();
+                    pick = added.Count == 1 ? added[0] : present.Contains(uploadedTo) ? uploadedTo : null;
+                }
+
+                if (pick == null || pick != candidate) { candidate = pick; candidateSince = DateTime.UtcNow; }
+                else if (DateTime.UtcNow - candidateSince >= TimeSpan.FromSeconds(1.2)) return candidate;
+                await Task.Delay(500);
+            }
+            return candidate != null && SerialPort.GetPortNames().Contains(candidate) ? candidate : null;
+        }
+
+        /// <summary>After a failed upload the old sketch is still on the board (back on it once the board restarts):
+        /// connect Whales to it again the way it was connected before.</summary>
+        private async Task ReconnectAfterFailedUploadAsync(string? previousCom, bool previousRawHid)
+        {
+            if (previousCom == null && !previousRawHid) return;
+            var until = DateTime.UtcNow.AddSeconds(12);
+            while (DateTime.UtcNow < until)
+            {
+                if (previousRawHid && ConnectArduinoHidDevice(showMessageIfMissing: false)) break;
+                if (previousCom != null && SerialPort.GetPortNames().Contains(previousCom))
+                {
+                    ConnectPort(previousCom, quiet: true);
+                    if (connectedPort == previousCom) break;
+                }
+                await Task.Delay(700);
+            }
+            UpdateHidStatus();
+            UpdateStatus();
         }
 
         private void ToggleReading()
@@ -410,8 +510,19 @@ namespace Whales2
 
             string? port = SketchPort;
             if (string.IsNullOrEmpty(port)) { _readStatus!.Text = "Pick the board's COM port at the top first."; return; }
-            if (connectedPort == port) DisconnectPort();
+            _shieldInitFailed = false;
+            _shieldDeviceSeen = false;
+            if (!OpenCapture(port)) return;
+            _reportCount = 0;
+            _readStatus!.Text = $"Reading {port}… move or click your mouse. If nothing shows, upload the report logger (step 1).";
+            _readButton!.Content = "Stop reading";
+            _sketchBoard?.SetState(BoardState.Live, $"Reading your mouse on {port}", "Each dot is a report from your mouse");
+        }
 
+        /// <summary>Opens the board's port to read the report logger. False (with the reason shown) when it can't.</summary>
+        private bool OpenCapture(string port)
+        {
+            if (connectedPort == port) DisconnectPort();
             try
             {
                 var capture = new ReportCapture(port);
@@ -420,19 +531,36 @@ namespace Whales2
                 {
                     _readStatus!.Text = $"Board says: {line}";
                     if (line.Contains("init failed", StringComparison.OrdinalIgnoreCase)) _shieldInitFailed = true;
+                    if (line.StartsWith("Mouse connected", StringComparison.OrdinalIgnoreCase)) _shieldDeviceSeen = true;
                 });
-                _shieldInitFailed = false;
                 capture.Open();
                 _capture = capture;
-                _reportCount = 0;
-                _readStatus!.Text = $"Reading {port}… move or click your mouse. If nothing shows, upload the report logger (step 1).";
-                _readButton!.Content = "Stop reading";
-                _sketchBoard?.SetState(BoardState.Live, $"Reading your mouse on {port}", "Each dot is a report from your mouse");
+                return true;
             }
             catch (Exception ex)
             {
                 _readStatus!.Text = $"Couldn't open {port}: {ex.Message}";
+                return false;
             }
+        }
+
+        /// <summary>The board restarted while being read (cable knocked, replugged): its old port handle is dead, so
+        /// one try at reading it again on the port it has now (the wait loop calls this every second until it works).
+        /// Doesn't stop a recording that's waiting.</summary>
+        private async Task TryReopenCaptureAsync()
+        {
+            if (_capture != null)
+            {
+                var old = _capture;
+                _capture = null;
+                old.Dispose();
+            }
+            RefreshSketchPorts();
+            string? port = SketchPort is string p && SerialPort.GetPortNames().Contains(p)
+                ? p : (await ArduinoUploader.FindBoardPortsAsync(fresh: true)).FirstOrDefault();
+            if (port == null || _uploadRunning || _capture != null) return;
+            if (OpenCapture(port) && _sketchPortDropdown != null && SketchPort != port)
+                SelectDropdownValue(_sketchPortDropdown, port);
         }
 
         private void StopReading()
@@ -447,18 +575,20 @@ namespace Whales2
             if (_readStatus != null && capture != null) _readStatus.Text = "Stopped reading.";
         }
 
-        private void OnSketchReport(byte[] report)
+        private void OnSketchReport(HidReport report)
         {
             lock (_captureLock)
             {
                 _reportCount++;
                 _recordingBuffer?.Add(report);
+                _lastReports[report.Endpoint] = report;
             }
             Dispatcher.BeginInvoke(() =>
             {
                 _sketchBoard?.Pulse();
                 if (_latestReport != null)
-                    _latestReport.Text = $"Latest report ({_reportCount}): " + string.Join(" ", report.Select(b => b.ToString("X2")));
+                    _latestReport.Text = $"Latest report ({_reportCount}): " + (report.Endpoint >= 0 ? $"E{report.Endpoint}: " : "") +
+                                         string.Join(" ", report.Data.Select(b => b.ToString("X2")));
             });
         }
 
@@ -528,10 +658,23 @@ namespace Whales2
                 System.Media.SystemSounds.Asterisk.Play();   // you may be reaching behind the PC: a sound says it's time
                 var deadline = DateTime.UtcNow.AddSeconds(MouseWaitSeconds);
                 int shown = MouseWaitSeconds;
+                var nextPortCheck = DateTime.UtcNow.AddSeconds(1);
+                bool toldConnected = false;
                 while (_reportCount == seen)
                 {
                     if (_shieldInitFailed) throw new ShieldNotStartedException();
                     if (DateTime.UtcNow > deadline) throw new TimeoutException();
+                    if (DateTime.UtcNow > nextPortCheck)
+                    {
+                        nextPortCheck = DateTime.UtcNow.AddSeconds(1);
+                        // The board restarted (its cable knocked or replugged while reaching behind the PC): read it again
+                        if (_capture == null || !SerialPort.GetPortNames().Contains(_capture.PortName)) await TryReopenCaptureAsync();
+                    }
+                    if (_shieldDeviceSeen && !toldConnected && _liveText != null)
+                    {
+                        toldConnected = true;
+                        _liveText.Text = "Whales sees your mouse in the USB Host Shield. Now move it or click once.";
+                    }
                     int left = (int)Math.Ceiling((deadline - DateTime.UtcNow).TotalSeconds);
                     if (left != shown && _liveCount != null)
                     {
@@ -637,8 +780,14 @@ namespace Whales2
                 await Task.Delay(1000, token);
             }
 
-            var buffer = new List<byte[]>();
-            lock (_captureLock) { _recordingStep = step; _recordingBuffer = buffer; }
+            var buffer = new List<HidReport>();
+            List<HidReport> stateAtStart;
+            lock (_captureLock)
+            {
+                stateAtStart = _lastReports.Values.ToList();
+                _recordingStep = step;
+                _recordingBuffer = buffer;
+            }
             try
             {
                 StartLiveRing(RecordDuration.TotalSeconds, accent: false);
@@ -656,10 +805,23 @@ namespace Whales2
                 lock (_captureLock) { _recordingStep = null; _recordingBuffer = null; }
             }
 
-            List<byte[]> recorded;
+            List<HidReport> recorded;
             lock (_captureLock) recorded = buffer.ToList();
+
+            // A held button sends one report when it goes down and nothing while it stays down: pressed during the
+            // countdown and held, the mouse's last reports are what it's doing now
+            if (recorded.Count == 0 && step is CaptureStep.LeftClick or CaptureStep.RightClick)
+                recorded = stateAtStart;
             if (recorded.Count == 0)
             {
+                if (step == CaptureStep.Neutral)
+                {
+                    // A mouse that's kept still sends nothing, which is what "at rest" means
+                    _captures[step] = recorded;
+                    status.Text = "✓ still";
+                    return true;
+                }
+                _captures.Remove(step);   // so the analysis doesn't use an older recording of it
                 status.Text = "Nothing received, try again";
                 return false;
             }
@@ -894,8 +1056,6 @@ namespace Whales2
         {
             if (_autoSetupRunning || _recordCts != null) return;
             if (_arduinoSetupRunning) { OfferArduinoTools(leonardo: true, then: null); return; }   // shows the setup that's running
-            string? port = SketchPort;
-            if (string.IsNullOrEmpty(port)) { _loggerStatus!.Text = "Pick the board's COM port at the top first."; return; }
             if (!ArduinoUploader.IsAvailable)
             {
                 // Set up the Arduino tools first, then carry on with this
@@ -903,19 +1063,34 @@ namespace Whales2
                 OfferArduinoTools(leonardo: true, then: () => _ = AutoSetupAsync());
                 return;
             }
+            string? port = await FindBoardPortForSetupAsync();
+            if (port == null)
+            {
+                _loggerStatus!.Text = "Couldn't find the Leonardo on any COM port. Plug the board in (its own USB port, not the shield's) " +
+                                      "and press Refresh ports. If it still isn't found, pick its port at the top yourself: it's the one " +
+                                      "that disappears from the list when you unplug the board.";
+                return;
+            }
 
-            string control = SketchUsesRawHid ? "Raw HID" : "the COM port";
+            // Set it all up reads the mouse over the COM port (the report logger talks over it) and ends with the Raw HID
+            // sketch: Whales then moves the mouse over Raw HID, with no COM port to hold open
+            bool wasCom = !SketchUsesRawHid;
+            const string control = "Raw HID";
             if (MessageBox.Show(
-                    $"Set up the board on {port}?\n\n" +
+                    $"Set up the Arduino Leonardo on {port}?\n\n" +
                     "1. Installs anything the Arduino tools are missing (the first time), then uploads the report logger.\n" +
                     "2. When Whales asks, move your mouse to the USB Host Shield (unplug it from the PC) and move it or click once. " +
                     $"Then follow the {CountdownSeconds}-second countdowns on screen. Nothing needs clicking, and the mouse stays in the shield.\n" +
-                    $"3. Uploads your pass-through sketch (controlled over {control}; change that in step 5) and connects Whales. " +
-                    "Your mouse then moves the cursor through the board.\n\n" +
+                    $"3. Uploads your pass-through sketch, controlled over {control} (the \"Arduino (Raw HID)\" device type, no COM port needed), " +
+                    "and connects Whales. Your mouse then moves the cursor through the board.\n\n" +
+                    (wasCom ? "Step 5 is set to COM port: Set it all up switches it to Raw HID. You can still make a COM port sketch in step 5 afterwards.\n\n" : "") +
                     "This replaces the sketch on the board. Press Esc to stop: before the logger goes on, nothing on the board changes; " +
                     "after that, Whales puts a basic sketch on so your mouse works again.",
                     "Sketch builder", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
+
+            if (_sketchPortDropdown != null) SelectDropdownValue(_sketchPortDropdown, port);
+            if (wasCom && _sketchControlDropdown != null) SelectDropdownValue(_sketchControlDropdown, ControlRawHid);
 
             _autoSetupRunning = true;
             _setupCts = new CancellationTokenSource();
@@ -953,6 +1128,10 @@ namespace Whales2
                 // 2. Record (again with R if it doesn't work out)
                 while (true)
                 {
+                    // Every try starts clean: nothing left over from an earlier try (or another mouse), and a fresh read
+                    // of the board on the port it has now (a replugged board leaves the old port handle dead)
+                    ResetRecordings();
+                    StopReading();
                     SetRecordAllEnabled(true);
                     var outcome = await StartReadingWithRetryAsync() ? await RecordEverythingAsync() : RecordOutcome.NotReading;
                     if (outcome == RecordOutcome.Good) break;
@@ -964,6 +1143,7 @@ namespace Whales2
                     }
 
                     // Didn't work out: R records again, Enter (or waiting) puts the basic sketch on
+                    SetRecordAllEnabled(false);
                     var key = await AskKeyAsync(_liveTitle?.Text ?? "Recording didn't work out",
                         "Press R to record everything again, or Enter to put a basic sketch on so your mouse works again.", seconds: 30);
                     if (key != Key.R)
@@ -982,10 +1162,14 @@ namespace Whales2
                     await RestoreMouseAsync("Couldn't upload your sketch");
                     return;
                 }
-                await ConnectAfterUploadAsync();
-                ShowLive(LiveMode.Done, "", "All set",
-                    $"Keep your mouse in the shield: it moves the cursor through the board now, and Whales is connected over {control}. " +
-                    "Use \"Send test move\" on the Device page to check.");
+                if (await ConnectAfterUploadAsync())
+                    ShowLive(LiveMode.Done, "", "All set",
+                        $"Keep your mouse in the shield: it moves the cursor through the board now, and Whales is connected over {control}. " +
+                        "Use \"Send test move\" on the Device page to check.");
+                else
+                    ShowLive(LiveMode.Problem, "", "Your sketch is on the board, but Whales isn't connected to it yet",
+                        "Keep your mouse in the shield: it moves the cursor through the board. On the Device page, press Reconnect in the " +
+                        "Arduino (Raw HID) row to let Whales move it too.");
             }
             finally
             {
@@ -995,6 +1179,22 @@ namespace Whales2
                 _setupCts = null;
                 SetRecordAllEnabled(true);
             }
+        }
+
+        /// <summary>The Leonardo's COM port for Set it all up, on whatever COM number it has: a board Windows lists as an
+        /// Arduino Leonardo or compatible (the chosen one if it's one of them), else the port the user picked themselves if
+        /// it's plugged in. Null when there's no telling: never a guess like COM1 or a Bluetooth port.</summary>
+        private async Task<string?> FindBoardPortForSetupAsync()
+        {
+            RefreshSketchPorts();
+            var present = SerialPort.GetPortNames();
+            var arduinos = await Task.Run(() => ArduinoUploader.FindArduinoPorts(fresh: true));
+            string? chosen = SketchPort;
+            if (chosen != null && arduinos.Contains(chosen)) return chosen;
+            if (arduinos.Count > 0) return arduinos[0];
+            // Only a port the user picked (the dropdown can show the first port as a placeholder; that isn't saved)
+            string? picked = Dictionary.dropdownState["Sketch Board Port"]?.ToString();
+            return !string.IsNullOrEmpty(picked) && picked == chosen && present.Contains(picked) ? picked : null;
         }
 
         private void SetRecordAllEnabled(bool enabled)
@@ -1010,51 +1210,107 @@ namespace Whales2
             ShowLive(LiveMode.Waiting, "", why + ": putting a basic sketch on",
                 "So your mouse works again. It handles any mouse without recording. Record again any time with \"Set it all up\".");
             ScrollLivePanelIntoView();
-            if (await UploadBasicSketchAsync(confirm: false))
-                ShowLive(LiveMode.Done, "", "Your mouse works again (basic sketch)",
-                    "The basic sketch is on the board and Whales is connected. Press \"Set it all up\" to record your mouse for the full version.");
+            var (uploaded, connected) = await UploadBasicSketchAsync(confirm: false);
+            if (uploaded)
+                ShowLive(connected ? LiveMode.Done : LiveMode.Problem, "", "Your mouse works again (basic sketch)",
+                    (connected ? "The basic sketch is on the board and Whales is connected. "
+                               : "The basic sketch is on the board, but Whales isn't connected to it yet: press " +
+                                 (SketchUsesRawHid ? "Reconnect in the Arduino (Raw HID) row" : "Connect next to the board's port") + " on the Device page. ") +
+                    "Press \"Set it all up\" to record your mouse for the full version.");
             else
                 ShowLive(LiveMode.Problem, "", "Couldn't upload the basic sketch",
                     (_loggerStatus?.Text ?? "") + " Plug your mouse into the PC to click, then press \"Basic sketch\" in step 1.");
         }
 
+        private async Task BasicSketchButtonAsync()
+        {
+            var (uploaded, connected) = await UploadBasicSketchAsync(confirm: true);
+            if (uploaded && !connected)
+                _loggerStatus!.Text += " Whales isn't connected to it yet: press Connect (COM port) or Reconnect (Raw HID) on the Device page.";
+        }
+
         /// <summary>Uploads the basic pass-through sketch (no recording needed), controlled like step 5 says.</summary>
-        private async Task<bool> UploadBasicSketchAsync(bool confirm)
+        private async Task<(bool Uploaded, bool Connected)> UploadBasicSketchAsync(bool confirm)
         {
             bool rawHid = SketchUsesRawHid;
             string name = rawHid ? "whales_mouse_basic_rawhid" : "whales_mouse_basic_com";
-            if (!await UploadSketchAsync(name, SketchTemplates.Basic(rawHid), _loggerStatus!, afterUpload: null, confirm)) return false;
-            await ConnectAfterUploadAsync();
-            return true;
+            if (!await UploadSketchAsync(name, SketchTemplates.Basic(rawHid), _loggerStatus!, afterUpload: null, confirm)) return (false, false);
+            return (true, await ConnectAfterUploadAsync());
         }
 
-        /// <summary>Waits for the board to come back after an upload, then connects Whales to it.</summary>
-        private async Task ConnectAfterUploadAsync()
+        /// <summary>After an upload: switches Whales' device type to match the sketch and connects to the board once
+        /// its sketch has started, trying again for a while (quietly: the mouse may be in the shield, so no message
+        /// boxes). True when it's connected.</summary>
+        private async Task<bool> ConnectAfterUploadAsync()
         {
-            string? port = SketchPort;
-            var until = DateTime.UtcNow.AddSeconds(8);
-            while (DateTime.UtcNow < until && (port == null || !SerialPort.GetPortNames().Contains(port)))
-            {
-                await Task.Delay(300);
-                RefreshSketchPorts();
-                port = SketchPort;
-            }
+            bool rawHid = SketchUsesRawHid;
+            if (uiManager.D_MouseMovementMethod != null)
+                SelectDropdownValue(uiManager.D_MouseMovementMethod, rawHid ? "Arduino (Raw HID)" : "Arduino");
             await Task.Delay(1500);   // let the sketch start
-            UseSketchInWhales(navigate: false);
+            var until = DateTime.UtcNow.AddSeconds(20);
+            bool connected = false;
+            while (!connected)
+            {
+                if (rawHid)
+                {
+                    connected = ConnectArduinoHidDevice(showMessageIfMissing: false);
+                }
+                else
+                {
+                    RefreshSketchPorts();
+                    string? port = SketchPort is string p && SerialPort.GetPortNames().Contains(p)
+                        ? p : (await ArduinoUploader.FindBoardPortsAsync(fresh: true)).FirstOrDefault();
+                    if (port != null)
+                    {
+                        if (connectedPort != port) ConnectPort(port, quiet: true);
+                        connected = connectedPort == port;
+                    }
+                }
+                if (connected || DateTime.UtcNow > until) break;
+                await Task.Delay(700);
+            }
+            UpdateHidStatus();
+            UpdateStatus();
+            return connected;
         }
 
-        /// <summary>Starts reading the board; right after an upload its port can take a few seconds to come back.</summary>
+        /// <summary>Starts reading the board; right after an upload its port can take a while to come back (the first
+        /// time a sketch runs on a PC, Windows sets the board up as a new device).</summary>
         private async Task<bool> StartReadingWithRetryAsync()
         {
-            var until = DateTime.UtcNow.AddSeconds(10);
+            var until = DateTime.UtcNow.AddSeconds(30);
             while (_capture == null && DateTime.UtcNow < until)
             {
                 RefreshSketchPorts();
-                if (SketchPort is string port && SerialPort.GetPortNames().Contains(port))
+                string? port = SketchPort is string p && SerialPort.GetPortNames().Contains(p)
+                    ? p : (await ArduinoUploader.FindBoardPortsAsync(fresh: true)).FirstOrDefault();
+                if (port != null)
+                {
+                    if (_sketchPortDropdown != null && SketchPort != port) SelectDropdownValue(_sketchPortDropdown, port);
                     ToggleReading();
-                if (_capture == null) await Task.Delay(500);
+                }
+                if (_capture == null) await Task.Delay(700);
             }
             return _capture != null;
+        }
+
+        /// <summary>Forgets every recording (each Set it all up try records the mouse from scratch).</summary>
+        private void ResetRecordings()
+        {
+            _captures.Clear();
+            _layout = null;
+            lock (_captureLock) _lastReports.Clear();
+            foreach (var status in _stepStatus.Values) status.Text = "Not recorded";
+            AnalyzeRecordings();
+        }
+
+        /// <summary>True, and says so, while Set it all up is using the board (another upload or reading would take its
+        /// port in the middle of it).</summary>
+        private bool SetupHasBoard(TextBlock? status)
+        {
+            if (!_autoSetupRunning) return false;
+            if (status != null) status.Text = "Set it all up is using the board right now. Wait for it to finish (Esc stops a recording).";
+            return true;
         }
 
         /// <summary>Shows a question in the panel and waits for R / Enter / Esc; Enter when the time runs out.</summary>
@@ -1084,8 +1340,58 @@ namespace Whales2
         private static string LastErrorLines(string output)
         {
             var lines = output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-            var errors = lines.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
-            return string.Join(" | ", errors.Count > 0 ? errors : lines.TakeLast(3));
+            // The lines that say what went wrong with the board or its port first (avrdude's don't contain "error"),
+            // then the error lines
+            string[] cause = { "can't open", "busy", "denied", "not responding", "No upload port", "Couldn't find a Board", "port reset", "not in sync", "fatal error" };
+            var causes = lines.Where(l => cause.Any(c => l.Contains(c, StringComparison.OrdinalIgnoreCase))).Distinct().Take(2).ToList();
+            var errors = lines.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase) && !causes.Contains(l)).Take(3 - causes.Count);
+            var shown = causes.Concat(errors).ToList();
+            return string.Join(" | ", shown.Count > 0 ? shown : lines.TakeLast(3));
+        }
+
+        /// <summary>Null when the port can be opened, else why not (another program has it, or it's gone). Whales' own
+        /// connections are closed just before, and Windows can take a moment to let go of a port.</summary>
+        private static async Task<string?> PortInUseAsync(string port, bool justClosed)
+        {
+            if (justClosed) await Task.Delay(400);
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    // 115200 baud and no DTR: opening it doesn't reset the board or start the logger
+                    using var probe = new SerialPort(port, 115200) { DtrEnable = false, RtsEnable = false };
+                    probe.Open();
+                    probe.Close();
+                    return null;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    if (attempt >= 5)
+                        return $"{port} is in use by another program, so nothing can be uploaded to the board. Close the Arduino IDE's " +
+                               "Serial Monitor, another copy of Whales, or any other program using the board, then try again.";
+                }
+                catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException)
+                {
+                    if (attempt >= 5) return $"Couldn't open {port}: {ex.Message} Unplug the board, plug it back in and press Refresh ports.";
+                }
+                await Task.Delay(300);
+            }
+        }
+
+        /// <summary>A failed upload in plain words, with the Arduino tools' own error lines.</summary>
+        private static string ExplainUploadFailure(string output, string port)
+        {
+            string details = LastErrorLines(output);
+            bool Has(params string[] parts) => parts.Any(p => output.Contains(p, StringComparison.OrdinalIgnoreCase));
+            if (Has("Access is denied", "Permission denied", "busy"))
+                return $"{port} was in use by another program (the Arduino IDE's Serial Monitor, another copy of Whales?). Close it and try again. ({details})";
+            if (Has("No upload port", "cannot find the file specified", "Couldn't find a Board on the selected port", "No device found on",
+                    "programmer is not responding", "cannot perform port reset", "Board at " + port + " is not available", "not in sync",
+                    "butterfly_recv", "can't open device"))
+                return $"The board on {port} didn't switch to upload mode. Check that {port} is the Leonardo (it's the port that disappears when " +
+                       "you unplug the board). If it is, press the Leonardo's reset button twice quickly right after the upload starts. " +
+                       $"({details})";
+            return details;
         }
 
         /// <summary>The report logger said the USB Host Shield's chip didn't answer.</summary>

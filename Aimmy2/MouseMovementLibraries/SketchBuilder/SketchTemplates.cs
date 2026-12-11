@@ -12,32 +12,52 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
         /// <summary>Raw HID firmware version answered to PING (Whales shows it when connecting).</summary>
         public const int FirmwareMajor = 1, FirmwareMinor = 0;
 
-        /// <summary>Prints every HID report from the mouse on the Host Shield as hex, one report per line.</summary>
+        /// <summary>Prints every HID report from the mouse on the Host Shield as hex, one report per line, with the endpoint
+        /// it came from ("E1: 01 00 05 00").</summary>
         public const string ReportLogger =
-@"// Whales report logger: prints each HID report from the mouse on the USB Host Shield, as hex.
-// Needs: USB Host Shield Library 2.0. Board: Arduino Leonardo.
+@"// Whales report logger: prints each HID report from the mouse on the USB Host Shield as hex, with the endpoint it
+// came from (""E1: 01 00 05 00""). Needs: USB Host Shield Library 2.0. Board: Arduino Leonardo.
 #include <SPI.h>
 #include <Usb.h>
-#include <hiduniversal.h>
 #include <usbhub.h>
+#include <hidcomposite.h>
 
 USB Usb;
 USBHub Hub(&Usb);
-HIDUniversal Hid(&Usb);
 
-class RawHIDParser : public HIDReportParser {
-  public:
-  void Parse(USBHID* hid, bool is_rpt_id, uint8_t len, uint8_t* buf) override {
+// Listens on every HID interface of the mouse. (HIDUniversal stops at the first interface with nothing to send, so a
+// mouse whose receiver puts a keyboard interface first would never be read.)
+class ReportLogger : public HIDComposite {
+public:
+  ReportLogger(USB *p) : HIDComposite(p) {}
+
+protected:
+  bool SelectInterface(uint8_t, uint8_t) override { return true; }
+
+  uint8_t OnInitSuccessful() override {
+    Serial.print(F(""Mouse connected: VID ""));
+    Serial.print(VID, HEX);
+    Serial.print(F("" PID ""));
+    Serial.print(PID, HEX);
+    Serial.print(F("", HID interfaces ""));
+    Serial.println(bNumIface);
+    return 0;
+  }
+
+  void ParseHIDData(USBHID *, uint8_t ep, bool, uint8_t len, uint8_t *buf) override {
+    Serial.print('E');
+    Serial.print(ep, HEX);
+    Serial.print(':');
     for (uint8_t i = 0; i < len; i++) {
-      if (buf[i] < 16) Serial.print(""0"");
+      Serial.print(' ');
+      if (buf[i] < 16) Serial.print('0');
       Serial.print(buf[i], HEX);
-      Serial.print("" "");
     }
     Serial.println();
   }
 };
 
-RawHIDParser rawParser;
+ReportLogger Hid(&Usb);
 
 void setup() {
   Serial.begin(115200);
@@ -46,7 +66,6 @@ void setup() {
     Serial.println(""USB Host Shield init failed"");
     while (1);
   }
-  Hid.SetReportParser(0, &rawParser);
   Serial.println(""USB Host Shield ready. Waiting For Mouse Movements/Clicks"");
 }
 
@@ -105,17 +124,21 @@ HIDBoot<USB_HID_PROTOCOL_MOUSE> Hid(&Usb);   // the boot report: works with any 
                 : @"#include <SPI.h>
 #include <Usb.h>
 #include <usbhub.h>
-#include <hiduniversal.h>
+#include <hidcomposite.h>
 #include <HID-Project.h>
 #include <HID-Settings.h>
 
 USB          Usb;
 USBHub       Hub(&Usb);
-HIDUniversal Hid(&Usb);
 
 // ---- Your mouse's report layout (detected by Whales) ----
 ");
             s.Append($"static const uint8_t REPORT_MIN_LENGTH = {(boot ? 3 : l.MinLength)};\n");
+            if (!boot)
+            {
+                s.Append($"static const uint8_t REPORT_LENGTH     = {l.ReportLength};   // the mouse's movement report\n");
+                s.Append($"static const int16_t REPORT_ENDPOINT   = {l.Endpoint};   // the mouse's endpoint; -1 = any\n");
+            }
             s.Append($"static const int16_t REPORT_ID         = {l.ReportId};   // -1 = no report ID\n");
             s.Append($"static const uint8_t BUTTONS_OFFSET    = {l.ButtonsOffset};\n");
             s.Append($"static const uint8_t LEFT_MASK         = 0x{l.LeftMask:X2};\n");
@@ -154,8 +177,7 @@ void moveBy(int dx, int dy, int wheel) {
 
 static inline int16_t sign12(uint16_t v) { return (v & 0x800) ? (int16_t)(v | 0xF000) : (int16_t)v; }
 
-class MouseParser : public HIDReportParser {
-  void Parse(USBHID*, bool, uint8_t len, uint8_t *buf) override {
+void mouseReport(uint8_t len, uint8_t *buf) {
     if (len < REPORT_MIN_LENGTH) return;
     if (REPORT_ID >= 0 && buf[0] != REPORT_ID) return;   // another kind of report (e.g. media keys)
 
@@ -180,12 +202,38 @@ class MouseParser : public HIDReportParser {
     if (dx != 0 || dy != 0 || wheel != 0) moveBy(dx, dy, wheel);
     physicalButtons = b;
     applyButtons();
-  }
+}
+
+");
+            s.Append(boot
+                ? @"class MouseParser : public HIDReportParser {
+  void Parse(USBHID*, bool, uint8_t len, uint8_t *buf) override { mouseReport(len, buf); }
 } mouseParser;
+
+"
+                : @"// Listens on every HID interface (a receiver can put a keyboard interface before the mouse) and passes on only
+// the mouse's own reports: its endpoint and report length, so keyboard or vendor reports never move the cursor
+class MouseReader : public HIDComposite {
+public:
+  MouseReader(USB *p) : HIDComposite(p) {}
+
+protected:
+  bool SelectInterface(uint8_t, uint8_t) override { return true; }
+
+  void ParseHIDData(USBHID *, uint8_t ep, bool, uint8_t len, uint8_t *buf) override {
+    if (REPORT_ENDPOINT >= 0 && ep != REPORT_ENDPOINT) return;
+    if (len != REPORT_LENGTH) return;
+    mouseReport(len, buf);
+  }
+};
+
+MouseReader Hid(&Usb);
 
 ");
             s.Append(rawHid ? RawHidControl : ComControl);
-            return s.ToString().Replace("\r\n", "\n");
+            string sketch = s.ToString().Replace("\r\n", "\n");
+            // The full sketch's MouseReader gets the reports itself; only the basic sketch hands them to a parser
+            return boot ? sketch : sketch.Replace("  Hid.SetReportParser(0, &mouseParser);\n", "");
         }
 
         // COM: "x,y,click\n". click != 0 = one left click. Same protocol as the Arduino sketches Whales already uses.
