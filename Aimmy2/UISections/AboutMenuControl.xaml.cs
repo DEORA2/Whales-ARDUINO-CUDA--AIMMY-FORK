@@ -283,8 +283,8 @@ namespace Whales2.Controls
         {
             try
             {
-                using var updateManager = new UpdateManager();
-                await updateManager.CheckForUpdate(AppInfo.Version);
+                if (Application.Current.MainWindow is MainWindow main)
+                    await main.CheckForUpdatesAsync(quiet: false);
             }
             catch { }
         }

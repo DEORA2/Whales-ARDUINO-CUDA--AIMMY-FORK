@@ -14,6 +14,14 @@ namespace Whales2.Other
         public static string Version { get; } =
             Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
 
+        /// <summary>Which ONNX Runtime this build runs the model with: "CUDA" or "DirectML" (project property WhalesBuild).</summary>
+#if WHALES_DIRECTML
+        public const string Build = "DirectML";
+#else
+        public const string Build = "CUDA";
+#endif
+        public static bool IsDirectML => Build == "DirectML";
+
         public static string ReleaseUrl(string version) => $"{RepoUrl}/releases/tag/v{version.TrimStart('v', 'V')}";
 
         // Downloadable Models / Configs come from Aimmy's repository. The list and the downloads both use this

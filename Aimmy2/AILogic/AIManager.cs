@@ -105,6 +105,9 @@ namespace Whales2.AILogic
 
         /// <summary>Why the last model load couldn't use CUDA (null when it did, or didn't try).</summary>
         public static string? LastCudaError { get; private set; }
+
+        /// <summary>DirectML build: the graphics card the last model load picked (null in the CUDA build or before a load).</summary>
+        public static string? DirectMLAdapterName { get; private set; }
         private int _fpsFrames;
         private long _fpsWindowStart = Stopwatch.GetTimestamp();
         private long _lastFrameTimestamp;
@@ -281,7 +284,7 @@ namespace Whales2.AILogic
                 IntraOpNumThreads = 4
             };
 
-            // Attempt to load via CUDA (else fallback to CPU)
+            // Load on the GPU (CUDA or DirectML, depending on the build), else the CPU
             Task.Run(() => InitializeModel(sessionOptions, modelPath));
         }
 
@@ -297,7 +300,7 @@ namespace Whales2.AILogic
                 }
                 catch (Exception ex)
                 {
-                    Log(LogLevel.Error, $"Error starting the model via CUDA: {ex.Message}\n\nFalling back to CPU, performance may be poor.", true);
+                    Log(LogLevel.Error, $"Error starting the model: {ex.Message}", true);
 
                     try
                     {
@@ -352,6 +355,24 @@ namespace Whales2.AILogic
 
         private static string TryAppendBestProvider(SessionOptions sessionOptions, HashSet<string> available)
         {
+#if WHALES_DIRECTML
+            // DirectML build: the high-performance graphics card through DirectX 12, CPU as last resort.
+            if (available.Contains("DmlExecutionProvider"))
+            {
+                try
+                {
+                    var adapter = DirectMLAdapter.Pick();
+                    sessionOptions.AppendExecutionProvider_DML(adapter.DeviceId);
+                    DirectMLAdapterName = adapter.Name;
+                    Log(LogLevel.Info, $"DirectML on {adapter.Name} (device {adapter.DeviceId})");
+                    return "DirectML";
+                }
+                catch (Exception ex)
+                {
+                    Log(LogLevel.Warning, $"DirectML failed, falling back to CPU: {ex.Message}", true, 6000);
+                }
+            }
+#else
             // CUDA first (needs the NVIDIA CUDA 12 + cuDNN 9 runtime on PATH), CPU as last resort.
             if (available.Contains("CUDAExecutionProvider"))
             {
@@ -368,6 +389,7 @@ namespace Whales2.AILogic
                     Log(LogLevel.Warning, $"CUDA failed, falling back to CPU (CUDA 12 / cuDNN 9 missing? Click the Engine chip or Settings → Check CUDA and cuDNN to set them up): {ex.Message}", true, 6000);
                 }
             }
+#endif
 
             sessionOptions.AppendExecutionProvider_CPU();
             return "CPU";
@@ -413,6 +435,7 @@ namespace Whales2.AILogic
             ExecutionProvider = "N/A";
             LastCudaError = null;
 
+#if !WHALES_DIRECTML
             // Load the chosen CUDA / cuDNN DLLs by full path first, so ONNX Runtime gets one matching set
             try
             {
@@ -423,6 +446,7 @@ namespace Whales2.AILogic
             {
                 Log(LogLevel.Warning, $"CUDA DLLs couldn't be prepared: {ex.Message}");
             }
+#endif
 
             // Only providers the loaded native onnxruntime.dll actually exports.
             // Trying to append an EP the build doesn't include throws
@@ -460,7 +484,7 @@ namespace Whales2.AILogic
                 if (provider == "CUDA")
                     TryEnableCudaGraph(modelPath);
                 else
-                    ShowProviderNotice("USING CPU");
+                    ShowProviderNotice(provider == "DirectML" ? "USING DIRECTML" : "USING CPU");
 
                 // Pre-allocate bitmap buffer
                 _bitmapBuffer = new byte[3 * IMAGE_SIZE * IMAGE_SIZE];

@@ -128,9 +128,12 @@ namespace Whales2
                 if (Dictionary.toggleState["Check For Updates On Start"])
                     _ = CheckForUpdatesOnStartAsync();
 
-                // The Engine chip opens the CUDA setup (and shows its progress while it runs hidden)
+                // The Engine chip opens the CUDA setup (and shows its progress while it runs hidden); in the
+                // DirectML build it says what the model runs on
                 EngineChip.Cursor = Cursors.Hand;
-                EngineChip.ToolTip = "Engine running the loaded model. Click to check the CUDA setup";
+                EngineChip.ToolTip = AppInfo.IsDirectML
+                    ? "Engine running the loaded model (DirectML build). Click for details"
+                    : "Engine running the loaded model. Click to check the CUDA setup";
                 EngineChip.MouseLeftButtonDown += (_, e) => { e.Handled = true; OpenCudaSetup(); };
                 _ = CudaSetupOnStartAsync();
             }
@@ -141,13 +144,12 @@ namespace Whales2
         }
 
         /// <summary>Looks for a newer release a few seconds after start; only speaks up when there is one.</summary>
-        private static async Task CheckForUpdatesOnStartAsync()
+        private async Task CheckForUpdatesOnStartAsync()
         {
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(3));
-                using var updateManager = new UpdateManager();
-                await updateManager.CheckForUpdate(AppInfo.Version, quiet: true);
+                await CheckForUpdatesAsync(quiet: true);
             }
             catch (Exception ex)
             {

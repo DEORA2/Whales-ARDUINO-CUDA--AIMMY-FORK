@@ -4,8 +4,8 @@ using System.Text.Json;
 
 namespace Whales2.Other
 {
-    /// <summary>A file attached to a GitHub release.</summary>
-    public record ReleaseAsset(string Name, string Url, long Size);
+    /// <summary>The latest release: its tag, page and attached files.</summary>
+    public record LatestRelease(string Tag, string PageUrl, List<ReleaseAsset> Assets);
 
     public class GithubManager : IDisposable
     {
@@ -39,8 +39,8 @@ namespace Whales2.Other
             return (tagName, downloadUrl);
         }
 
-        /// <summary>The latest release's tag and its downloadable files.</summary>
-        public async Task<(string tagName, List<ReleaseAsset> assets)> GetLatestRelease(string owner, string repo)
+        /// <summary>The latest release's tag, page and downloadable files.</summary>
+        public async Task<LatestRelease> GetLatestRelease(string owner, string repo)
         {
             using var response = await httpClient.GetAsync($"https://api.github.com/repos/{owner}/{repo}/releases/latest");
             response.EnsureSuccessStatusCode();
@@ -48,16 +48,19 @@ namespace Whales2.Other
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var root = doc.RootElement;
             string tagName = root.GetProperty("tag_name").GetString() ?? throw new InvalidOperationException("The release has no tag");
+            string page = root.TryGetProperty("html_url", out var url) && url.ValueKind == JsonValueKind.String ? url.GetString() ?? "" : "";
 
             var assets = new List<ReleaseAsset>();
             foreach (var asset in root.GetProperty("assets").EnumerateArray())
             {
+                string? digest = asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
                 assets.Add(new ReleaseAsset(
                     asset.GetProperty("name").GetString() ?? "",
                     asset.GetProperty("browser_download_url").GetString() ?? "",
-                    asset.GetProperty("size").GetInt64()));
+                    asset.GetProperty("size").GetInt64(),
+                    digest));
             }
-            return (tagName, assets);
+            return new LatestRelease(tagName, page, assets);
         }
 
         public async Task<IEnumerable<string?>> FetchGithubFilesAsync(string url)

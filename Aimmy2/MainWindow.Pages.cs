@@ -1797,8 +1797,9 @@ namespace Whales2
                 .AddToggle("Check For Updates On Start", "Check for updates on start",
                     "Look for a new version on GitHub each time Whales opens. You're asked before anything is downloaded")
                 .AddToggle("Set Up CUDA On Start", "Set up CUDA on start",
-                    "Finds NVIDIA's CUDA 12 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing")
-                .AddAction("Check CUDA and cuDNN", "See where they are, or set them up for your GPU", OpenCudaSetup)
+                    "Finds NVIDIA's CUDA 12 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing",
+                    when: () => !AppInfo.IsDirectML)
+                .AddAction("Check CUDA and cuDNN", "See where they are, or set them up for your GPU", OpenCudaSetup, when: () => !AppInfo.IsDirectML)
                 .AddAction("Save config", "Save your current settings as a config you can load later",
                     () => new ConfigSaver().ShowDialog())
                 .AddToggle("Debug Mode", "Debug mode", "Log extra details for troubleshooting",
