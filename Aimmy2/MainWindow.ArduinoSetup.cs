@@ -1,6 +1,7 @@
 using Other;
 using Whales2.MouseMovementLibraries.SketchBuilder;
 using Whales2.UILibrary;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using RowState = Whales2.UILibrary.StepOverlay.RowState;
@@ -9,9 +10,10 @@ using BadgeMode = Whales2.UILibrary.StepOverlay.BadgeMode;
 namespace Whales2
 {
     /// <summary>
-    /// The animated window (the same card as the CUDA setup) that sets up Arduino's command-line tool when no Arduino
-    /// software is on the PC: download, SHA-256 check, unpack, then for the Leonardo the AVR boards and the two
-    /// libraries the sketches need. It opens by itself when the sketch builder or the RP2350 setup needs the tools.
+    /// The animated window (the same card as the CUDA setup) that sets up the Arduino IDE when no Arduino software is on
+    /// the PC: the latest version from Arduino's GitHub, SHA-256 check, unpack, Start menu shortcut, then for the Leonardo
+    /// the AVR boards and the two libraries the sketches need. It opens by itself when the sketch builder or the RP2350
+    /// setup needs the tools.
     /// </summary>
     public partial class MainWindow
     {
@@ -19,6 +21,8 @@ namespace Whales2
         private StepOverlay Ard => _arduinoUi ??= new StepOverlay(this, () => (Panel)Content);
         private bool _arduinoSetupRunning;
         private CancellationTokenSource? _arduinoCts;
+        private ArduinoIdeSetup.IdeRelease? _ideRelease;   // the latest Arduino IDE, once GitHub has said which
+        private bool _ideOfferShowing;   // the offer is on screen (it shows the version once GitHub answers)
 
         private static readonly (string Key, string Label)[] LeonardoParts =
         {
@@ -28,7 +32,7 @@ namespace Whales2
         };
 
         /// <summary>
-        /// Offers to set up arduino-cli. <paramref name="leonardo"/>: also install the AVR boards and the libraries
+        /// Offers to set up the Arduino IDE. <paramref name="leonardo"/>: also install the AVR boards and the libraries
         /// the Leonardo sketches need. <paramref name="then"/>: what to carry on with once it's set up.
         /// </summary>
         internal void OfferArduinoTools(bool leonardo, Action? then)
@@ -41,31 +45,51 @@ namespace Whales2
 
             Ard.Show();
             Ard.SetOverall(0);
-            Ard.SetBadge("CLI", BadgeMode.Info);
-            Ard.Title = "Set up the Arduino tools";
-            Ard.Text = "Whales needs Arduino's tools to compile and upload sketches, and none are on this PC. It can set up Arduino's own " +
-                       $"command-line tool for you (arduino-cli {ArduinoCliSetup.Version}, the tool inside the Arduino IDE 2): it downloads it from " +
-                       $"Arduino's GitHub ({UpdateManager.FormatSize(ArduinoCliSetup.DownloadSize)}), checks it against Arduino's SHA-256 checksum and unpacks it." +
-                       (leonardo ? " Then it adds the Arduino AVR boards and the two libraries the sketches need (about 75 MB to download, 330 MB on disk)." : "") +
-                       " Nothing is installed in Windows and no admin rights are needed.";
+            Ard.SetBadge("IDE", BadgeMode.Info);
+            Ard.Title = "Set up the Arduino IDE";
             Ard.SetExtra(null);
             Ard.ClearRows();
             AddArduinoRows(leonardo);
+            ShowIdeOffer(leonardo, _ideRelease);
+            _ideOfferShowing = true;
             Ard.SetBar(null);
-            Ard.SetNote($"arduino-cli goes in {ShortDir(ArduinoCliSetup.InstallDir)}. Boards and libraries go where the Arduino IDE keeps them, " +
-                        "so an Arduino IDE you install later uses them too. Prefer the full Arduino IDE? Install it yourself and Whales uses it instead.", null);
+            Ard.SetNote($"The Arduino IDE goes in {ShortDir(ArduinoIdeSetup.InstallDir)}, where Arduino's own installer puts it, with a shortcut in the " +
+                        "Start menu. Boards and libraries go where the IDE keeps them. To remove it later, delete that folder and the shortcut.", null);
             Ard.Footer = "";
             Ard.SetButtons(
                 ("Set up now", true, () => _ = RunArduinoToolsSetupAsync(leonardo, then)),
-                ("Get the Arduino IDE", false, () => OpenUrl("https://www.arduino.cc/en/software")),
                 ("Not now", false, CloseArduinoOverlay));
+
+            // Which version is the latest, and how big it is (the offer shows it once GitHub answers)
+            if (_ideRelease == null)
+                _ = Task.Run(() => ArduinoIdeSetup.LatestAsync(CancellationToken.None)).ContinueWith(t =>
+                {
+                    if (t.IsCompletedSuccessfully) _ideRelease = t.Result;
+                    if (_ideOfferShowing && !_arduinoSetupRunning && _ideRelease != null) ShowIdeOffer(leonardo, _ideRelease);
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        private void ShowIdeOffer(bool leonardo, ArduinoIdeSetup.IdeRelease? release)
+        {
+            string which = release == null ? "the latest Arduino IDE" : $"the Arduino IDE {release.Version} (the latest)";
+            // Unpacked, the IDE takes about 2.7 times its zip (2.3.11: 198 MB zip, 531 MB on disk)
+            string size = release == null ? "" : $" ({UpdateManager.FormatSize(release.Zip.Size)}, about {UpdateManager.FormatSize((long)(release.Zip.Size * 2.7))} on disk)";
+            Ard.Text = "Whales needs Arduino's software to compile and upload sketches, and none is on this PC. It can set up the full Arduino IDE " +
+                       $"for you: it downloads {which} from Arduino's GitHub{size}, checks it against GitHub's SHA-256 checksum and unpacks it. " +
+                       "You get the Arduino IDE itself too, for your own sketches." +
+                       (leonardo ? " Then it adds the Arduino AVR boards and the two libraries the sketches need (about 75 MB more to download, 400 MB on disk)." : "") +
+                       " No installer and no admin rights.";
+            Ard.SetRow("download", RowState.Waiting, release == null ? "" : UpdateManager.FormatSize(release.Zip.Size));
+            Ard.SetRow("latest", RowState.Waiting, release == null ? "" : release.Version);
         }
 
         private void AddArduinoRows(bool leonardo)
         {
-            Ard.AddRow("download", "Download arduino-cli", UpdateManager.FormatSize(ArduinoCliSetup.DownloadSize), RowState.Waiting);
+            Ard.AddRow("latest", "Find the latest version", _ideRelease?.Version ?? "", RowState.Waiting);
+            Ard.AddRow("download", "Download the Arduino IDE", _ideRelease == null ? "" : UpdateManager.FormatSize(_ideRelease.Zip.Size), RowState.Waiting);
             Ard.AddRow("verify", "Check the download", "", RowState.Waiting);
             Ard.AddRow("unpack", "Unpack", "", RowState.Waiting);
+            Ard.AddRow("shortcut", "Start menu shortcut", "", RowState.Waiting);
             if (leonardo)
                 foreach (var (key, label) in LeonardoParts) Ard.AddRow(key, label, "", RowState.Waiting);
         }
@@ -73,6 +97,7 @@ namespace Whales2
         private void CloseArduinoOverlay()
         {
             if (_arduinoSetupRunning) return;
+            _ideOfferShowing = false;
             Ard.Close();
         }
 
@@ -80,6 +105,7 @@ namespace Whales2
         {
             if (_arduinoSetupRunning) return;
             _arduinoSetupRunning = true;
+            _ideOfferShowing = false;
             _arduinoCts = new CancellationTokenSource();
             var token = _arduinoCts.Token;
 
@@ -87,45 +113,62 @@ namespace Whales2
             Ard.SetOverall(0);
             Ard.SetBadge("0%", BadgeMode.Progress);
             Ard.SetOverall(0);
-            Ard.Title = "Setting up the Arduino tools";
-            Ard.Text = "Getting Arduino's command-line tool" + (leonardo ? ", then the AVR boards and the libraries" : "") +
-                       ". This takes a minute or two on a normal connection.";
+            Ard.Title = "Setting up the Arduino IDE";
+            Ard.Text = "Getting the Arduino IDE from Arduino's GitHub" + (leonardo ? ", then the AVR boards and the libraries" : "") +
+                       ". This takes a few minutes on a normal connection.";
             Ard.ClearRows();
             AddArduinoRows(leonardo);
             Ard.SetNote("", null);
-            Ard.Footer = "Connecting…";
+            Ard.Footer = "Asking GitHub for the latest version…";
             Ard.SetButtons(("Cancel", false, () => _arduinoCts?.Cancel()));
 
-            double toolShare = leonardo ? 0.35 : 0.95;   // of the ring, for the download
-            string row = "download";
+            // Of the ring: the download most, unpacking next, then the boards and libraries
+            double downloadShare = leonardo ? 0.45 : 0.7, unpackShare = leonardo ? 0.2 : 0.25;
+            string row = "latest";
+            bool installedIde = false;
             try
             {
                 if (!ArduinoUploader.IsAvailable)   // an Arduino IDE installed meanwhile counts too
                 {
+                    Ard.SetRow("latest", RowState.Active, "Asking GitHub…");
+                    var release = _ideRelease = await ArduinoIdeSetup.LatestAsync(token);
+                    // The very fallback object (a record: GitHub's answer for the same version would be equal to it by value)
+                    Ard.SetRow("latest", RowState.Done, ReferenceEquals(release, ArduinoIdeSetup.Fallback) ? $"{release.Version} (GitHub didn't answer)" : release.Version);
+                    string size = UpdateManager.FormatSize(release.Zip.Size);
+
                     var progress = new Progress<DownloadProgress>(p =>
                     {
                         if (!_arduinoSetupRunning) return;
                         double fraction = p.Total > 0 ? Math.Clamp((double)p.Done / p.Total, 0, 1) : 0;
-                        Ard.SetOverall(fraction * toolShare);
+                        Ard.SetOverall(0.02 + fraction * downloadShare);
                         Ard.SetRow("download", RowState.Active, $"{Math.Floor(fraction * 100)}%");
                         Ard.Footer = p.BytesPerSecond > 0
                             ? $"{UpdateManager.FormatSize(p.Done)} of {UpdateManager.FormatSize(p.Total)} · {UpdateManager.FormatSize((long)p.BytesPerSecond)}/s · {TimeLeft((p.Total - p.Done) / p.BytesPerSecond)}"
                             : $"{UpdateManager.FormatSize(p.Done)} of {UpdateManager.FormatSize(p.Total)}";
                     });
-                    await ArduinoCliSetup.InstallAsync(progress, step =>
+                    var unpacked = new Progress<double>(fraction =>
                     {
-                        if (step != "download") Ard.SetRow(row, RowState.Done, row == "download" ? UpdateManager.FormatSize(ArduinoCliSetup.DownloadSize) : "Done");
+                        if (!_arduinoSetupRunning) return;
+                        Ard.SetOverall(0.02 + downloadShare + fraction * unpackShare);
+                        Ard.SetRow("unpack", RowState.Active, $"{Math.Floor(fraction * 100)}%");
+                    });
+                    await ArduinoIdeSetup.InstallAsync(release, progress, step =>
+                    {
+                        if (row != "latest")
+                            Ard.SetRow(row, RowState.Done, row switch { "download" => size, "verify" => "SHA-256 matches", _ => "Done" });
                         row = step;
-                        Ard.SetRow(step, RowState.Active, step switch { "download" => "Connecting…", "verify" => "SHA-256…", _ => "Unpacking…" });
-                        if (step != "download") Ard.Footer = "";
-                    }, token);
-                    Ard.SetRow("verify", RowState.Done, "SHA-256 matches");
-                    Ard.SetRow("unpack", RowState.Done, "Done");
+                        Ard.SetRow(step, RowState.Active, step switch { "download" => "Connecting…", "verify" => "SHA-256…", "unpack" => "Unpacking…", _ => "Adding…" });
+                        Ard.Footer = step switch { "verify" => "Checking the download", "unpack" => "Unpacking the Arduino IDE", "shortcut" => "", _ => "Connecting…" };
+                    }, unpacked, token);
+                    installedIde = true;
+                    Ard.SetRow("shortcut", RowState.Done, ArduinoIdeSetup.HasShortcut ? "Added" : "Skipped");
+                    Ard.Footer = "";
                 }
                 else
                 {
-                    foreach (var key in new[] { "download", "verify", "unpack" }) Ard.SetRow(key, RowState.Done, "Already there");
+                    foreach (var key in new[] { "latest", "download", "verify", "unpack", "shortcut" }) Ard.SetRow(key, RowState.Done, "Already there");
                 }
+                double toolShare = 0.02 + downloadShare + unpackShare;
                 Ard.SetOverall(toolShare + 0.05);
 
                 if (leonardo)
@@ -134,6 +177,8 @@ namespace Whales2
                     row = "boards";
                     Ard.SetRow("boards", RowState.Active, "Checking…");
                     var installing = new HashSet<string>();
+                    using var slow = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    _ = ShowSlowToolsNoteAsync(slow.Token);
                     var outcome = await ArduinoUploader.PrepareForWhalesSketchesAsync(line =>
                     {
                         string? key = line.Contains("AVR boards") ? "boards" : line.Contains("USB Host Shield") ? "uhs" : line.Contains("HID-Project") ? "hidp" : null;
@@ -144,9 +189,11 @@ namespace Whales2
                         row = key;
                         installing.Add(key);
                         Ard.SetRow(key, RowState.Active, "Installing…");
-                        Ard.SetOverall(key switch { "boards" => 0.5, "uhs" => 0.8, _ => 0.9 });
+                        Ard.SetOverall(toolShare + (1 - toolShare) * (key switch { "boards" => 0.1, "uhs" => 0.6, _ => 0.8 }));
                         Ard.Footer = line;
                     }, token);
+                    slow.Cancel();
+                    Ard.SetNote("", null);
                     if (outcome.Cancelled) throw new OperationCanceledException();
                     if (!outcome.Success) throw new InvalidOperationException(outcome.Output);
                     foreach (var (key, _) in LeonardoParts)
@@ -156,13 +203,16 @@ namespace Whales2
 
                 Ard.SetOverall(1);
                 Ard.SetBadge("✓", BadgeMode.Done);
-                Ard.Title = "The Arduino tools are ready";
-                Ard.Text = "Whales can compile and upload sketches now" + (then != null ? ". Carry on where you were." : ".");
+                Ard.Title = "The Arduino IDE is ready";
+                Ard.Text = "Whales can compile and upload sketches now" + (then != null ? ". Carry on where you were." : ".") +
+                           (installedIde && ArduinoIdeSetup.HasShortcut ? " The Arduino IDE is in the Start menu too, for your own sketches." : "");
                 Ard.Footer = "";
-                if (then != null)
-                    Ard.SetButtons(("Carry on", true, () => { Ard.Close(); then(); }), ("Close", false, CloseArduinoOverlay));
-                else
-                    Ard.SetButtons(("Close", true, CloseArduinoOverlay));
+                var buttons = new List<(string, bool, Action)>();
+                if (then != null) buttons.Add(("Carry on", true, () => { Ard.Close(); then(); }));
+                if (installedIde && File.Exists(ArduinoIdeSetup.IdeExe))
+                    buttons.Add(("Open the Arduino IDE", false, () => OpenUrl(ArduinoIdeSetup.IdeExe)));
+                buttons.Add(("Close", then == null, CloseArduinoOverlay));
+                Ard.SetButtons(buttons.ToArray());
             }
             catch (OperationCanceledException)
             {
@@ -174,15 +224,25 @@ namespace Whales2
             {
                 Ard.SetRow(row, RowState.Failed, "Failed");
                 LogManager.Log(LogManager.LogLevel.Error, $"Arduino tools setup failed: {ex}");
-                ShowArduinoError("The Arduino tools aren't set up", ex.Message, () => _ = RunArduinoToolsSetupAsync(leonardo, then));
+                ShowArduinoError("The Arduino IDE isn't set up", ex.Message, () => _ = RunArduinoToolsSetupAsync(leonardo, then));
             }
             finally
             {
                 _arduinoSetupRunning = false;
                 _arduinoCts?.Dispose();
                 _arduinoCts = null;
-                RefreshArduinoToolsText();   // also after a cancel or failure: arduino-cli may already be unpacked
+                RefreshArduinoToolsText();   // also after a cancel or failure: the IDE may already be unpacked
             }
+        }
+
+        /// <summary>When the boards and libraries take a while (the first start of freshly unpacked tools can, while Windows
+        /// checks them), says so instead of looking stuck.</summary>
+        private async Task ShowSlowToolsNoteAsync(CancellationToken token)
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(25), token); }
+            catch (OperationCanceledException) { return; }
+            if (_arduinoSetupRunning)
+                Ard.SetNote("Still working. The first start of Arduino's tools can take a few minutes while Windows checks the new files.", null);
         }
 
         private void ShowArduinoError(string title, string text, Action retry)
@@ -192,7 +252,7 @@ namespace Whales2
             Ard.Text = text;
             Ard.SetBar(null);
             Ard.Footer = "";
-            Ard.SetButtons(("Try again", true, retry), ("Get the Arduino IDE", false, () => OpenUrl("https://www.arduino.cc/en/software")),
+            Ard.SetButtons(("Try again", true, retry), ("Arduino's website", false, () => OpenUrl("https://www.arduino.cc/en/software")),
                            ("Close", false, CloseArduinoOverlay));
         }
 

@@ -32,7 +32,8 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
         int XOffset,
         int YOffset,
         XyFormat Format,
-        int WheelOffset)       // -1 = no wheel found
+        int WheelOffset,       // -1 = no wheel found
+        int Endpoint = -1)     // the mouse's endpoint on the USB Host Shield; -1 = any
     {
         /// <summary>Shortest report the sketch accepts: everything it reads must be inside it.</summary>
         public int MinLength
@@ -42,7 +43,7 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 int end = Math.Max(ButtonsOffset, WheelOffset) + 1;
                 int xyEnd = Format switch
                 {
-                    XyFormat.Bits8 => XOffset + 2,
+                    XyFormat.Bits8 => Math.Max(XOffset, YOffset) + 1,
                     XyFormat.Bits16 => YOffset + 2,
                     _ => XOffset + 3
                 };
@@ -58,7 +59,7 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 XyFormat.Bits16 => $"X bytes {XOffset}-{XOffset + 1}, Y bytes {YOffset}-{YOffset + 1} (16-bit)",
                 _ => $"X and Y packed in bytes {XOffset}-{XOffset + 2} (12-bit)"
             };
-            string id = ReportId >= 0 ? $"report ID {ReportId}, " : "";
+            string id = (Endpoint >= 0 ? $"endpoint {Endpoint}, " : "") + (ReportId >= 0 ? $"report ID {ReportId}, " : "");
             string wheel = WheelOffset >= 0 ? $"wheel byte {WheelOffset}" : "no wheel found";
             return $"{ReportLength}-byte reports, {id}buttons byte {ButtonsOffset} (left 0x{LeftMask:X2}, right 0x{RightMask:X2}), {xy}, {wheel}";
         }
@@ -84,47 +85,65 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
 
     /// <summary>
     /// Works out a mouse's report layout from reports recorded while the user did one action at a time,
-    /// by looking at which bytes change (and how) compared with the report of the mouse at rest.
+    /// by looking at which bytes change (and how) compared with the mouse at rest.
     /// </summary>
     internal static class MouseReportAnalyzer
     {
         public sealed record Result(MouseReportLayout? Layout, List<string> Problems, List<string> Notes);
 
-        public static Result Analyze(IReadOnlyDictionary<CaptureStep, List<byte[]>> captures)
+        private static readonly CaptureStep[] MoveSteps = { CaptureStep.MoveRight, CaptureStep.MoveLeft, CaptureStep.MoveUp, CaptureStep.MoveDown };
+
+        /// <summary>Reports from one endpoint (old report loggers don't say which: endpoint -1).</summary>
+        public static Result Analyze(IReadOnlyDictionary<CaptureStep, List<byte[]>> captures) =>
+            Analyze(captures.ToDictionary(c => c.Key, c => c.Value.Select(r => new HidReport(-1, r)).ToList()));
+
+        public static Result Analyze(IReadOnlyDictionary<CaptureStep, List<HidReport>> captures)
         {
             var problems = new List<string>();
             var notes = new List<string>();
+            List<HidReport> Raw(CaptureStep step) => captures.TryGetValue(step, out var list) ? list : new List<HidReport>();
 
-            if (!captures.TryGetValue(CaptureStep.Neutral, out var neutralReports) || neutralReports.Count == 0)
-            {
-                problems.Add("Record \"Mouse at rest\" first.");
-                return new Result(null, problems, notes);
-            }
-            byte[] neutral = neutralReports[^1];
-            int n = neutral.Length;
+            // The mouse's own reports: a mouse (or its receiver) can have several interfaces (keyboard, media keys, vendor
+            // messages). The movement comes from the endpoint that sends the most while moving, in its most common report.
+            var moving = MoveSteps.SelectMany(Raw).ToList();
+            int endpoint = moving.Count == 0 ? -1 : moving.GroupBy(r => r.Endpoint).OrderByDescending(g => g.Count()).First().Key;
+            var movingData = moving.Where(r => r.Endpoint == endpoint).Select(r => r.Data).ToList();
+            int n = movingData.Count == 0 ? 0
+                : movingData.GroupBy(r => r.Length).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).First().Key;
 
-            // Only compare reports of the same kind (same length, same first byte if it looks like a report ID)
-            List<byte[]> Get(CaptureStep step) =>
-                captures.TryGetValue(step, out var list) ? list.Where(r => r.Length == n).ToList() : new List<byte[]>();
+            // A report ID is a first byte that's the same (and not zero) in every movement report
+            var movingReports = movingData.Where(r => r.Length == n).ToList();
+            int reportId = n > 1 && movingReports.Count > 0 && movingReports[0][0] != 0 && movingReports.All(r => r[0] == movingReports[0][0])
+                ? movingReports[0][0] : -1;
+            bool Mine(HidReport r) => r.Endpoint == endpoint && r.Data.Length == n && (reportId < 0 || r.Data[0] == reportId);
+            List<byte[]> Get(CaptureStep step) => Raw(step).Where(Mine).Select(r => r.Data).ToList();
 
             foreach (CaptureStep step in Enum.GetValues(typeof(CaptureStep)))
             {
+                // "Mouse at rest" may send nothing at all: a still mouse doesn't report
                 if (step != CaptureStep.Neutral && Get(step).Count == 0)
                     problems.Add($"Nothing recorded for \"{StepTitle(step)}\".");
             }
-            if (problems.Count > 0)
+            if (problems.Count > 0 || n == 0)
                 return new Result(null, problems, notes);
 
-            // Fraction of a step's reports where byte i differs from the rest report
+            // The mouse at rest, per byte: every step votes with its own most common value, and the value most steps vote
+            // for wins (zero wins a tie). Not one single report (a mouse at 1000 Hz sends tiny one-count moves while a hand
+            // rests on it), and not all reports together (one long slow move would outvote everything else).
+            static byte Mode(IEnumerable<byte> values) =>
+                values.GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key == 0 ? 0 : 1).ThenBy(g => g.Key).First().Key;
+            var steps = captures.Keys.Select(Get).Where(list => list.Count > 0).ToList();
+            var neutral = new byte[n];
+            for (int i = 0; i < n; i++)
+                neutral[i] = Mode(steps.Select(list => Mode(list.Select(r => r[i]))));
+
+            // Fraction of a step's reports where byte i differs from the mouse at rest
             double Changed(CaptureStep step, int i)
             {
                 var reports = Get(step);
-                return reports.Count(r => r[i] != neutral[i]) / (double)reports.Count;
+                return reports.Count == 0 ? 0 : reports.Count(r => r[i] != neutral[i]) / (double)reports.Count;
             }
 
-            // A report ID is a first byte that is the same in every report and never changes with any action
-            var all = captures.Values.SelectMany(v => v).Where(r => r.Length == n).ToList();
-            int reportId = neutral[0] != 0 && all.All(r => r[0] == neutral[0]) ? neutral[0] : -1;
             int first = reportId >= 0 ? 1 : 0;
 
             // Buttons: the byte that changes most when a button is held
@@ -149,8 +168,17 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 return new Result(null, problems, notes);
             }
 
-            // Y: first byte (after X) that changes mostly when moving up/down
-            int y = candidates.Where(i => i > x && Ud(i) >= 0.4 && Ud(i) > Lr(i) * 0.8).DefaultIfEmpty(-1).First();
+            // 16-bit X: the byte after X's low byte is its high byte: FF in left moves and 00 in right moves (counted
+            // where the low byte moved), and it reacts less to up/down than the byte after it. (8-bit has Y there, and
+            // packed 12-bit has Y's low nibble on top, so both react more to up/down than the byte after.)
+            static double Share(List<byte[]> reports, Func<byte[], bool> test) =>
+                reports.Count == 0 ? 0 : reports.Count(test) / (double)reports.Count;
+            bool x16 = x + 3 < n && Ud(x + 1) < Ud(x + 2) &&
+                       Share(Get(CaptureStep.MoveLeft).Where(r => (sbyte)r[x] < 0).ToList(), r => r[x + 1] == 0xFF) >= 0.85 &&
+                       Share(Get(CaptureStep.MoveRight).Where(r => (sbyte)r[x] > 0).ToList(), r => r[x + 1] == 0x00) >= 0.85;
+
+            // Y: the first byte after X (after its high byte for 16-bit) that changes mostly when moving up/down
+            int y = candidates.Where(i => i > (x16 ? x + 1 : x) && Ud(i) >= 0.4 && Ud(i) > Lr(i) * 0.8).DefaultIfEmpty(-1).First();
             if (y < 0)
             {
                 problems.Add("Couldn't find the Y movement. Record \"Move up\" and \"Move down\" again, moving steadily.");
@@ -158,7 +186,11 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
             }
 
             XyFormat format;
-            if (y == x + 1)
+            if (x16)
+            {
+                format = XyFormat.Bits16;
+            }
+            else if (y == x + 1)
             {
                 // Either 8-bit X/Y, or 12-bit packed where byte x+1 holds X's high nibble (low) and Y's low nibble (high)
                 bool lowNibbleOnLr = NibbleChanges(Get(CaptureStep.MoveLeft), neutral, x + 1, low: true);
@@ -166,14 +198,10 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 bool byte2OnUd = x + 2 < n && Ud(x + 2) >= 0.3;
                 format = lowNibbleOnLr && highNibbleOnUd && byte2OnUd ? XyFormat.Packed12 : XyFormat.Bits8;
             }
-            else if (y >= x + 2)
-            {
-                format = XyFormat.Bits16;
-            }
             else
             {
-                problems.Add("X and Y movement overlap; this mouse's report layout isn't supported.");
-                return new Result(null, problems, notes);
+                // Y right after a byte that isn't X's sign: 16-bit (as before); further on, two separate 8-bit values
+                format = y == x + 2 ? XyFormat.Bits16 : XyFormat.Bits8;
             }
             if (format == XyFormat.Bits16 && y + 1 >= n)
             {
@@ -190,20 +218,47 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 .OrderByDescending(Wheel).ThenBy(i => i).DefaultIfEmpty(-1).First();
             if (wheel < 0) notes.Add("No scroll wheel byte found; scrolling won't pass through.");
 
-            var layout = new MouseReportLayout(n, reportId, buttons, leftMask, rightMask, middleMask, x, y, format, wheel);
+            var layout = new MouseReportLayout(n, reportId, buttons, leftMask, rightMask, middleMask, x, y, format, wheel, endpoint);
+
+            // Packed 12-bit and 16-bit can look alike: read as the wrong one, up/down comes out 16 times too big or small.
+            // When packed 12-bit gives very different sizes for the two axes and 16-bit doesn't, it's 16-bit.
+            if (format == XyFormat.Packed12 && x + 3 < n && SizeRatio(layout) is double packed && (packed > 10 || packed < 0.1))
+            {
+                var as16 = layout with { Format = XyFormat.Bits16, YOffset = x + 2, WheelOffset = wheel == x + 3 ? -1 : wheel };
+                if (SizeRatio(as16) is double wide && wide <= 10 && wide >= 0.1) layout = as16;
+            }
 
             // Check the directions decode the right way round
             CheckSign(layout, Get(CaptureStep.MoveRight), r => r.dx, positive: true, "Move right", problems);
             CheckSign(layout, Get(CaptureStep.MoveLeft), r => r.dx, positive: false, "Move left", problems);
             CheckSign(layout, Get(CaptureStep.MoveDown), r => r.dy, positive: true, "Move down", problems);
             CheckSign(layout, Get(CaptureStep.MoveUp), r => r.dy, positive: false, "Move up", problems);
-            if (wheel >= 0)
+            if (layout.WheelOffset >= 0)
             {
-                CheckWheel(Get(CaptureStep.WheelUp), wheel, positive: true, "Wheel up", problems);
-                CheckWheel(Get(CaptureStep.WheelDown), wheel, positive: false, "Wheel down", problems);
+                CheckWheel(Get(CaptureStep.WheelUp), layout.WheelOffset, positive: true, "Wheel up", problems);
+                CheckWheel(Get(CaptureStep.WheelDown), layout.WheelOffset, positive: false, "Wheel down", problems);
             }
 
+            // A big difference is only worth a note: people often move slowly one way and flick the other
+            if (SizeRatio(layout) is double ratio && (ratio > 20 || ratio < 0.05))
+                notes.Add($"Up/down moves came out {(ratio > 1 ? ratio : 1 / ratio):0}x {(ratio > 1 ? "bigger" : "smaller")} than left/right. " +
+                          "If the cursor moves oddly through the board, record the four moves again at a similar speed.");
+
             return new Result(layout, problems, notes);
+
+            // Typical up/down size over typical left/right size, as this layout decodes them (null without movement)
+            double? SizeRatio(MouseReportLayout l)
+            {
+                var sideways = Get(CaptureStep.MoveLeft).Concat(Get(CaptureStep.MoveRight)).Select(r => Math.Abs(l.ReadXy(r).dx)).Where(v => v > 0).ToList();
+                var upDown = Get(CaptureStep.MoveUp).Concat(Get(CaptureStep.MoveDown)).Select(r => Math.Abs(l.ReadXy(r).dy)).Where(v => v > 0).ToList();
+                return sideways.Count > 0 && upDown.Count > 0 ? Median(upDown) / Median(sideways) : null;
+            }
+        }
+
+        private static double Median(List<int> values)
+        {
+            var sorted = values.OrderBy(v => v).ToList();
+            return sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2.0;
         }
 
         public static string StepTitle(CaptureStep step) => step switch

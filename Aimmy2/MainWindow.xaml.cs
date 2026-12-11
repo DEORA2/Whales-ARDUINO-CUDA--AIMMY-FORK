@@ -468,11 +468,12 @@ namespace Whales2
             }
         }
 
-        /// <summary>Opens the Arduino on the given COM port and refreshes every port display.</summary>
-        internal void ConnectPort(string port)
+        /// <summary>Opens the Arduino on the given COM port and refreshes every port display. Quiet: no error
+        /// message when it fails (for retries, e.g. while a board restarts after an upload).</summary>
+        internal void ConnectPort(string port, bool quiet = false)
         {
             // InitArduino shows its own error message when the port can't be opened
-            connectedPort = MouseManager.InitArduino(port) ? port : null;
+            connectedPort = MouseManager.InitArduino(port, showErrors: !quiet) ? port : null;
 
             if (PortPopup?.IsOpen == true) PortPopup.IsOpen = false;
             UpdateCOMPortsTextBlock();
@@ -511,6 +512,8 @@ namespace Whales2
             }
             else
             {
+                // The connected board went away (unplugged, or restarting): let go of its port too
+                if (connectedPort != null) MouseManager.CloseArduino();
                 connectedPort = null;
                 PortChipValue.Text = ports.Length == 0 ? "No ports" : "Click to connect";
                 PortChipValue.SetResourceReference(TextBlock.ForegroundProperty, "UI.Text");

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Ports;
+using Microsoft.Win32;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -49,10 +51,11 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 }
                 catch { }
             }
-            foreach (var root in new[] { Path.Combine(local, "Programs", "Arduino IDE"), pf == null ? null : Path.Combine(pf, "Arduino IDE") })
+            // (Whales' own Arduino IDE setup puts it in the first of these, like Arduino's per-user installer)
+            foreach (var root in new[] { ArduinoIdeSetup.InstallDir, Path.Combine(local, "Programs", "Arduino IDE"), pf == null ? null : Path.Combine(pf, "Arduino IDE") })
             {
                 if (root == null) continue;
-                string cli = Path.Combine(root, "resources", "app", "lib", "backend", "resources", "arduino-cli.exe");
+                string cli = ArduinoIdeSetup.CliIn(root);
                 if (File.Exists(cli)) return (Tool.Cli, cli);
             }
 
@@ -64,7 +67,7 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
                 if (File.Exists(ide)) return (Tool.Ide1, ide);
             }
 
-            // Last: the arduino-cli Whales set up itself (an Arduino IDE installed later is preferred)
+            // Last: the arduino-cli earlier Whales versions set up by themselves (an Arduino IDE is preferred)
             if (File.Exists(ArduinoCliSetup.ExePath)) return (Tool.Cli, ArduinoCliSetup.ExePath);
             return (Tool.None, null);
         }
@@ -72,43 +75,155 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
         public static bool IsAvailable => FindTool().tool != Tool.None;
 
         /// <summary>
-        /// The COM port Windows lists as an Arduino (Arduino's USB vendor ids, or "Arduino" / "Leonardo" in its name), or
-        /// null. Used to pick the board's port when none was chosen yet.
+        /// The COM ports of Arduino Leonardo (or compatible ATmega32u4) boards that are plugged in, on whatever COM number
+        /// Windows gave them. Found by USB id (every ATmega32u4 board in Arduino's AVR boards: Leonardo, Micro, Esplora,
+        /// Yún, LilyPad USB, ...; SparkFun's 32u4 boards), or by a name like "Arduino Leonardo". With none of those, any
+        /// native USB serial board (a clone with its own USB id). The port number comes from the device's own registry
+        /// entry, so a board whose Windows name doesn't show "(COMx)" (a sketch can rename the board) is found too.
+        /// Boards running a sketch come first, a board sitting in its bootloader last.
         /// </summary>
-        public static string? FindArduinoPort()
+        public static IReadOnlyList<string> FindArduinoPorts(bool fresh = false) => Query(fresh).Arduinos;
+
+        /// <summary>The first of <see cref="FindArduinoPorts"/>, or null.</summary>
+        public static string? FindArduinoPort(bool fresh = false) => FindArduinoPorts(fresh).FirstOrDefault();
+
+        /// <summary>The ports of boards running a sketch (not sitting in their bootloader); with no known board at all,
+        /// the native USB serial boards.</summary>
+        public static IReadOnlyList<string> FindBoardPorts(bool fresh = false) => Query(fresh).Boards;
+
+        /// <summary>The first of <see cref="FindBoardPorts"/>, or null.</summary>
+        public static string? FindBoardPort(bool fresh = false) => FindBoardPorts(fresh).FirstOrDefault();
+
+        /// <summary><see cref="FindBoardPorts"/> off the calling thread: asking Windows takes 50-200 ms (longer while it
+        /// sets up a new device), which polling loops shouldn't spend on the window's thread.</summary>
+        public static Task<IReadOnlyList<string>> FindBoardPortsAsync(bool fresh = false) => Task.Run(() => FindBoardPorts(fresh));
+
+        private static SortedPorts Query(bool fresh)
         {
             // Asked again and again while a board resets after an upload: answer from a short cache
-            if (DateTime.UtcNow - _arduinoPortAt < TimeSpan.FromSeconds(3)) return _arduinoPort;
-            _arduinoPort = QueryArduinoPort();
-            _arduinoPortAt = DateTime.UtcNow;
-            return _arduinoPort;
+            lock (PortsLock)
+            {
+                if (fresh || DateTime.UtcNow - _arduinoPortsAt >= TimeSpan.FromSeconds(3))
+                {
+                    _arduinoPorts = SortPorts(ListSerialDevices(), SerialPort.GetPortNames());
+                    _arduinoPortsAt = DateTime.UtcNow;
+                }
+                return _arduinoPorts;
+            }
         }
 
-        private static string? _arduinoPort;
-        private static DateTime _arduinoPortAt = DateTime.MinValue;
+        private static readonly object PortsLock = new();
+        private static SortedPorts _arduinoPorts = new(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+        private static DateTime _arduinoPortsAt = DateTime.MinValue;
 
-        private static string? QueryArduinoPort()
+        /// <summary>A COM port and the device behind it, as Windows lists it.</summary>
+        internal readonly record struct SerialDevice(string Port, string Name, string PnpId, string Service);
+
+        /// <summary>Ports of known ATmega32u4 boards running a sketch, the same boards in their bootloader, and other
+        /// native USB serial devices (possibly a clone with its own USB id).</summary>
+        internal sealed record SortedPorts(IReadOnlyList<string> Running, IReadOnlyList<string> Bootloader, IReadOnlyList<string> UsbSerial)
         {
+            private bool AnyKnown => Running.Count + Bootloader.Count > 0;
+
+            /// <summary>Known boards (running first, then in their bootloader); with none, the native USB serial devices.</summary>
+            public IReadOnlyList<string> Arduinos => AnyKnown ? Running.Concat(Bootloader).ToList() : UsbSerial;
+
+            /// <summary>Known boards running a sketch; with no known board at all, the native USB serial devices.</summary>
+            public IReadOnlyList<string> Boards => AnyKnown ? Running : UsbSerial;
+        }
+
+        internal enum PortKind { Board, Bootloader, UsbSerial, Other }
+
+        // From the vid.N / pid.N lists of the ATmega32u4 boards in Arduino's AVR boards (boards.txt, core 1.8.8): the
+        // 0x80xx / 0x82xx ids are the board running a sketch, 0x00xx / 0x02xx the same board in its bootloader.
+        private static readonly HashSet<string> Board32u4 = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "2341:8036", "2341:8037", "2341:8237", "2341:803C", "2341:8038", "2341:8039", "2341:8041",
+            "2A03:8036", "2A03:8037", "2A03:803C", "2A03:8038", "2A03:8039", "2A03:8040", "2A03:8041", "2A03:8050", "2A03:8056", "2A03:8001",
+            "1B4F:9208", "239A:8011"
+        };
+        private static readonly HashSet<string> Bootloader32u4 = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "2341:0036", "2341:0037", "2341:0237", "2341:003C", "2341:0038", "2341:0039", "2341:0041",
+            "2A03:0036", "2A03:0037", "2A03:003C", "2A03:0038", "2A03:0039", "2A03:0040", "2A03:0041", "2A03:0050", "2A03:0056", "2A03:0001",
+            "1B4F:9207"
+        };
+
+        /// <summary>What a COM port's device is, for picking the Leonardo. Pure, so it can be checked without hardware.</summary>
+        internal static PortKind Classify(SerialDevice device)
+        {
+            var id = Regex.Match(device.PnpId, @"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", RegexOptions.IgnoreCase);
+            string vid = id.Success ? id.Groups[1].Value.ToUpperInvariant() : "", usb = id.Success ? $"{vid}:{id.Groups[2].Value.ToUpperInvariant()}" : "";
+            if (Board32u4.Contains(usb)) return PortKind.Board;
+            if (Bootloader32u4.Contains(usb)) return PortKind.Bootloader;
+            // SparkFun's ATmega32u4 boards (Pro Micro, Fio, ...) use more ids than Arduino's boards list
+            if (vid == "1B4F") return PortKind.Board;
+            // Another Arduino (Uno, Mega, ...) can't be a USB mouse: not a candidate
+            if (vid is "2341" or "2A03") return PortKind.Other;
+            if (Regex.IsMatch(device.Name, @"Leonardo|Arduino Micro|Pro Micro|ATmega32U4", RegexOptions.IgnoreCase)) return PortKind.Board;
+            // A native USB serial port (Windows' usbser driver) on an unknown id: maybe a clone. Not a Raspberry Pi
+            // RP2040 / RP2350 (those have their own setup); USB-to-serial chips and Bluetooth ports use other drivers.
+            if (device.Service.Equals("usbser", StringComparison.OrdinalIgnoreCase) && vid != "2E8A") return PortKind.UsbSerial;
+            return PortKind.Other;
+        }
+
+        /// <summary>Sorts the devices' ports into <see cref="SortedPorts"/>, keeping only ports Windows lists as present,
+        /// each once, in COM number order.</summary>
+        internal static SortedPorts SortPorts(IEnumerable<SerialDevice> devices, IEnumerable<string> presentPorts)
+        {
+            var present = new HashSet<string>(presentPorts, StringComparer.OrdinalIgnoreCase);
+            var kinds = new Dictionary<string, PortKind>(StringComparer.OrdinalIgnoreCase);
+            foreach (var device in devices)
+            {
+                if (!present.Contains(device.Port)) continue;
+                var kind = Classify(device);
+                // A port can show up more than once (the interface and its parent): the most telling answer wins
+                if (!kinds.TryGetValue(device.Port, out var known) || kind < known) kinds[device.Port] = kind;
+            }
+            List<string> Of(PortKind kind) => kinds.Where(k => k.Value == kind).Select(k => k.Key.ToUpperInvariant())
+                .OrderBy(p => p.Length).ThenBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+            return new SortedPorts(Of(PortKind.Board), Of(PortKind.Bootloader), Of(PortKind.UsbSerial));
+        }
+
+        /// <summary>Every device Windows lists with a COM port (or a USB serial interface whose port is in the registry).</summary>
+        private static List<SerialDevice> ListSerialDevices()
+        {
+            var devices = new List<SerialDevice>();
             try
             {
                 using var searcher = new System.Management.ManagementObjectSearcher(
-                    "SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE Name LIKE '%(COM%'");
+                    "SELECT Name, PNPDeviceID, Service FROM Win32_PnPEntity WHERE Name LIKE '%(COM%' OR Service = 'usbser' " +
+                    "OR PNPDeviceID LIKE '%VID[_]2341%' OR PNPDeviceID LIKE '%VID[_]2A03%' OR PNPDeviceID LIKE '%VID[_]1B4F%' OR PNPDeviceID LIKE '%VID[_]239A%'");
                 // A slow or broken WMI must not freeze the window
                 searcher.Options = new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(2), ReturnImmediately = true, Rewindable = false };
                 foreach (var device in searcher.Get())
                 {
                     using (device)
                     {
-                        string name = device["Name"]?.ToString() ?? "", id = device["PNPDeviceID"]?.ToString() ?? "";
-                        bool arduino = id.Contains("VID_2341", StringComparison.OrdinalIgnoreCase) || id.Contains("VID_2A03", StringComparison.OrdinalIgnoreCase) ||
-                                       name.Contains("Arduino", StringComparison.OrdinalIgnoreCase) || name.Contains("Leonardo", StringComparison.OrdinalIgnoreCase);
-                        var port = Regex.Match(name, @"\((COM\d+)\)");
-                        if (arduino && port.Success) return port.Groups[1].Value;
+                        string name = device["Name"]?.ToString() ?? "", id = device["PNPDeviceID"]?.ToString() ?? "", service = device["Service"]?.ToString() ?? "";
+                        if (PortOf(name, id) is string port) devices.Add(new SerialDevice(port, name, id, service));
                     }
                 }
             }
             catch { }
-            return null;
+            return devices;
+        }
+
+        /// <summary>A device's COM port: from its name ("... (COM12)"), else its PortName (the serial interface of a USB board).</summary>
+        private static string? PortOf(string name, string pnpId)
+        {
+            var match = Regex.Match(name, @"\((COM\d+)\)");
+            if (match.Success) return match.Groups[1].Value;
+            if (pnpId.Length == 0) return null;
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{pnpId}\Device Parameters");
+                return key?.GetValue("PortName") is string port && Regex.IsMatch(port, @"^COM\d+$", RegexOptions.IgnoreCase) ? port.ToUpperInvariant() : null;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         /// <param name="TimedOut">The tool ran past its time limit and was stopped.</param>
@@ -147,7 +262,8 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
 
         private static readonly KnownLibrary[] KnownLibraries =
         {
-            new("USB Host Shield Library 2.0", "hiduniversal.h", new[] { "Usb.h", "usbhub.h", "hiduniversal.h", "hidboot.h" }),
+            // hidcomposite.h: only in this library (not Arduino's own USBHost), and only in versions new enough for the sketches
+            new("USB Host Shield Library 2.0", "hidcomposite.h", new[] { "Usb.h", "usbhub.h", "hidcomposite.h", "hiduniversal.h", "hidboot.h" }),
             new("HID-Project", "HID-Project.h", new[] { "HID-Project.h", "HID-Settings.h" }),
         };
 
@@ -404,7 +520,9 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
 
             try
             {
-                using var process = Process.Start(psi)!;
+                // Started off the calling thread: the first start of a freshly unpacked tool can wait a long time while
+                // Windows checks it, and the window mustn't freeze meanwhile
+                using var process = await Task.Run(() => Process.Start(psi)!);
                 var stdout = process.StandardOutput.ReadToEndAsync();
                 var stderr = process.StandardError.ReadToEndAsync();
                 var exited = process.WaitForExitAsync();

@@ -28,27 +28,27 @@ namespace InputLogic
 
         public static bool IsArduinoConnected => arduinoInput != null;
 
-        /// <summary>Opens the Arduino on a COM port. Returns false (after showing the error) when it fails.</summary>
-        public static bool InitArduino(string comPort)
+        /// <summary>Opens the Arduino on a COM port. Returns false (after showing the error, unless told not to) when it fails.</summary>
+        public static bool InitArduino(string comPort, bool showErrors = true)
         {
             try
             {
-                arduinoInput?.Close();
-                arduinoInput = null;
+                CloseArduino();
                 arduinoInput = new ArduinoInput(comPort);
                 return true;
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"Failed to connect to {comPort}:\n{ex.Message}", "Arduino Error");
+                if (showErrors) System.Windows.MessageBox.Show($"Failed to connect to {comPort}:\n{ex.Message}", "Arduino Error");
                 return false;
             }
         }
 
+        /// <summary>Closes the Arduino's COM port. Never throws (a board that was just unplugged can make closing fail).</summary>
         public static void CloseArduino()
         {
-            arduinoInput?.Close();
-            arduinoInput = null;
+            try { arduinoInput?.Close(); } catch { }
+            finally { arduinoInput = null; }
         }
 
         /// <summary>Nudges the cursor right and back twice through the selected device, to check it works.</summary>
