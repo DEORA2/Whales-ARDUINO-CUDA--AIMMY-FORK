@@ -9,12 +9,11 @@
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Whales: AI aim assist on CUDA and real hardware">
-  <meta property="og:description" content="A fork of Aimmy 2.5.0 with NVIDIA CUDA detection, Arduino / RP2350 mouse output, 18 movement paths and a new interface.">
-  <!-- Link previews need absolute URLs: once the public hostname is set up, add
-       <meta property="og:url" content="https://YOUR-HOSTNAME/">
-       <meta property="og:image" content="https://YOUR-HOSTNAME/assets/img/whales_home.png">
-       and change twitter:card below to summary_large_image. -->
+  <meta property="og:title" content="Whales: AI aim assist">
+  <meta property="og:description" content="A fork of Aimmy with Arduino / RP2350 hardware support">
+  <meta property="og:url" content="https://whales.raggy.cc/">
+  <meta property="og:image" content="https://whales.raggy.cc/assets/img/whales_home.png">
+       
   <meta name="twitter:card" content="summary">
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -295,6 +294,24 @@
             <p>Memory-hungry options are off, and libraries ship as normal DLLs instead of being packed into the exe.</p>
           </article>
         </div>
+
+        <div class="card builder reveal" id="cuda-setup">
+          <div>
+            <span class="tag tag-accent">CUDA setup</span> <span class="tag">Next update</span>
+            <h3>Finds CUDA, <span class="accent-text">or sets it up for you</span></h3>
+            <p>CUDA 12 and cuDNN 9 are what let the model run on your NVIDIA GPU, and Whales now checks for them every time it opens.
+              If they're installed but Windows can't find them, it adds them to your <code>PATH</code>. If they're missing, one click
+              downloads NVIDIA's own files, checks them against NVIDIA's checksums and sets them up: no installer windows and no admin
+              rights. The setup shows its progress live, can carry on in the background, and picks up where it stopped if the
+              download drops.</p>
+          </div>
+          <ol class="builder-steps">
+            <li><b>Detect</b>On every launch, before the model loads: your NVIDIA driver, CUDA 12 and every cuDNN 9 file.</li>
+            <li><b>Add to PATH</b>Copies that are installed but that Windows can't find go on your user <code>PATH</code>. Nothing to download.</li>
+            <li><b>Download what's missing</b>Only the missing parts, about 1.4 GB at most, from NVIDIA's servers.</li>
+            <li><b>Switch to CUDA</b>Checks your GPU and moves the loaded model onto CUDA, usually without a restart.</li>
+          </ol>
+        </div>
       </div>
     </section>
 
@@ -563,7 +580,7 @@
             <ul class="req-list">
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg><span><strong>Windows 10 or 11</strong>, 64-bit.</span></li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg><span>The <a href="https://dotnet.microsoft.com/en-us/download/dotnet/8.0" rel="noopener">.NET 8 Desktop Runtime (x64)</a> and the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" rel="noopener">Visual C++ Redistributable (x64)</a>.</span></li>
-              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg><span><strong>An NVIDIA GPU</strong> with the CUDA 12 runtime and cuDNN 9 installed and on your <code>PATH</code>. Without them Whales runs on the CPU, which is much slower.</span></li>
+              <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg><span><strong>An NVIDIA GPU</strong> with the CUDA 12 runtime and cuDNN 9 on your <code>PATH</code>. From the next update, Whales <a href="#cuda-setup">finds them or sets them up for you</a>. Without them Whales runs on the CPU, which is much slower.</span></li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg><span><strong>A mouse device</strong>: an Arduino with a USB Host Shield, or an RP2350 board with a USB-A port.</span></li>
             </ul>
           </div>
@@ -589,7 +606,7 @@
           <div class="dl-row">
             <div>
               <div class="dl-name" data-asset-full-name>Whales-v2.6.1-Debug-x64.zip</div>
-              <p class="dl-desc"><strong>New installs.</strong> The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 still need installing.</p>
+              <p class="dl-desc"><strong>New installs.</strong> The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 still need installing (from the next update, Whales sets them up for you).</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 210 MB</span>
                 <span class="tag tag-ok" data-asset-full-count hidden></span>
@@ -780,7 +797,7 @@
             <ul>
               <li><strong><a href="https://github.com/whoswhip" rel="noopener">Whoswhip</a></strong> and <strong><a href="https://github.com/Camilia2o7" rel="noopener">Camilia2o7</a></strong>, key contributors</li>
               <li><strong>Shall0e</strong> and <strong>Wisethef0x</strong>, whose prediction methods are included</li>
-              <li><strong>HakaCat</strong>, <strong>Themida</strong> and <strong>Ninja</strong></li>
+              <li><strong>HakaCat</strong>, <strong>Themida</strong> and <strong>Ninja "TIDDYMAN"</strong></li>
               <li><strong>cobble (@castme)</strong>, for the click-through overlay</li>
               <li>Everyone in the Aimmy commit history, and the community members who made and shared models and configs</li>
             </ul>

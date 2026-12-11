@@ -109,7 +109,7 @@
             <tr><td>Aim assist switch</td><td>At the bottom of the sidebar. The master switch, also shown on Home and Aim. Below it you see the model status, your aim key and your aim assist toggle key.</td></tr>
             <tr><td>Show advanced</td><td>Shows or hides the advanced settings on every page.</td></tr>
             <tr><td>FPS</td><td>How many new screen frames the model checked in the last second. The model only runs when the screen has changed, so this can't go above your monitor's refresh rate (or your game's frame rate, if that's lower). It reads 0 while you aren't aiming.</td></tr>
-            <tr><td>Engine</td><td>What is running the model: <strong>CUDA</strong> or <strong>CPU</strong>. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use.</td></tr>
+            <tr><td>Engine</td><td>What is running the model: <strong>CUDA</strong> or <strong>CPU</strong>. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. <span class="tag">next update</span> Click it to check the CUDA setup; while a setup runs in the background it shows how far it is.</td></tr>
             <tr><td>Port chip</td><td>Shows whether your mouse device is connected. With <strong>Arduino</strong> (COM port), click it to pick a port and connect or disconnect. With <strong>Arduino (Raw HID)</strong> or <strong>RP2350</strong>, it shows that board's status and clicking it opens the Device page.</td></tr>
           </tbody>
         </table></div>
@@ -358,6 +358,8 @@
             <tr><td>Appearance</td><td>The accent colour used across the app, including the logo.</td></tr>
             <tr><td>Keep window on top</td><td>Keeps the Whales window above other windows.</td></tr>
             <tr><td>Check for updates on start</td><td>On by default. A few seconds after Whales opens, it checks the repository for a newer release. If there is one, it asks whether to download and install it (your models and settings are kept); otherwise it stays silent.</td></tr>
+            <tr><td>Set up CUDA on start <span class="tag">next update</span></td><td>On by default. When Whales opens it looks for NVIDIA's CUDA 12 and cuDNN 9, before the model loads. If they're installed but not on your <code>PATH</code> (so Windows can't find them), it adds their folders to your user <code>PATH</code>. If they're missing, it offers to set them up: it downloads only what's missing from NVIDIA (about 1.4 GB at most: CUDA 12.9 runtime, cuBLAS and cuFFT, and cuDNN 9.21), checks the files against NVIDIA's checksums, unpacks only the DLLs Whales needs into <code>%LOCALAPPDATA%\Whales\cuda12</code> and adds that to your user <code>PATH</code>. No installer windows and no admin rights; an interrupted download carries on where it stopped. Then it checks your GPU and moves the model onto CUDA. If your NVIDIA driver is too old for CUDA 12 (older than 528.33), it tells you to update it.</td></tr>
+            <tr><td>Check CUDA and cuDNN <span class="tag">next update</span></td><td>Shows where CUDA and cuDNN were found, sets them up if they're missing, switches a model that's still on the CPU to CUDA, or installs Whales' own copy.</td></tr>
             <tr><td>Save config</td><td>Saves all your current settings as a <code>.cfg</code> file you can load later from the Models page.</td></tr>
             <tr><td>Debug mode <span class="tag">advanced</span></td><td>Logs extra details, for troubleshooting.</td></tr>
             <tr><td>About</td><td>Version (click it to open its release page), <strong>Check for Updates</strong>, a link to the repository, and the credits.</td></tr>
@@ -393,7 +395,7 @@
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">Problem</th><th scope="col">Fix</th></tr></thead>
           <tbody>
-            <tr><td>Engine shows CPU</td><td>CUDA 12 or cuDNN 9 is missing or not on your <code>PATH</code>. Install both, then restart Whales.</td></tr>
+            <tr><td>Engine shows CPU</td><td>CUDA 12 or cuDNN 9 is missing or not on your <code>PATH</code>. Install both, then restart Whales. From the next update, click the <strong>Engine</strong> chip (or Settings → <strong>Check CUDA and cuDNN</strong>) and Whales sets them up for you; if it says your NVIDIA driver is too old, update the driver first.</td></tr>
             <tr><td>The mouse doesn't move</td><td>Check the Device page: is the device connected? Use <strong>Send test move</strong>. For Arduino, make sure no other program has the COM port open.</td></tr>
             <tr><td>"Didn't answer the Raw HID handshake"</td><td>The Leonardo is running the normal COM-port sketch. Pick <strong>Arduino</strong> (COM port), or upload a Raw HID sketch from the sketch builder (step 5, <strong>Control over: Raw HID</strong>) to use Raw HID.</td></tr>
             <tr><td>FPS stays at 0</td><td>No model is loaded, aim assist is off, or you aren't holding the aim key.</td></tr>
