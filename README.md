@@ -18,40 +18,39 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.6.1
+## Current release: v2.6.2
 
-**[v2.6.1: RP2350 setup (in testing), one-mouse Arduino setup, board animations](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1)**, released 10 December 2026.
+**[v2.6.2: CUDA setup on launch, working community downloads](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2)**, released 11 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.6.1-Debug-x64.zip` (about 210 MB) | **New installs.** The whole app, including ONNX Runtime and its CUDA provider (CUDA 12 and cuDNN 9 themselves still need installing, see [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.1-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates.** Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime version matches, so you normally never download it by hand. |
+| `Whales-v2.6.2-Debug-x64.zip` (about 210 MB) | **New installs.** The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.2-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates.** Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime version matches, so you normally never download it by hand. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept.
 
-**New in v2.6.1**
+**New in v2.6.2**
 
-- **RP2350 setup (in testing):** Device → **Set up an RP2350 board** builds and flashes pass-through firmware for an RP2350 with a USB-A port (such as the Waveshare RP2350-USB-A), controlled over the COM port or Raw HID. The firmware reads your mouse's layout by itself, so nothing has to be recorded. It hasn't been tried on many boards and mice yet, so keep the firmware backup on.
-- **Set it all up** in the sketch builder: uploads the report logger, records your mouse and uploads your sketch in one go, so you never need to click while your mouse is in the USB Host Shield. **Record everything** gives a 5-second countdown before each action, and Esc stops.
-- **Basic sketch:** a pass-through sketch that works with any mouse without recording it. Whales also puts it on if a recording is stopped, so your mouse never stays stuck.
-- **Animated board pictures** on the sketch builder and RP2350 setup pages.
-- The updater and links use the renamed repository.
+- **CUDA setup on launch:** every time Whales opens it looks for NVIDIA's CUDA 12 and cuDNN 9, before the model loads. If they're installed but Windows can't find them, it adds them to your `PATH`. If they're missing, one click downloads only what's missing from NVIDIA (about 1.4 GB at most), checks it against NVIDIA's checksums and sets it up in `%LOCALAPPDATA%\Whales\cuda12`: no installer windows and no admin rights, with an animated progress screen that can run in the background. Then it checks your GPU and moves the loaded model onto CUDA. Settings → **Check CUDA and cuDNN** and the **Engine** chip open it any time.
+- **One matching set of CUDA files:** right before a model loads, Whales loads one complete set of the CUDA and cuDNN DLLs from a single folder, so a stray copy (for example a lone `cudnn64_9.dll` in System32) can't get mixed with a different version.
+- **Community downloads fixed:** the Downloadable Models and Configs tabs download from Aimmy's repository again (they pointed at one that doesn't exist).
+- **Delete** is described as what it is: the aim assist toggle.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.6.2](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2) | **CUDA setup** on launch (finds CUDA / cuDNN or installs them), community downloads fixed |
 | [v2.6.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1) | **RP2350 setup** (in testing), **Set it all up** for the Arduino sketch builder, basic sketch, board animations |
 | [v2.6.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0) | Live view, much lower CPU use, faster detection |
 | [v2.5.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.9) | **Arduino (Raw HID)** device option and the built-in **sketch builder** |
 | [v2.5.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.8) | Fresher aim, less GPU work (the model only runs on new frames), small app-only updates |
-| [v2.5.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.7) | Switchable **Simple layout** |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.6.1](#current-release-v261)
+- [Current release: v2.6.2](#current-release-v262)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
