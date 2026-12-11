@@ -18,40 +18,40 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.6.3
+## Current release: v2.6.4
 
-**[v2.6.3: a DirectML build, and an updater that asks which build you want](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.3)**, released 11 December 2026.
+**[v2.6.4: Switch build in Settings, and an animated start-up](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.4)**, released 11 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.6.3-Debug-x64.zip` (about 210 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.3-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.3-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.6.3-DirectML-app-only-ort1.23.20250926.7.zip` (about 6 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.6.4-Debug-x64.zip` (about 210 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.4-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.4-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.6.4-DirectML-app-only-ort1.23.20250926.7.zip` (about 6 MB) | **Updates of the DirectML build**, the same way. |
 
-On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. Updaters before v2.6.3 always install the CUDA build. To move to DirectML now, extract the DirectML zip to a new folder and copy your `bin` folder into it. From v2.6.3 on, every update Whales offers lets you pick the build; the first chance is the release after v2.6.3.
+On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. On v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. Once you're on v2.6.4, **Settings → Switch build** changes the build any time.
 
-**New in v2.6.3**
+**New in v2.6.4**
 
-- **DirectML build:** every release now also comes as a separate DirectML build. It runs the model on any DirectX 12 graphics card (NVIDIA, AMD or Intel), with no CUDA or cuDNN to install. It uses the card Windows calls high-performance, so a laptop with two GPUs uses the fast one. The CUDA build is unchanged.
-- **Choose CUDA or DirectML when you update** (from the next update on): a new animated update window, in the style of the CUDA setup. Every update asks which build to install, with yours picked already, and shows the download size of each. Then it shows each step (download with speed and time left, check, unpack, restart), and **Cancel** works while it downloads. Switching builds removes the old build's ONNX Runtime files (about 330 MB when leaving CUDA).
-- **Safer updates** (also from the next update on, since v2.6.3 itself is installed by the updater you have now): every download is checked against GitHub's SHA-256 checksum before anything is installed, and updates work in folders with letters like é or ü in their path. When you switch builds, the old build's ONNX Runtime files are removed only after all the new files have copied; if the copy fails, the update script's console window says so and tells you to extract the full zip by hand. If your Whales or Windows user folder has such letters, get v2.6.3 by extracting the zip by hand and copying your `bin` folder into it.
+- **Switch build:** Settings → **Switch build** installs the other build (CUDA or DirectML) of the latest release in place of yours, through the update window, any time, not only when there's an update. It downloads the other build's whole zip, checks it against GitHub's SHA-256 checksum, removes your current build's ONNX Runtime files and restarts. In the DirectML build, the **Engine** chip's screen has a **Switch to CUDA** button too.
+- **Animated start-up:** Whales opens with a transparent start-up window. The crosshair draws itself, the whale tail swoops down and lands in the middle with a 360° water splash, then the name fades in. It stays on the logo until the main window has drawn, then fades away. It's skipped when animation effects are turned off in Windows, and hidden from screen capture when StreamGuard is on.
+- **Update window fixes:** a request to switch builds is never lost while the start-up update check is running, the start-up check never replaces an update or Switch build window you already have open, and "Try again" after a failed download installs the same build you picked.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.6.4](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.4) | **Switch build** in Settings, animated start-up with a water splash |
 | [v2.6.3](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.3) | **DirectML build** for any DirectX 12 GPU, and the updater asks **CUDA or DirectML** |
 | [v2.6.2](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2) | **CUDA setup** on launch (finds CUDA / cuDNN or installs them), community downloads fixed |
 | [v2.6.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1) | **RP2350 setup** (in testing), **Set it all up** for the Arduino sketch builder, basic sketch, board animations |
 | [v2.6.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0) | Live view, much lower CPU use, faster detection |
-| [v2.5.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.9) | **Arduino (Raw HID)** device option and the built-in **sketch builder** |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.6.3](#current-release-v263)
+- [Current release: v2.6.4](#current-release-v264)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
@@ -132,7 +132,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 
 **Delete** toggles aim assist: press it to turn aim assist off, and again to turn it back on.
 
-From v2.5.6 on, Whales updates itself: it offers new releases when it starts, or when you click **Check for Updates** in Settings, and keeps your models and settings. Once you have v2.6.3 or later, the update window asks which build to install, **CUDA or DirectML**, with the one you have already picked, so you can switch builds when you update. Updating from an older version installs the CUDA build. To get the DirectML build now, extract its zip to a new folder and copy your `bin` folder (models and settings) into it. When updating by hand, copy your old `bin` folder next to the new exe to keep them.
+From v2.5.6 on, Whales updates itself: it offers new releases when it starts, or when you click **Check for Updates** in Settings, and keeps your models and settings. Once you have v2.6.3 or later, the update window asks which build to install, **CUDA or DirectML**, with the one you have already picked, so you can switch builds when you update. From v2.6.4, **Settings → Switch build** changes the build any time. Updating from a version before v2.6.3 installs the CUDA build; switch afterwards, or extract the DirectML zip to a new folder and copy your `bin` folder (models and settings) into it. When updating by hand, copy your old `bin` folder next to the new exe to keep them.
 
 ## Every option explained
 
@@ -146,7 +146,7 @@ Options marked **(advanced)** only appear when **Show advanced** is switched on 
 | **Aim assist switch** (bottom of the sidebar) | The master switch, also shown on Home and Aim. Below it you see the model status, your aim key and your aim assist toggle key. |
 | **Show advanced** | Shows or hides the advanced settings on every page. |
 | **FPS** | How many new screen frames the model checked in the last second. The model only runs when the screen has changed, so this can't go above your monitor's refresh rate (or your game's frame rate, if that's lower). It reads 0 while you aren't aiming. |
-| **Engine** | What is running the model: **CUDA** (CUDA build), **DirectML** (DirectML build) or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. In the DirectML build, a click shows which build you have and which graphics card the model runs on. |
+| **Engine** | What is running the model: **CUDA** (CUDA build), **DirectML** (DirectML build) or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. In the DirectML build, a click shows which build you have and which graphics card the model runs on, with a **Switch to CUDA** button. |
 | **Port chip** | Shows whether your mouse device is connected. With **Arduino** (COM port), click it to pick a port and connect or disconnect. With **Arduino (Raw HID)** or **RP2350**, it shows that board's status and clicking it opens the Device page. |
 
 ### Home
@@ -325,6 +325,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Appearance** | The accent colour used across the app, including the logo. |
 | **Keep window on top** | Keeps the Whales window above other windows. |
 | **Set up CUDA on start** | CUDA build only. On by default. When Whales opens it looks for the NVIDIA CUDA 12 and cuDNN 9 files the model needs. If they're installed but not on your `PATH` (so Windows can't find them), it adds their folders to your user `PATH`. If they're missing, it offers to set them up: it downloads NVIDIA's own files (about 1.4 GB: CUDA 12.9 runtime, cuBLAS and cuFFT, and cuDNN 9.21), checks them against NVIDIA's checksums, unpacks only the DLLs Whales needs into `%LOCALAPPDATA%\Whales\cuda12` and adds that to your user `PATH`. No installer windows and no admin rights; an interrupted download carries on where it stopped. Then it checks your GPU and moves the model onto CUDA. If your NVIDIA driver is too old for CUDA 12 (older than 528.33), it tells you to update it. |
+| **Switch build** | Installs the other build of the latest release in place of yours: the **DirectML** build if you have CUDA, the **CUDA** build if you have DirectML. It opens the update window with the other build picked; **Switch to DirectML** / **Switch to CUDA** downloads its whole zip, checks it, installs it and restarts Whales. Your models and settings are kept. |
 | **Check CUDA and cuDNN** | CUDA build only. Shows where CUDA and cuDNN were found, sets them up if they're missing, switches a model that's still on the CPU to CUDA, or installs Whales' own copy. |
 | **Check for updates on start** | On by default. A few seconds after Whales opens, it checks this repository for a newer release. If there is one, it opens the update window: pick the **CUDA** or **DirectML** build (yours is picked already), then **Update** downloads it, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales. Your models and settings are kept. If there's no update it stays silent. |
 | **Save config** | Saves all your current settings as a `.cfg` file you can load later from the Models page. |
