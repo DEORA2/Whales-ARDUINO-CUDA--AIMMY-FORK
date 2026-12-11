@@ -54,7 +54,7 @@ namespace Whales2
             intro.AddElement(testing);
             _rpToolsText = Paragraph("");
             intro.AddElement(_rpToolsText);
-            intro.AddAction("Install missing parts", "Adds the RP2350 boards package and the Pico PIO USB library to the Arduino IDE",
+            intro.AddAction("Install missing parts", "Adds the RP2350 boards package and the Pico PIO USB library to the Arduino tools",
                 () => _ = InstallRp2350PartsAsync());
             root.Children.Add(intro.Root);
 
@@ -143,11 +143,12 @@ namespace Whales2
             var (ide, core, pioUsb) = Rp2350Tools();
             if (!ide)
             {
-                _rpToolsText.Text = "No Arduino IDE found. Install the Arduino IDE (1.8 or 2.x), then come back here: Whales uses it to build the firmware.";
+                _rpToolsText.Text = "No Arduino tools found. Whales can set up Arduino's command-line tool for you when you build the firmware, " +
+                                    "or install the Arduino IDE (1.8 or 2.x) yourself: Whales uses it to build the firmware.";
                 return;
             }
             _rpToolsText.Text =
-                $"Arduino IDE: found · RP2350 boards: {(core != null ? core : "missing")} · Pico PIO USB library: {(pioUsb ? "found" : "missing")}" +
+                $"Arduino tools: found · RP2350 boards: {(core != null ? core : "missing")} · Pico PIO USB library: {(pioUsb ? "found" : "missing")}" +
                 (core != null && pioUsb ? "\nEverything needed is installed." : "\nPress \"Install missing parts\" (needs internet, a few minutes).");
         }
 
@@ -176,13 +177,18 @@ namespace Whales2
         private async Task<bool> InstallRp2350PartsAsync()
         {
             var (ide, core, pioUsb) = Rp2350Tools();
-            if (!ide) { ShowRp2350Status("Install the Arduino IDE first."); return false; }
+            if (!ide)
+            {
+                ShowRp2350Status("No Arduino tools found: set them up in the window, then try again.");
+                OfferArduinoTools(leonardo: false, then: null);
+                return false;
+            }
             if (core != null && pioUsb) { ShowRp2350Status("Nothing missing."); RefreshRp2350Tools(); return true; }
 
             var parts = new List<string>();
             if (core == null) parts.Add("the RP2350 boards package (arduino-pico by Earle Philhower, about 300 MB)");
             if (!pioUsb) parts.Add("the Pico PIO USB library (about 50 KB)");
-            if (MessageBox.Show($"Download and install {string.Join(" and ", parts)} into the Arduino IDE?",
+            if (MessageBox.Show($"Download and install {string.Join(" and ", parts)} into the Arduino tools?",
                     Rp2350Page, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return false;
 
@@ -226,7 +232,12 @@ namespace Whales2
             if (_rpUf2 != null && _rpUf2Settings == Rp2350Settings && File.Exists(_rpUf2)) return _rpUf2;
 
             var (ide, core, pioUsb) = Rp2350Tools();
-            if (!ide) { ShowRp2350Status("No Arduino IDE found. Install it, then try again."); return null; }
+            if (!ide)
+            {
+                ShowRp2350Status("No Arduino tools found: set them up in the window, then try again.");
+                OfferArduinoTools(leonardo: false, then: null);
+                return null;
+            }
             if ((core == null || !pioUsb) && !await InstallRp2350PartsAsync()) return null;
 
             ShowRp2350Status("Building the firmware… (the first build takes a minute or two)");

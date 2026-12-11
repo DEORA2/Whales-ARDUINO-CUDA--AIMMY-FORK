@@ -53,7 +53,7 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
 
         #region What's installed
 
-        private static string CoreRoot => Path.Combine(ArduinoUploader.Arduino15Dir, "packages", "rp2040");
+        private static string CoreRoot => Path.Combine(ArduinoUploader.DataDirForTool, "packages", "rp2040");
 
         /// <summary>Installed arduino-pico version (the newest), or null.</summary>
         public static string? CoreVersion()
@@ -75,7 +75,7 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
             {
                 try
                 {
-                    string libs = ArduinoUploader.LibrariesDir;
+                    string libs = ArduinoUploader.LibrariesDirForTool;
                     return Directory.Exists(libs) && Directory.GetDirectories(libs)
                         .Any(d => File.Exists(Path.Combine(d, "src", "pio_usb.h")) || File.Exists(Path.Combine(d, "pio_usb.h")));
                 }
