@@ -1,5 +1,6 @@
 using Whales2.Class;
 using Whales2.MouseMovementLibraries.SketchBuilder;
+using Other;
 using Whales2.UILibrary;
 using Class;
 using Microsoft.Win32;
@@ -33,7 +34,8 @@ namespace Whales2
 
         private ADropdown? _sketchPortDropdown;
         private ADropdown? _sketchControlDropdown;
-        private TextBlock? _loggerStatus, _readStatus, _latestReport, _layoutText, _sketchStatus;
+        private TextBlock? _loggerStatus, _readStatus, _latestReport, _layoutText, _sketchStatus, _sketchToolsText;
+        private FrameworkElement? _sketchToolsButton;
         private Button? _readButton, _useButton;
         private TextBox? _sketchPreview;
 
@@ -59,8 +61,11 @@ namespace Whales2
 
         // "Set it all up": logger → record → pass-through sketch, with no clicking in between
         private bool _autoSetupRunning;
+        private bool _shieldInitFailed;   // the report logger said "USB Host Shield init failed"
+        private const int MouseWaitSeconds = 180;
         private TaskCompletionSource<Key>? _keyChoice;   // R / Enter while the panel asks
-        private enum RecordOutcome { Good, Problem, Stopped, NoReports, NotReading }
+        private enum RecordOutcome { Good, Problem, Stopped, NoReports, NotReading, ShieldFailed }
+        private CancellationTokenSource? _setupCts;   // Esc while "Set it all up" checks the tools (before the board changes)
 
         private static readonly (CaptureStep Step, string Instruction)[] RecordSteps =
         {
@@ -85,16 +90,17 @@ namespace Whales2
             back.Margin = new Thickness(4, 0, 0, 12);
             root.Children.Add(back);
 
-            bool ide = ArduinoUploader.IsAvailable;
             var intro = new CardBuilder(this, "Make a sketch for your board",
                 "For an Arduino Leonardo with a USB Host Shield: your real mouse plugs into the shield and passes through, and Whales can move it. " +
                 "Record your mouse once, then generate a sketch controlled over the COM port or Raw HID.");
             _sketchBoard = new BoardAnimation(BoardKind.ArduinoLeonardo);
             _sketchBoard.SetState(BoardState.Idle, "Arduino Leonardo + USB Host Shield", "Your mouse plugs into the shield, the Leonardo plugs into your PC");
             intro.AddElement(_sketchBoard);
-            intro.AddElement(Paragraph(ide
-                ? "Arduino IDE found: Whales can compile and upload the sketches for you. It needs the HID-Project and USB Host Shield Library 2.0 libraries installed."
-                : "No Arduino IDE found: you can still save each sketch and upload it with the Arduino IDE yourself (board: Arduino Leonardo). It needs the HID-Project and USB Host Shield Library 2.0 libraries."));
+            _sketchToolsText = Paragraph("");
+            intro.AddElement(_sketchToolsText);
+            _sketchToolsButton = ButtonRow(MakeButton("Set up the Arduino tools", () => OfferArduinoTools(leonardo: true, then: null), primary: true));
+            intro.AddElement(_sketchToolsButton);
+            RefreshSketchToolsText();
             intro.AddDropdown("Sketch Board Port", "Board's COM port", "The Leonardo's port, for uploading and reading the mouse",
                 Array.Empty<string>(), d => _sketchPortDropdown = d);
             intro.AddAction("Refresh ports", "Update the list after plugging the board in", RefreshSketchPorts);
@@ -103,9 +109,11 @@ namespace Whales2
             // 1. Report logger
             var logger = new CardBuilder(this, "1. Upload the report logger",
                 "A small sketch that prints what your mouse sends. While it's on the board your mouse doesn't move the cursor, so " +
-                "\"Set it all up\" does every step in one go: logger, recording, then your sketch. Plug your mouse into the USB Host Shield first.");
+                "\"Set it all up\" does every step in one go: logger, recording, then your sketch. Start with your mouse plugged into the PC, " +
+                "and move it to the USB Host Shield when Whales asks. After that nothing needs clicking, and the mouse stays in the shield: " +
+                "it works through the board at the end. Mouse already in the shield? Press F9 to start.");
             var loggerButtons = ButtonRow(
-                MakeButton("Set it all up", () => _ = AutoSetupAsync(), primary: true),
+                MakeButton("Set it all up (F9)", () => _ = AutoSetupAsync(), primary: true),
                 MakeButton("Upload logger only", () => _ = UploadSketchAsync("whales_report_logger", SketchTemplates.ReportLogger, _loggerStatus!, afterUpload: null)),
                 MakeButton("Basic sketch", () => _ = UploadBasicSketchAsync(confirm: true)),
                 MakeButton("Save .ino…", () => SaveSketchAs("whales_report_logger", SketchTemplates.ReportLogger)));
@@ -201,9 +209,20 @@ namespace Whales2
             PreviewKeyDown += (_, e) =>
             {
                 if (_currentPage != SketchPage) return;
-                if (e.Key == Key.Escape && _recordCts != null)
+                if (e.Key == Key.F9 && !_autoSetupRunning && !_arduinoSetupRunning && _recordCts == null && _keyChoice == null)
+                {
+                    // Starts "Set it all up" from the keyboard, for a mouse that's already in the shield
+                    _ = AutoSetupAsync();
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Escape && _recordCts != null)
                 {
                     _recordCts.Cancel();
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Escape && _setupCts != null && _keyChoice == null)
+                {
+                    _setupCts.Cancel();   // stops installs / the check compile; an upload that has started finishes
                     e.Handled = true;
                 }
                 else if (_keyChoice != null && e.Key is Key.R or Key.Enter or Key.Escape)
@@ -218,6 +237,19 @@ namespace Whales2
         }
 
         #region Sketch builder helpers
+
+        /// <summary>What the page says about the Arduino tools, and the set-up button when there are none.</summary>
+        private void RefreshSketchToolsText()
+        {
+            if (_sketchToolsText == null) return;
+            bool ready = ArduinoUploader.IsAvailable;
+            _sketchToolsText.Text = ready
+                ? "Arduino tools found: Whales compiles and uploads the sketches for you. The first time, it also installs the HID-Project and USB Host Shield Library 2.0 libraries they need (needs the internet)."
+                : "No Arduino tools found. Whales can set up Arduino's own command-line tool for you " +
+                  $"({UpdateManager.FormatSize(ArduinoCliSetup.DownloadSize)}, no installer), or install the Arduino IDE yourself. " +
+                  "You can also save each sketch and upload it with the Arduino IDE (board: Arduino Leonardo).";
+            if (_sketchToolsButton != null) _sketchToolsButton.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         private bool SketchUsesRawHid => SelectedText(_sketchControlDropdown) == ControlRawHid;
         private string CurrentSketchName => SketchUsesRawHid ? "whales_mouse_rawhid" : "whales_mouse_com";
@@ -258,7 +290,15 @@ namespace Whales2
             foreach (var port in SerialPort.GetPortNames().Distinct().OrderBy(p => p.Length).ThenBy(p => p))
                 AddDropdownItem(_sketchPortDropdown, port);
             if (!SelectDropdownValue(_sketchPortDropdown, saved) && box.Items.Count > 0)
-                box.SelectedIndex = 0;
+            {
+                // The saved port is missing (none chosen yet, or the board is resetting / came back on another port):
+                // the port Windows names as an Arduino; with nothing chosen yet, else the first one. A guess is never
+                // saved as the user's choice, so it can't stick, and while a chosen board is away nothing is selected.
+                string? arduino = ArduinoUploader.FindArduinoPort();
+                bool picked = arduino != null && SelectDropdownValue(_sketchPortDropdown, arduino);
+                if (!picked && string.IsNullOrEmpty(saved)) box.SelectedIndex = 0;
+                Dictionary.dropdownState["Sketch Board Port"] = saved ?? "";
+            }
         }
 
         private FrameworkElement MakeRecordRow(CaptureStep step, string instruction)
@@ -325,7 +365,8 @@ namespace Whales2
             if (string.IsNullOrEmpty(port)) { status.Text = "Pick the board's COM port at the top first."; return false; }
             if (!ArduinoUploader.IsAvailable)
             {
-                status.Text = "No Arduino IDE found. Use \"Save .ino…\" and upload it with the Arduino IDE.";
+                status.Text = "No Arduino tools found: set them up in the window, then try again (or use \"Save .ino…\" and the Arduino IDE).";
+                OfferArduinoTools(leonardo: true, then: null);
                 return false;
             }
             if (confirm && MessageBox.Show($"Upload {name} to the board on {port}?\n\nThis replaces the sketch currently on that board.",
@@ -340,9 +381,14 @@ namespace Whales2
             status.Text = $"Compiling and uploading to {port}… (this takes up to a minute)";
             _sketchBoard?.SetState(BoardState.Uploading, $"Uploading {name}", $"Compiling and sending it to the board on {port}");
             string ino = ArduinoUploader.Save(name, code);
-            var outcome = await ArduinoUploader.RunAsync(ino, port);
+            var outcome = await ArduinoUploader.CompileAsync(ino, code, port, line =>
+            {
+                status.Text = line;
+                if (_autoSetupRunning && _liveText != null) _liveText.Text = line;
+            }, _setupCts?.Token ?? default);
             if (outcome.Success)
             {
+                Dictionary.dropdownState["Sketch Board Port"] = port;   // the board is really on this port
                 status.Text = $"Uploaded to {port}. Saved a copy at {ino}";
                 _sketchBoard?.SetState(BoardState.Done, $"Uploaded {name}", $"The board on {port} is running it now");
                 afterUpload?.Invoke();
@@ -351,9 +397,7 @@ namespace Whales2
             }
             else
             {
-                var lines = outcome.Output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-                var errors = lines.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
-                status.Text = "Upload failed: " + string.Join(" | ", errors.Count > 0 ? errors : lines.TakeLast(3));
+                status.Text = "Upload failed: " + LastErrorLines(outcome.Output);
                 _sketchBoard?.SetState(BoardState.Error, "Upload failed", "See the message under the buttons");
             }
             RefreshSketchPorts(); // the Leonardo's port can change while it resets
@@ -372,7 +416,12 @@ namespace Whales2
             {
                 var capture = new ReportCapture(port);
                 capture.ReportReceived += OnSketchReport;
-                capture.StatusLine += line => Dispatcher.BeginInvoke(() => _readStatus!.Text = $"Board says: {line}");
+                capture.StatusLine += line => Dispatcher.BeginInvoke(() =>
+                {
+                    _readStatus!.Text = $"Board says: {line}";
+                    if (line.Contains("init failed", StringComparison.OrdinalIgnoreCase)) _shieldInitFailed = true;
+                });
+                _shieldInitFailed = false;
                 capture.Open();
                 _capture = capture;
                 _reportCount = 0;
@@ -467,19 +516,34 @@ namespace Whales2
             SetRecordingUi(busy: true);
             try
             {
-                // 1. Wait until the mouse is plugged into the shield: any report from it will do
+                // 1. Wait until the mouse is in the shield: any report from it (a move or a click) will do
                 int seen = _reportCount;
-                ShowLive(LiveMode.Waiting, "Before you start", "Plug your mouse into the USB Host Shield",
-                    "Then click it once. Recording starts by itself when Whales sees your mouse through the board.");
+                string moveText = "Unplug it from the PC and plug it into the USB Host Shield on the Arduino, then move it or click once. " +
+                                  "Already in the shield? Just move it. Recording starts by itself, with a countdown before each action" +
+                                  (_autoSetupRunning ? ", and your mouse stays in the shield from now on."
+                                                     : ". Plug it back into the PC afterwards if you need it to click.");
+                ShowLive(LiveMode.Waiting, "Your turn", "Move your mouse to the board", moveText, MouseWaitSeconds.ToString());
                 ScrollLivePanelIntoView();
-                _sketchBoard?.SetState(BoardState.Waiting, "Waiting for your mouse", "Plug it into the USB Host Shield, then click once");
-                var deadline = DateTime.UtcNow.AddSeconds(90);
+                _sketchBoard?.SetState(BoardState.Waiting, "Waiting for your mouse", "Plug it into the USB Host Shield, then move it or click");
+                System.Media.SystemSounds.Asterisk.Play();   // you may be reaching behind the PC: a sound says it's time
+                var deadline = DateTime.UtcNow.AddSeconds(MouseWaitSeconds);
+                int shown = MouseWaitSeconds;
                 while (_reportCount == seen)
                 {
+                    if (_shieldInitFailed) throw new ShieldNotStartedException();
                     if (DateTime.UtcNow > deadline) throw new TimeoutException();
+                    int left = (int)Math.Ceiling((deadline - DateTime.UtcNow).TotalSeconds);
+                    if (left != shown && _liveCount != null)
+                    {
+                        // Only the number changes, so the ring keeps breathing smoothly
+                        shown = left;
+                        _liveCount.Text = left.ToString();
+                        _liveCount.FontSize = _liveCount.Text.Length > 2 ? 18 : 34;
+                    }
                     await Task.Delay(100, cts.Token);
                 }
-                await Task.Delay(600, cts.Token);   // let that click finish
+                ShowLive(LiveMode.Done, "Your turn", "Got your mouse", "Keep it in the shield. The first countdown starts now.");
+                await Task.Delay(900, cts.Token);   // let that click finish
 
                 // 2. Every action, each after a countdown
                 int recorded = 0;
@@ -502,6 +566,16 @@ namespace Whales2
             {
                 ShowLive(LiveMode.Problem, "", "Stopped", "Press Record everything to start again. Actions already recorded are kept.");
                 return RecordOutcome.Stopped;
+            }
+            catch (ShieldNotStartedException)
+            {
+                StopReading();   // the next try opens the port again, after the board restarts
+                ShowLive(LiveMode.Problem, "", "The USB Host Shield didn't start",
+                    "The report logger says the shield's chip didn't answer, so no mouse can work through it yet. Check the shield sits " +
+                    "firmly on the Leonardo with every pin in, then unplug the Leonardo's USB cable and plug it back in (the shield is only " +
+                    "checked when the board starts). Then press F9 or Set it all up again.");
+                _sketchBoard?.SetState(BoardState.Error, "The USB Host Shield didn't start", "Check it sits firmly on the Leonardo, then replug the board");
+                return RecordOutcome.ShieldFailed;
             }
             catch (TimeoutException)
             {
@@ -819,27 +893,57 @@ namespace Whales2
         private async Task AutoSetupAsync()
         {
             if (_autoSetupRunning || _recordCts != null) return;
+            if (_arduinoSetupRunning) { OfferArduinoTools(leonardo: true, then: null); return; }   // shows the setup that's running
             string? port = SketchPort;
             if (string.IsNullOrEmpty(port)) { _loggerStatus!.Text = "Pick the board's COM port at the top first."; return; }
-            if (!ArduinoUploader.IsAvailable) { _loggerStatus!.Text = "No Arduino IDE found, so Whales can't upload sketches. Install the Arduino IDE first."; return; }
+            if (!ArduinoUploader.IsAvailable)
+            {
+                // Set up the Arduino tools first, then carry on with this
+                _loggerStatus!.Text = "No Arduino tools found yet: set them up in the window.";
+                OfferArduinoTools(leonardo: true, then: () => _ = AutoSetupAsync());
+                return;
+            }
 
             string control = SketchUsesRawHid ? "Raw HID" : "the COM port";
             if (MessageBox.Show(
                     $"Set up the board on {port}?\n\n" +
-                    "1. Uploads the report logger. From here until the end your mouse doesn't move the cursor.\n" +
-                    $"2. Records your mouse: click it once to start, then follow the {CountdownSeconds}-second countdowns on screen.\n" +
-                    $"3. Uploads your pass-through sketch (controlled over {control}; change that in step 5) and connects Whales.\n\n" +
-                    "This replaces the sketch on the board. Press Esc any time to stop: Whales then puts a basic sketch on so your mouse works again.",
+                    "1. Installs anything the Arduino tools are missing (the first time), then uploads the report logger.\n" +
+                    "2. When Whales asks, move your mouse to the USB Host Shield (unplug it from the PC) and move it or click once. " +
+                    $"Then follow the {CountdownSeconds}-second countdowns on screen. Nothing needs clicking, and the mouse stays in the shield.\n" +
+                    $"3. Uploads your pass-through sketch (controlled over {control}; change that in step 5) and connects Whales. " +
+                    "Your mouse then moves the cursor through the board.\n\n" +
+                    "This replaces the sketch on the board. Press Esc to stop: before the logger goes on, nothing on the board changes; " +
+                    "after that, Whales puts a basic sketch on so your mouse works again.",
                     "Sketch builder", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
             _autoSetupRunning = true;
+            _setupCts = new CancellationTokenSource();
             try
             {
-                // 1. Report logger (Record everything is off while uploading; it doubles as Stop while recording)
                 SetRecordAllEnabled(false);
-                ShowLive(LiveMode.Waiting, "Step 1 of 3", "Uploading the report logger", "Compiling and uploading. This takes up to a minute.");
+
+                // 1a. While the mouse is still in the PC: install anything missing and compile the basic sketch (the
+                // fallback if something goes wrong later), so nothing can be missing once the mouse is in the shield
+                ShowLive(LiveMode.Waiting, "Step 1 of 3", "Getting the Arduino tools ready",
+                    "Checking the libraries and compiling. The first time this installs what's missing, which can take a few minutes. Esc stops.");
                 ScrollLivePanelIntoView();
+                string basic = SketchTemplates.Basic(SketchUsesRawHid);
+                var ready = await ArduinoUploader.CompileAsync(
+                    ArduinoUploader.Save(SketchUsesRawHid ? "whales_mouse_basic_rawhid" : "whales_mouse_basic_com", basic), basic, uploadPort: null,
+                    line => { _loggerStatus!.Text = line; if (_liveText != null) _liveText.Text = line; }, _setupCts.Token);
+                if (!ready.Success)
+                {
+                    _loggerStatus!.Text = ready.Cancelled ? "Stopped." : "Not ready: " + LastErrorLines(ready.Output);
+                    ShowLive(LiveMode.Problem, "", ready.Cancelled ? "Stopped" : "The Arduino tools aren't ready",
+                        (ready.Cancelled ? "" : LastErrorLines(ready.Output) + " ") + "Nothing on the board changed, and your mouse can stay in the PC.");
+                    return;
+                }
+                _setupCts.Dispose();
+                _setupCts = null;   // from here on Esc stops the recording, which puts the basic sketch on
+
+                // 1b. Report logger (Record everything is off while uploading; it doubles as Stop while recording)
+                ShowLive(LiveMode.Waiting, "Step 1 of 3", "Uploading the report logger", "Compiling and uploading. This takes up to a minute.");
                 if (!await UploadSketchAsync("whales_report_logger", SketchTemplates.ReportLogger, _loggerStatus!, afterUpload: null, confirm: false))
                 {
                     ShowLive(LiveMode.Problem, "", "Couldn't upload the report logger", _loggerStatus!.Text + " The sketch already on the board is still there.");
@@ -852,6 +956,7 @@ namespace Whales2
                     SetRecordAllEnabled(true);
                     var outcome = await StartReadingWithRetryAsync() ? await RecordEverythingAsync() : RecordOutcome.NotReading;
                     if (outcome == RecordOutcome.Good) break;
+                    if (outcome == RecordOutcome.ShieldFailed) return;   // the basic sketch needs the shield too: the advice stays on screen
                     if (outcome == RecordOutcome.Stopped || outcome == RecordOutcome.NotReading)
                     {
                         await RestoreMouseAsync(outcome == RecordOutcome.Stopped ? "Stopped" : "Couldn't read the board");
@@ -879,12 +984,15 @@ namespace Whales2
                 }
                 await ConnectAfterUploadAsync();
                 ShowLive(LiveMode.Done, "", "All set",
-                    $"Your mouse moves the cursor again and Whales is connected over {control}. Use \"Send test move\" on the Device page to check.");
+                    $"Keep your mouse in the shield: it moves the cursor through the board now, and Whales is connected over {control}. " +
+                    "Use \"Send test move\" on the Device page to check.");
             }
             finally
             {
                 _autoSetupRunning = false;
                 _keyChoice = null;
+                _setupCts?.Dispose();
+                _setupCts = null;
                 SetRecordAllEnabled(true);
             }
         }
@@ -971,6 +1079,17 @@ namespace Whales2
         }
 
         #endregion
+
+        /// <summary>The error lines of the Arduino tools' output (or its last lines), for the window.</summary>
+        private static string LastErrorLines(string output)
+        {
+            var lines = output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            var errors = lines.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
+            return string.Join(" | ", errors.Count > 0 ? errors : lines.TakeLast(3));
+        }
+
+        /// <summary>The report logger said the USB Host Shield's chip didn't answer.</summary>
+        private sealed class ShieldNotStartedException : Exception { }
 
         private void DisposeSketchBuilder()
         {
