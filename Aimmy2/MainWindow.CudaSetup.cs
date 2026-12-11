@@ -130,10 +130,10 @@ namespace Whales2
                          : provider == "CPU" ? "DirectML couldn't start on this PC, so the model is running on the CPU. The log says why; updating your graphics driver often helps."
                          : "Load a model on the Models page and it runs on your graphics card.");
             ClearCudaRows();
-            SetCudaNote("Want the CUDA build instead (NVIDIA cards only)? Pick CUDA the next time Whales offers an update.", null);
+            SetCudaNote("Want the CUDA build instead (NVIDIA cards only)? Switch to it here or in Settings → Switch build.", null);
             SetCudaBar(null);
             Cuda.Footer = $"Whales v{AppInfo.Version}, DirectML build";
-            SetCudaButtons(("Close", true, CloseCudaOverlay));
+            SetCudaButtons(("Switch to CUDA", false, () => { CloseCudaOverlay(); _ = SwitchBuildAsync(); }), ("Close", true, CloseCudaOverlay));
         }
 
         private void RenderCudaOffer(CudaCheck check)
