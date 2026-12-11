@@ -84,7 +84,7 @@ Aimmy's website is [aimmy.dev](https://aimmy.dev/) and its Discord is [discord.g
 
 | Area | What's different from Aimmy 2.5.0 |
 |---|---|
-| **Detection engine** | Runs on **NVIDIA CUDA** through ONNX Runtime GPU instead of DirectML, with **CUDA graphs** when the model supports them (about 40% faster per frame in testing). Falls back to the CPU if CUDA isn't available. |
+| **Detection engine** | Runs on **NVIDIA CUDA** through ONNX Runtime GPU, with **CUDA graphs** when the model supports them (about 40% faster per frame in testing). From v2.6.3 every release also has a separate **DirectML build** for any DirectX 12 graphics card (NVIDIA, AMD or Intel), and the updater asks which build you want. Both fall back to the CPU if the GPU can't be used. |
 | **Mouse output** | Moves the mouse through an **Arduino** (with a USB Host Shield) over a COM port, or an **RP2350** board as a USB HID device. Movement comes from real hardware, not Windows' software input. |
 | **Interface** | A new sidebar layout: Home, Aim, Visuals, Models, Device and Settings pages, live status chips, a quick-tune panel and a **Show advanced** switch that hides settings most people never touch. |
 | **Movement paths** | 18 paths for how the crosshair travels to a new target, each with a live preview on the Aim page. |
@@ -109,7 +109,9 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 
 - **Windows 10 or 11, 64-bit.**
 - **[.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)** and the **[Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
-- **An NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** on your `PATH`. Whales checks for them when it opens: if they're installed but Windows can't find them, it adds them to your `PATH`; if they're missing, it offers to set them up for you (see **Set up CUDA on start** under [Settings](#settings)). Without them Whales still runs, but on the CPU, which is much slower.
+- **A graphics card**, for the build you download (every release from v2.6.3 has both):
+  - **CUDA build** (`Whales-vX-Debug-x64.zip`): an **NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** on your `PATH`. Whales checks for them when it opens: if they're installed but Windows can't find them, it adds them to your `PATH`; if they're missing, it offers to set them up for you (see **Set up CUDA on start** under [Settings](#settings)). Without them Whales still runs, but on the CPU, which is much slower.
+  - **DirectML build** (`Whales-vX-DirectML-Debug-x64.zip`): any **DirectX 12** graphics card, NVIDIA, AMD or Intel. Nothing else to install.
 - **A mouse device** for aim assist to move your mouse:
   - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**, controlled over its **COM port**. Make and upload the sketch with the built-in **sketch builder** (Device → **Make a sketch for your board**).
   - Or the same **Arduino Leonardo** with a **Raw HID** sketch from the sketch builder, which Whales controls without a COM port (pick **Arduino (Raw HID)** on the Device page).
@@ -119,7 +121,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 
 ## Install and first run
 
-1. Download `Whales-vX.X.X-Debug-x64.zip` from [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest) (not the "Source code" zip).
+1. Download one build from [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest) (not the "Source code" zip): `Whales-vX.X.X-Debug-x64.zip` is the **CUDA build** for NVIDIA cards, `Whales-vX.X.X-DirectML-Debug-x64.zip` the **DirectML build** for any DirectX 12 card (NVIDIA, AMD or Intel).
 2. Extract the **whole** zip to a normal folder. The DLLs and the `runtimes` folder must stay next to the exe.
 3. Run `WhaleCumOrganizer.exe`.
 4. Get going:
@@ -129,7 +131,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 
 **Delete** toggles aim assist: press it to turn aim assist off, and again to turn it back on.
 
-From v2.5.6 on, Whales updates itself: it offers new releases when it starts, or when you click **Check for Updates** in Settings, and keeps your models and settings. When updating by hand, copy your old `bin` folder next to the new exe to keep them.
+From v2.5.6 on, Whales updates itself: it offers new releases when it starts, or when you click **Check for Updates** in Settings, and keeps your models and settings. From v2.6.3 the update window asks which build to install, **CUDA or DirectML**, with the one you have already picked, so you can switch builds when you update. When updating by hand, copy your old `bin` folder next to the new exe to keep them.
 
 ## Every option explained
 
@@ -143,7 +145,7 @@ Options marked **(advanced)** only appear when **Show advanced** is switched on 
 | **Aim assist switch** (bottom of the sidebar) | The master switch, also shown on Home and Aim. Below it you see the model status, your aim key and your aim assist toggle key. |
 | **Show advanced** | Shows or hides the advanced settings on every page. |
 | **FPS** | How many new screen frames the model checked in the last second. The model only runs when the screen has changed, so this can't go above your monitor's refresh rate (or your game's frame rate, if that's lower). It reads 0 while you aren't aiming. |
-| **Engine** | What is running the model: **CUDA** or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. |
+| **Engine** | What is running the model: **CUDA** (CUDA build), **DirectML** (DirectML build) or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. In the DirectML build, a click shows which build you have and which graphics card the model runs on. |
 | **Port chip** | Shows whether your mouse device is connected. With **Arduino** (COM port), click it to pick a port and connect or disconnect. With **Arduino (Raw HID)** or **RP2350**, it shows that board's status and clicking it opens the Device page. |
 
 ### Home
@@ -321,12 +323,12 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Auto-label images** | Also writes the detection boxes as YOLO label files to `bin\labels`. |
 | **Appearance** | The accent colour used across the app, including the logo. |
 | **Keep window on top** | Keeps the Whales window above other windows. |
-| **Set up CUDA on start** | On by default. When Whales opens it looks for the NVIDIA CUDA 12 and cuDNN 9 files the model needs. If they're installed but not on your `PATH` (so Windows can't find them), it adds their folders to your user `PATH`. If they're missing, it offers to set them up: it downloads NVIDIA's own files (about 1.4 GB: CUDA 12.9 runtime, cuBLAS and cuFFT, and cuDNN 9.21), checks them against NVIDIA's checksums, unpacks only the DLLs Whales needs into `%LOCALAPPDATA%\Whales\cuda12` and adds that to your user `PATH`. No installer windows and no admin rights; an interrupted download carries on where it stopped. Then it checks your GPU and moves the model onto CUDA. If your NVIDIA driver is too old for CUDA 12 (older than 528.33), it tells you to update it. |
-| **Check CUDA and cuDNN** | Shows where CUDA and cuDNN were found, sets them up if they're missing, switches a model that's still on the CPU to CUDA, or installs Whales' own copy. |
-| **Check for updates on start** | On by default. A few seconds after Whales opens, it checks this repository for a newer release. If there is one, it asks whether to download and install it (your models and settings are kept); otherwise it stays silent. |
+| **Set up CUDA on start** | CUDA build only. On by default. When Whales opens it looks for the NVIDIA CUDA 12 and cuDNN 9 files the model needs. If they're installed but not on your `PATH` (so Windows can't find them), it adds their folders to your user `PATH`. If they're missing, it offers to set them up: it downloads NVIDIA's own files (about 1.4 GB: CUDA 12.9 runtime, cuBLAS and cuFFT, and cuDNN 9.21), checks them against NVIDIA's checksums, unpacks only the DLLs Whales needs into `%LOCALAPPDATA%\Whales\cuda12` and adds that to your user `PATH`. No installer windows and no admin rights; an interrupted download carries on where it stopped. Then it checks your GPU and moves the model onto CUDA. If your NVIDIA driver is too old for CUDA 12 (older than 528.33), it tells you to update it. |
+| **Check CUDA and cuDNN** | CUDA build only. Shows where CUDA and cuDNN were found, sets them up if they're missing, switches a model that's still on the CPU to CUDA, or installs Whales' own copy. |
+| **Check for updates on start** | On by default. A few seconds after Whales opens, it checks this repository for a newer release. If there is one, it opens the update window: pick the **CUDA** or **DirectML** build (yours is picked already), then **Update** downloads it, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales. Your models and settings are kept. If there's no update it stays silent. |
 | **Save config** | Saves all your current settings as a `.cfg` file you can load later from the Models page. |
 | **Debug mode** (advanced) | Logs extra details, for troubleshooting. |
-| **About** | Version (click it to open its release page), **Check for Updates**, a link to this repository, and the credits. |
+| **About** | Version (click it to open its release page), **Check for Updates** (the same update window, or "You're up to date"), a link to this repository, and the credits. |
 
 ## Supported models
 
@@ -348,7 +350,7 @@ Everything is stored in a `bin` folder next to the exe:
 
 | Problem | Fix |
 |---|---|
-| **Engine shows CPU** | CUDA 12 or cuDNN 9 is missing or not on your `PATH`. Click the **Engine** chip (or Settings → **Check CUDA and cuDNN**) and Whales sets them up for you. If it says your NVIDIA driver is too old, update the driver first. |
+| **Engine shows CPU** | CUDA build: CUDA 12 or cuDNN 9 is missing or not on your `PATH`. Click the **Engine** chip (or Settings → **Check CUDA and cuDNN**) and Whales sets them up for you. If it says your NVIDIA driver is too old, update the driver first. DirectML build: DirectML couldn't start on your graphics card; update its driver. |
 | **The mouse doesn't move** | Check the Device page: is the device connected? Use **Send test move**. For Arduino, make sure no other program has the COM port open. |
 | **"Didn't answer the Raw HID handshake"** | The Leonardo is running the normal COM-port sketch. Pick **Arduino** (COM port), or upload a Raw HID sketch from the sketch builder (step 5, **Control over: Raw HID**) to use Raw HID. |
 | **FPS stays at 0** | No model is loaded, aim assist is off, or you aren't holding the aim key. |
@@ -366,7 +368,11 @@ Everything is stored in a `bin` folder next to the exe:
 dotnet build Aimmy2\Aimmy2.csproj -c Debug -p:Platform=x64
 ```
 
-The app is built to `Aimmy2\bin\x64\Debug\net8.0-windows\WhaleCumOrganizer.exe`.
+The app is built to `Aimmy2\bin\x64\Debug\net8.0-windows\WhaleCumOrganizer.exe`. That's the CUDA build. For the DirectML build (any DirectX 12 GPU, no CUDA needed), add `-p:WhalesBuild=DirectML`:
+
+```powershell
+dotnet build Aimmy2\Aimmy2.csproj -c Debug -p:Platform=x64 -p:WhalesBuild=DirectML -o C:\temp\whales-directml
+```
 
 To make release zips, set `<Version>` in `Aimmy2\Aimmy2.csproj`, then run:
 
@@ -374,7 +380,7 @@ To make release zips, set `<Version>` in `Aimmy2\Aimmy2.csproj`, then run:
 powershell -ExecutionPolicy Bypass -File tools\Make-Release.ps1 -OutDir C:\temp\release
 ```
 
-It builds the full zip and a small app-only zip (without the ONNX Runtime / CUDA files). The in-app updater downloads the app-only zip when the installed ONNX Runtime matches, and the full one otherwise. Attach both to the GitHub release (see the notes at the top of the script if the ONNX Runtime version changes).
+It builds both builds, each as a full zip and a small app-only zip (without the ONNX Runtime files): `Whales-vX-Debug-x64.zip` and `Whales-vX-app-only-ort….zip` for CUDA, `Whales-vX-DirectML-Debug-x64.zip` and `Whales-vX-DirectML-app-only-ort….zip` for DirectML. Attach all four to the GitHub release. The in-app updater asks which build to install, and downloads that build's app-only zip when it's the installed build with the same ONNX Runtime, otherwise its full zip. The notes at the top of the script explain how updaters from before v2.6.3 pick their zip.
 
 ## Credits
 

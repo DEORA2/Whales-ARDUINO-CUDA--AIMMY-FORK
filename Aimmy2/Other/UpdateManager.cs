@@ -1,28 +1,47 @@
-﻿﻿using Whales2.Other;
+﻿using Whales2.Other;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Windows;
 
 namespace Other
 {
-    /// <summary>
-    /// Checks this fork's GitHub releases for a newer version and, if the user agrees, downloads the zip,
-    /// copies it over the app folder (the bin folder with models and settings is not in the zip, so it is kept)
-    /// and restarts.
-    ///
-    /// Each release has two zips: the full one, and a small app-only one named "...-app-only-ort{version}.zip"
-    /// that leaves out the ONNX Runtime / CUDA files (over 300 MB, and they rarely change). The app-only zip is
-    /// used when the installed ONNX Runtime is exactly the version in its name; otherwise the full zip.
-    /// </summary>
-    internal class UpdateManager : IDisposable
-    {
-        private readonly HttpClient client = new() { Timeout = TimeSpan.FromMinutes(30) };
+    internal enum UpdateCheckOutcome { Available, UpToDate, Newer, Failed }
 
-        private static readonly Regex AppOnlyAssetName =
-            new(@"-app-only-ort(?<ort>\d+(?:\.\d+)+)\.zip$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>The result of an update check. <see cref="Builds"/> has an entry per build ("CUDA", "DirectML"); null means the release doesn't have it.</summary>
+    internal sealed record UpdateCheck(
+        UpdateCheckOutcome Outcome,
+        string CurrentVersion,
+        string? LatestVersion,
+        string? ReleaseUrl,
+        IReadOnlyDictionary<string, BuildDownload?> Builds,
+        string? Error);
+
+    internal readonly record struct DownloadProgress(long Done, long Total, double BytesPerSecond);
+
+    /// <summary>
+    /// Checks this fork's GitHub releases for a newer version and installs the build the user picks (CUDA or
+    /// DirectML): downloads its zip, checks it against GitHub's SHA-256, unpacks it, and has a small script copy it
+    /// over the app folder after Whales closes, then start it again. The bin folder with models and settings isn't
+    /// in the zips, so it is kept. The animated window around this is MainWindow.Update.cs.
+    /// </summary>
+    internal sealed class UpdateManager : IDisposable
+    {
+        private static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(45);
+        private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
+
+        // No overall timeout: a full zip can take a while on a slow line. Header and stall timeouts instead.
+        private readonly HttpClient client = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+        public UpdateManager()
+        {
+            client.DefaultRequestHeaders.Add("User-Agent", "Whales2");
+        }
+
+        internal static string AppDir => Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        internal static string ZipPath => Path.Combine(Path.GetTempPath(), "WhalesUpdate.zip");
+        internal static string ExtractPath => Path.Combine(Path.GetTempPath(), "WhalesUpdate");
 
         /// <summary>
         /// The installed ONNX Runtime as "major.minor.build.revision" (e.g. 1.23.20251021.3), from the native DLL
@@ -34,7 +53,7 @@ namespace Other
             {
                 string dll = Path.Combine(appDir, "runtimes", "win-x64", "native", "onnxruntime.dll");
                 if (!File.Exists(dll)) return null;
-                return NormalizeOrtVersion(FileVersionInfo.GetVersionInfo(dll).FileVersion);
+                return ReleaseBuilds.NormalizeOrtVersion(FileVersionInfo.GetVersionInfo(dll).FileVersion);
             }
             catch
             {
@@ -42,39 +61,7 @@ namespace Other
             }
         }
 
-        /// <summary>Keeps the leading numeric parts: "1.23.20251021.3.a83fc4d" becomes "1.23.20251021.3".</summary>
-        internal static string? NormalizeOrtVersion(string? version)
-        {
-            if (string.IsNullOrWhiteSpace(version)) return null;
-            var match = Regex.Match(version, @"^\d+(?:\.\d+)*");
-            return match.Success ? match.Value : null;
-        }
-
-        /// <summary>
-        /// The app-only zip when it was built for the installed ONNX Runtime, otherwise the full zip.
-        /// </summary>
-        internal static ReleaseAsset? ChooseAsset(IReadOnlyList<ReleaseAsset> assets, string? installedOrtVersion)
-        {
-            if (installedOrtVersion != null)
-            {
-                foreach (var asset in assets)
-                {
-                    var match = AppOnlyAssetName.Match(asset.Name);
-                    if (match.Success && match.Groups["ort"].Value == installedOrtVersion)
-                        return asset;
-                }
-            }
-
-            return assets.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !AppOnlyAssetName.IsMatch(a.Name));
-        }
-
-        private static string FormatSize(long bytes)
-        {
-            double mb = bytes / (1024.0 * 1024.0);
-            return mb < 10 ? $"{mb:0.0} MB" : $"{mb:0} MB";
-        }
-
-        private static int CompareVersions(string currentVersion, string latestVersion)
+        internal static int CompareVersions(string currentVersion, string latestVersion)
         {
             currentVersion = currentVersion.TrimStart('v', 'V');
             latestVersion = latestVersion.TrimStart('v', 'V');
@@ -85,126 +72,209 @@ namespace Other
             return string.Compare(currentVersion, latestVersion, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>
-        /// Checks for a newer release. With <paramref name="quiet"/> (the check on start) nothing is shown
-        /// unless an update is available: no "up to date" message and no error when offline.
-        /// </summary>
-        public async Task CheckForUpdate(string currentVersion, bool quiet = false)
+        internal static string FormatSize(long bytes)
         {
-            string latestVersion;
-            List<ReleaseAsset> assets;
-            try
-            {
-                using var githubManager = new GithubManager();
-                (latestVersion, assets) = await githubManager.GetLatestRelease(AppInfo.RepoOwner, AppInfo.RepoName);
-            }
-            catch (Exception ex)
-            {
-                LogManager.Log(LogManager.LogLevel.Error, $"Couldn't check for updates: {ex.Message}", !quiet);
-                return;
-            }
-
-            int comparison = CompareVersions(currentVersion, latestVersion);
-            if (comparison == 0)
-            {
-                LogManager.Log(LogManager.LogLevel.Info, $"You are up to date (v{currentVersion.TrimStart('v', 'V')}).", !quiet);
-                return;
-            }
-            if (comparison > 0)
-            {
-                LogManager.Log(LogManager.LogLevel.Info, $"You are running a newer version (v{currentVersion.TrimStart('v', 'V')}) than the latest release ({latestVersion}).", !quiet);
-                return;
-            }
-
-            string appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
-            var download = ChooseAsset(assets, InstalledOrtVersion(appDir));
-            if (download == null)
-            {
-                LogManager.Log(LogManager.LogLevel.Error, $"Release {latestVersion} has no download attached.", !quiet);
-                return;
-            }
-
-            var answer = MessageBox.Show(
-                $"Whales {latestVersion} is available (you have v{currentVersion.TrimStart('v', 'V')}).\n\n" +
-                $"Download it ({FormatSize(download.Size)}) and install it now? Whales will close and restart.\n" +
-                "Your models and settings are kept.\n\nChoose No to see what's new on GitHub instead." +
-                (quiet ? "\n\n(You can turn off this check in Settings.)" : ""),
-                "Update available", MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
-
-            if (answer == MessageBoxResult.No)
-            {
-                Process.Start(new ProcessStartInfo { FileName = AppInfo.ReleaseUrl(latestVersion), UseShellExecute = true });
-                return;
-            }
-            if (answer != MessageBoxResult.Yes)
-                return;
-
-            try
-            {
-                await DoUpdate(download.Url);
-            }
-            catch (Exception ex)
-            {
-                LogManager.Log(LogManager.LogLevel.Error, $"Update failed: {ex.Message}", true, 8000);
-            }
+            double mb = bytes / (1024.0 * 1024.0);
+            return mb < 10 ? $"{mb:0.0} MB" : $"{mb:0} MB";
         }
 
-        private async Task DoUpdate(string zipUrl)
+        public async Task<UpdateCheck> CheckAsync(string currentVersion)
         {
-            LogManager.Log(LogManager.LogLevel.Info, "Downloading the update. Whales will restart when it's done...", true, 8000);
+            var none = new Dictionary<string, BuildDownload?>();
+            LatestRelease latest;
+            try
+            {
+                using var github = new GithubManager();
+                latest = await github.GetLatestRelease(AppInfo.RepoOwner, AppInfo.RepoName);
+            }
+            catch (Exception ex)
+            {
+                return new UpdateCheck(UpdateCheckOutcome.Failed, currentVersion, null, null, none, ex.Message);
+            }
 
-            string tempPath = Path.GetTempPath();
-            string localZipPath = Path.Combine(tempPath, "WhalesUpdate.zip");
-            string extractPath = Path.Combine(tempPath, "WhalesUpdate");
+            string page = Uri.TryCreate(latest.PageUrl, UriKind.Absolute, out var url) && url.Host.EndsWith("github.com", StringComparison.OrdinalIgnoreCase)
+                ? latest.PageUrl : AppInfo.ReleaseUrl(latest.Tag);
+            int comparison = CompareVersions(currentVersion, latest.Tag);
+            if (comparison == 0) return new UpdateCheck(UpdateCheckOutcome.UpToDate, currentVersion, latest.Tag, page, none, null);
+            if (comparison > 0) return new UpdateCheck(UpdateCheckOutcome.Newer, currentVersion, latest.Tag, page, none, null);
 
-            using (var response = await client.GetAsync(new Uri(zipUrl), HttpCompletionOption.ResponseHeadersRead))
+            // An app-only zip only fits a folder that really has this build's ONNX Runtime (one that lost files to a
+            // failed update gets the full zip)
+            string? ort = ReleaseBuilds.BuildInFolder(AppDir) == AppInfo.Build ? InstalledOrtVersion(AppDir) : null;
+            var builds = ReleaseBuilds.All.ToDictionary(b => b, b => ReleaseBuilds.Choose(latest.Assets, b, AppInfo.Build, ort));
+            if (builds.Values.All(b => b == null))
+                return new UpdateCheck(UpdateCheckOutcome.Failed, currentVersion, latest.Tag, page, none, $"Release {latest.Tag} has no download attached.");
+            return new UpdateCheck(UpdateCheckOutcome.Available, currentVersion, latest.Tag, page, builds, null);
+        }
+
+        /// <summary>Downloads an asset to <paramref name="path"/>, reporting progress, and checks its size.</summary>
+        public async Task DownloadAsync(ReleaseAsset asset, string path, IProgress<DownloadProgress> progress, CancellationToken token)
+        {
+            using var headers = CancellationTokenSource.CreateLinkedTokenSource(token);
+            headers.CancelAfter(HeaderTimeout);
+            HttpResponseMessage response;
+            try
+            {
+                response = await client.GetAsync(new Uri(asset.Url), HttpCompletionOption.ResponseHeadersRead, headers.Token);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                throw new TimeoutException($"GitHub didn't answer within {HeaderTimeout.TotalSeconds:0} seconds.");
+            }
+
+            long done = 0;
+            using (response)
             {
                 response.EnsureSuccessStatusCode();
-                await using var stream = await response.Content.ReadAsStreamAsync();
-                await using var fileStream = new FileStream(localZipPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
-                await stream.CopyToAsync(fileStream);
+                long total = response.Content.Headers.ContentLength ?? asset.Size;
+                await using var stream = await response.Content.ReadAsStreamAsync(token);
+                await using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true);
+
+                var buffer = new byte[1 << 16];
+                var clock = Stopwatch.StartNew();
+                long lastReport = -1;
+                while (true)
+                {
+                    int read;
+                    using (var stall = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        stall.CancelAfter(StallTimeout);
+                        try
+                        {
+                            read = await stream.ReadAsync(buffer, stall.Token);
+                        }
+                        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                        {
+                            throw new TimeoutException($"The download stopped for {StallTimeout.TotalSeconds:0} seconds.");
+                        }
+                    }
+                    if (read == 0) break;
+                    await file.WriteAsync(buffer.AsMemory(0, read), token);
+                    done += read;
+
+                    long now = clock.ElapsedMilliseconds;
+                    if (now - lastReport >= 100)
+                    {
+                        lastReport = now;
+                        progress.Report(new DownloadProgress(done, total, now > 0 ? done * 1000.0 / now : 0));
+                    }
+                }
+                progress.Report(new DownloadProgress(done, total, 0));
             }
 
+            if (done != asset.Size)
+                throw new InvalidDataException($"The download is {done:N0} bytes, but GitHub says the file is {asset.Size:N0}.");
+        }
+
+        /// <summary>Checks the download against GitHub's SHA-256. Returns what was checked, for the window.</summary>
+        public static async Task<string> VerifyAsync(ReleaseAsset asset, string path, CancellationToken token)
+        {
+            string? expected = ReleaseBuilds.Sha256FromDigest(asset.Digest);
+            if (expected == null) return "Size matches (GitHub gave no checksum)";
+            string actual = await ReleaseBuilds.Sha256OfFileAsync(path, token);
+            if (actual != expected)
+                throw new InvalidDataException("The download doesn't match GitHub's SHA-256 checksum, so it wasn't installed. Try again.");
+            return "SHA-256 matches";
+        }
+
+        /// <summary>
+        /// Unpacks the zip and returns the folder in it that holds the exe. A full zip must be the build that was
+        /// picked (its ONNX Runtime files say which).
+        /// </summary>
+        public static Task<string> UnpackAsync(string zipPath, string extractPath, BuildDownload download) => Task.Run(() =>
+        {
+            if (Directory.Exists(extractPath)) Directory.Delete(extractPath, true);
+            ZipFile.ExtractToDirectory(zipPath, extractPath, true);
+
+            string exeName = Path.GetFileName(Environment.ProcessPath) ?? "WhaleCumOrganizer.exe";
+            // Release zips keep everything inside one folder (e.g. Whales-v2.6.3-Debug-x64\)
+            string? exe = Directory.GetFiles(extractPath, exeName, SearchOption.AllDirectories).FirstOrDefault();
+            if (exe == null) throw new InvalidDataException($"The download doesn't contain {exeName}.");
+            string sourceDir = Path.GetDirectoryName(exe)!;
+
+            if (!download.AppOnly)
+            {
+                string? inZip = ReleaseBuilds.BuildInFolder(sourceDir);
+                if (inZip != download.Build)
+                    throw new InvalidDataException($"The download should be the {download.Build} build, but " +
+                                                   (inZip == null ? "it has no ONNX Runtime files." : $"it's the {inZip} build."));
+            }
+            return sourceDir;
+        });
+
+        /// <summary>Free space on the drive of a folder, or long.MaxValue when it can't be read.</summary>
+        internal static long FreeSpace(string folder)
+        {
+            try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace; }
+            catch { return long.MaxValue; }
+        }
+
+        /// <summary>Deletes the downloaded zip and the unpacked folder (best effort).</summary>
+        internal static void CleanTemp()
+        {
+            try { File.Delete(ZipPath); } catch { }
+            try { if (Directory.Exists(ExtractPath)) Directory.Delete(ExtractPath, true); } catch { }
+        }
+
+        /// <summary>
+        /// Starts a script that waits for Whales to close, copies the new files over the app folder, deletes the old
+        /// build's leftover ONNX Runtime files (only after the copy worked, when switching builds) and starts Whales
+        /// again; then closes Whales.
+        /// </summary>
+        /// <remarks>
+        /// cmd reads a .bat file in the console's OEM code page, so the script itself is ASCII only and every path
+        /// goes in as an argument (%1..%5), which cmd gets as Unicode: folders like C:\Users\José work.
+        /// </remarks>
+        public static void InstallAndRestart(string sourceDir, IReadOnlyList<string> staleFiles)
+        {
             string mainAppPath = Environment.ProcessPath ?? throw new InvalidOperationException("Couldn't find the running exe.");
             string mainAppDir = Path.GetDirectoryName(mainAppPath) ?? throw new InvalidOperationException("Couldn't find the app folder.");
-            string exeName = Path.GetFileName(mainAppPath);
+            string script = Path.Combine(mainAppDir, "update.bat");
 
-            // Release zips keep everything inside one folder (e.g. Whales-v2.5.5-Debug-x64\), so copy
-            // from whichever folder in the zip holds the exe.
-            string sourceDir = await Task.Run(() =>
+            // Stale names come from the two builds' own file lists; anything not plainly ASCII is skipped, not written
+            var deletes = staleFiles.Where(f => f.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or '\\')).ToList();
+
+            var lines = new List<string>
             {
-                if (Directory.Exists(extractPath))
-                    Directory.Delete(extractPath, true);
-                ZipFile.ExtractToDirectory(localZipPath, extractPath, true);
-
-                string? exeInZip = Directory.GetFiles(extractPath, exeName, SearchOption.AllDirectories).FirstOrDefault();
-                return exeInZip != null ? Path.GetDirectoryName(exeInZip)! : extractPath;
+                "@echo off",
+                "rem Whales updater: %1 app folder, %2 exe, %3 new files, %4 downloaded zip, %5 unpacked folder, %6 Whales' process id",
+                "echo Updating Whales, please wait...",
+                "set /a tries=0",
+                ":wait",
+                "tasklist /FI \"PID eq %~6\" 2>nul | find \"%~6\" >nul",
+                "if not errorlevel 1 if %tries% lss 30 (set /a tries+=1 & timeout /t 1 /nobreak >nul & goto wait)",
+                "timeout /t 1 /nobreak >nul",
+                "xcopy \"%~3\" \"%~1\" /E /Y /I /Q >nul",
+                "if errorlevel 1 goto failed",
+            };
+            lines.AddRange(deletes.Select(f => $"del /f /q \"%~1\\{f}\" >nul 2>&1"));
+            lines.AddRange(new[]
+            {
+                "start \"\" /D \"%~1\" \"%~2\"",
+                "del /f /q \"%~4\" >nul 2>&1",
+                "rd /s /q \"%~5\" >nul 2>&1",
+                "(goto) 2>nul & del /f /q \"%~f0\"",
+                ":failed",
+                "echo.",
+                "echo The update couldn't copy all of its files (xcopy exit code %errorlevel%), so some may still be the old ones.",
+                "echo To fix it, download the full zip from GitHub and extract it over the Whales folder.",
+                "pause",
+                "del /f /q \"%~4\" >nul 2>&1",
+                "rd /s /q \"%~5\" >nul 2>&1",
+                "start \"\" /D \"%~1\" \"%~2\"",
+                "(goto) 2>nul & del /f /q \"%~f0\"",
             });
+            File.WriteAllLines(script, lines, System.Text.Encoding.ASCII);
 
-            if (!File.Exists(Path.Combine(sourceDir, exeName)))
-                throw new InvalidOperationException($"The download doesn't contain {exeName}.");
-
-            // Waits for this process to exit (up to ~30 s) so its files aren't locked, copies the new files
-            // over the app folder, restarts the app and cleans up.
-            int pid = Environment.ProcessId;
-            string batchScriptPath = Path.Combine(mainAppDir, "update.bat");
-            using (var sw = new StreamWriter(batchScriptPath))
+            string Quote(string path) => "\"" + path + "\"";
+            Process.Start(new ProcessStartInfo
             {
-                sw.WriteLine("@echo off");
-                sw.WriteLine("echo Updating Whales, please wait...");
-                sw.WriteLine("set /a tries=0");
-                sw.WriteLine(":wait");
-                sw.WriteLine($"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul");
-                sw.WriteLine("if not errorlevel 1 if %tries% lss 30 (set /a tries+=1 & timeout /t 1 /nobreak >nul & goto wait)");
-                sw.WriteLine("timeout /t 1 /nobreak >nul");
-                sw.WriteLine($"xcopy \"{sourceDir}\" \"{mainAppDir}\" /E /Y /I /Q >nul");
-                sw.WriteLine($"start \"\" /D \"{mainAppDir}\" \"{mainAppPath}\"");
-                sw.WriteLine($"del /f /q \"{localZipPath}\"");
-                sw.WriteLine($"rd /s /q \"{extractPath}\"");
-                sw.WriteLine("(goto) 2>nul & del /f /q \"%~f0\"");
-            }
-
-            Process.Start(new ProcessStartInfo { FileName = batchScriptPath, WorkingDirectory = mainAppDir, UseShellExecute = true });
+                FileName = script,
+                Arguments = string.Join(" ", Quote(mainAppDir), Quote(mainAppPath), Quote(sourceDir), Quote(ZipPath), Quote(ExtractPath),
+                                        Environment.ProcessId.ToString()),
+                WorkingDirectory = mainAppDir,
+                UseShellExecute = true
+            });
 
             // Close normally so settings are saved; the script waits for the process to exit.
             Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());

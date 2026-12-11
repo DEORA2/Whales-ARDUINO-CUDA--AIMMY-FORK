@@ -35,6 +35,30 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
 
+  <!--
+    Which ONNX Runtime the app runs the model with. Every release ships both builds.
+      CUDA (default): NVIDIA GPUs, CUDA 12 + cuDNN 9 (Whales can set them up), CUDA graphs.
+      DirectML: any DirectX 12 GPU (NVIDIA, AMD, Intel), nothing extra to install.
+    dotnet build Aimmy2\Aimmy2.csproj -c Debug -p:Platform=x64 -p:WhalesBuild=DirectML -o C:\temp\whales-directml
+    Without -o a DirectML build goes to bin\x64\Debug-DirectML, never into the CUDA build's folder.
+  -->
+  <PropertyGroup>
+    <WhalesBuild Condition="'$(WhalesBuild)' == ''">CUDA</WhalesBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(WhalesBuild)' == 'DirectML'">
+    <DefineConstants>$(DefineConstants);WHALES_DIRECTML</DefineConstants>
+    <OutputPath>bin\$(Platform)\$(Configuration)-DirectML\</OutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WhalesBuild)' == 'CUDA'">
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.23.2" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WhalesBuild)' == 'DirectML'">
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.23.0" />
+  </ItemGroup>
+  <Target Name="CheckWhalesBuild" BeforeTargets="CollectPackageReferences;Build">
+    <Error Condition="'$(WhalesBuild)' != 'CUDA' and '$(WhalesBuild)' != 'DirectML'" Text="WhalesBuild must be CUDA or DirectML, not '$(WhalesBuild)'." />
+  </Target>
+
   <ItemGroup>
     <None Include="..\.editorconfig" Link=".editorconfig" />
   </ItemGroup>
@@ -42,7 +66,6 @@
   <ItemGroup>
     <PackageReference Include="AntWpf" Version="1.0.5" />
     <PackageReference Include="MaterialDesignThemes" Version="5.3.0" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.23.2" />
     <PackageReference Include="MouseKeyHook" Version="5.7.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Supercluster.KDTree" Version="1.0.4" />
