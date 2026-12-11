@@ -18,39 +18,40 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.6.2
+## Current release: v2.6.3
 
-**[v2.6.2: CUDA setup on launch, working community downloads](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2)**, released 11 December 2026.
+**[v2.6.3: a DirectML build, and an updater that asks which build you want](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.3)**, released 11 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.6.2-Debug-x64.zip` (about 210 MB) | **New installs.** The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.2-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates.** Only Whales' own files. The built-in updater picks it when your installed ONNX Runtime version matches, so you normally never download it by hand. |
+| `Whales-v2.6.3-Debug-x64.zip` (about 210 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.3-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.3-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.6.3-DirectML-app-only-ort1.23.20250926.7.zip` (about 6 MB) | **Updates of the DirectML build**, the same way. |
 
-On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept.
+On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. Updaters before v2.6.3 always install the CUDA build. To move to DirectML now, extract the DirectML zip to a new folder and copy your `bin` folder into it. From v2.6.3 on, every update Whales offers lets you pick the build; the first chance is the release after v2.6.3.
 
-**New in v2.6.2**
+**New in v2.6.3**
 
-- **CUDA setup on launch:** every time Whales opens it looks for NVIDIA's CUDA 12 and cuDNN 9, before the model loads. If they're installed but Windows can't find them, it adds them to your `PATH`. If they're missing, one click downloads only what's missing from NVIDIA (about 1.4 GB at most), checks it against NVIDIA's checksums and sets it up in `%LOCALAPPDATA%\Whales\cuda12`: no installer windows and no admin rights, with an animated progress screen that can run in the background. Then it checks your GPU and moves the loaded model onto CUDA. Settings → **Check CUDA and cuDNN** and the **Engine** chip open it any time.
-- **One matching set of CUDA files:** right before a model loads, Whales loads one complete set of the CUDA and cuDNN DLLs from a single folder, so a stray copy (for example a lone `cudnn64_9.dll` in System32) can't get mixed with a different version.
-- **Community downloads fixed:** the Downloadable Models and Configs tabs download from Aimmy's repository again (they pointed at one that doesn't exist).
-- **Delete** is described as what it is: the aim assist toggle.
+- **DirectML build:** every release now also comes as a separate DirectML build. It runs the model on any DirectX 12 graphics card (NVIDIA, AMD or Intel), with no CUDA or cuDNN to install. It uses the card Windows calls high-performance, so a laptop with two GPUs uses the fast one. The CUDA build is unchanged.
+- **Choose CUDA or DirectML when you update** (from the next update on): a new animated update window, in the style of the CUDA setup. Every update asks which build to install, with yours picked already, and shows the download size of each. Then it shows each step (download with speed and time left, check, unpack, restart), and **Cancel** works while it downloads. Switching builds removes the old build's ONNX Runtime files (about 330 MB when leaving CUDA).
+- **Safer updates** (also from the next update on, since v2.6.3 itself is installed by the updater you have now): every download is checked against GitHub's SHA-256 checksum before anything is installed, and updates work in folders with letters like é or ü in their path. When you switch builds, the old build's ONNX Runtime files are removed only after all the new files have copied; if the copy fails, the update script's console window says so and tells you to extract the full zip by hand. If your Whales or Windows user folder has such letters, get v2.6.3 by extracting the zip by hand and copying your `bin` folder into it.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.6.3](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.3) | **DirectML build** for any DirectX 12 GPU, and the updater asks **CUDA or DirectML** |
 | [v2.6.2](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2) | **CUDA setup** on launch (finds CUDA / cuDNN or installs them), community downloads fixed |
 | [v2.6.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.1) | **RP2350 setup** (in testing), **Set it all up** for the Arduino sketch builder, basic sketch, board animations |
 | [v2.6.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.0) | Live view, much lower CPU use, faster detection |
 | [v2.5.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.9) | **Arduino (Raw HID)** device option and the built-in **sketch builder** |
-| [v2.5.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.5.8) | Fresher aim, less GPU work (the model only runs on new frames), small app-only updates |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.6.2](#current-release-v262)
+- [Current release: v2.6.3](#current-release-v263)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
@@ -111,7 +112,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 - **[.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)** and the **[Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
 - **A graphics card**, for the build you download (every release from v2.6.3 has both):
   - **CUDA build** (`Whales-vX-Debug-x64.zip`): an **NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** on your `PATH`. Whales checks for them when it opens: if they're installed but Windows can't find them, it adds them to your `PATH`; if they're missing, it offers to set them up for you (see **Set up CUDA on start** under [Settings](#settings)). Without them Whales still runs, but on the CPU, which is much slower.
-  - **DirectML build** (`Whales-vX-DirectML-Debug-x64.zip`): any **DirectX 12** graphics card, NVIDIA, AMD or Intel. Nothing else to install.
+  - **DirectML build** (`Whales-vX-DirectML-Debug-x64.zip`): any **DirectX 12** graphics card, NVIDIA, AMD or Intel. No CUDA or cuDNN needed.
 - **A mouse device** for aim assist to move your mouse:
   - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**, controlled over its **COM port**. Make and upload the sketch with the built-in **sketch builder** (Device → **Make a sketch for your board**).
   - Or the same **Arduino Leonardo** with a **Raw HID** sketch from the sketch builder, which Whales controls without a COM port (pick **Arduino (Raw HID)** on the Device page).
@@ -131,7 +132,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 
 **Delete** toggles aim assist: press it to turn aim assist off, and again to turn it back on.
 
-From v2.5.6 on, Whales updates itself: it offers new releases when it starts, or when you click **Check for Updates** in Settings, and keeps your models and settings. From v2.6.3 the update window asks which build to install, **CUDA or DirectML**, with the one you have already picked, so you can switch builds when you update. When updating by hand, copy your old `bin` folder next to the new exe to keep them.
+From v2.5.6 on, Whales updates itself: it offers new releases when it starts, or when you click **Check for Updates** in Settings, and keeps your models and settings. Once you have v2.6.3 or later, the update window asks which build to install, **CUDA or DirectML**, with the one you have already picked, so you can switch builds when you update. Updating from an older version installs the CUDA build. To get the DirectML build now, extract its zip to a new folder and copy your `bin` folder (models and settings) into it. When updating by hand, copy your old `bin` folder next to the new exe to keep them.
 
 ## Every option explained
 
