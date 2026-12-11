@@ -1,534 +1,438 @@
 ﻿using Whales2.Theme;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
-using System.Windows.Threading;
 
 namespace Whales2
 {
+    /// <summary>
+    /// The start-up window: a transparent window where the Whales logo animates in. The crosshair ring draws itself,
+    /// the ticks slide in, the whale tail swoops down from above with a motion trail and lands in the middle, and the
+    /// landing throws a 360° water splash (droplets in every direction, ripple rings and a flash) before the name
+    /// fades in. It then waits on the finished logo until the main window has drawn, and fades out.
+    /// Everything moves from one clock in <see cref="OnFrame"/>, in the user's theme colour.
+    /// </summary>
     public partial class StartupWindow : Window
     {
-        #region Constants
-        private const double PARTICLE_MIN_SIZE = 2;
-        private const double PARTICLE_MAX_SIZE = 4;
-        private const double PARTICLE_MIN_OPACITY = 0.2;
-        private const double PARTICLE_MAX_OPACITY = 0.4;
-        private const double PARTICLE_ANIMATION_CHANCE = 0.7;
-        private const double PARTICLE_FLOAT_RANGE = 15;
-        private const int PARTICLE_MIN_COUNT = 12;
-        private const int PARTICLE_MAX_COUNT = 20;
+        // Timeline, in seconds
+        private const double RingTime = 0.5;
+        private const double TicksStart = 0.22, TickGap = 0.06, TickTime = 0.28;
+        private const double SwoopStart = 0.28, Impact = 0.86;
+        private const double WordStart = 1.05, WordTime = 0.45;
+        private const double IntroEnd = 1.95;
 
-        private const double VISIBLE_WINDOW_SIZE = 560;
-        private const double EXCLUSION_WIDTH = 140;
-        private const double EXCLUSION_HEIGHT = 160;
+        // The logo is drawn on a 24x24 grid (Visuality/Resources.xaml: Logo.Lines, Logo.Tail); one unit is this many px
+        private const double Unit = 9;
+        private const double RingRadius = 8.2, LineWidth = 1.8;
+        private static readonly Point Center = new(260, 236);   // where the crosshair centre (12,12) sits
+        private static readonly double[] TrailStrength = { 0.34, 0.2, 0.1 };
 
-        private const double TRANSITION_DURATION_MS = 2000;
-        private const double FADE_START_PROGRESS = 0.25;
-        private const double MAIN_WINDOW_FADE_DELAY = 0.3;
-        #endregion
+        private readonly Stopwatch _clock = new();
+        private readonly TaskCompletionSource _intro = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _closing, _rendering;
 
-        #region Fields
-        private MainWindow? _mainWindow;
-        private DateTime _animationStartTime;
-        private bool _isTransitioning;
-        private readonly object _lockObject = new();
-        private double _targetWidth = 670;
-        private double _targetHeight = 444;
-        private readonly Random _random = new();
-        #endregion
+        private readonly Color _accent, _water;
+        private Ellipse _glow = null!, _flash = null!;
+        private ScaleTransform _flashScale = null!;
+        private readonly (Ellipse ring, ScaleTransform scale)[] _ripples = new (Ellipse, ScaleTransform)[2];
+        private Path _ring = null!;
+        private double _ringDash;
+        private readonly (Path path, TranslateTransform move, Vector outward)[] _ticks = new (Path, TranslateTransform, Vector)[4];
+        private ScaleTransform _pulse = null!;
+        private Pose _tail = null!;
+        private readonly Pose[] _ghosts = new Pose[3];
+        private readonly List<Droplet> _drops = new();
+        private StackPanel _word = null!;
+        private TranslateTransform _wordMove = null!;
+
+        /// <summary>A tail shape and its transforms (scale about the middle, turn, move), in logo units.</summary>
+        private sealed class Pose
+        {
+            public required Path Path;
+            public required ScaleTransform Scale;
+            public required RotateTransform Turn;
+            public required TranslateTransform Move;
+        }
+
+        private sealed class Droplet
+        {
+            public required Path Shape;
+            public required TranslateTransform Move;
+            public required RotateTransform Turn;
+            public required ScaleTransform Stretch;
+            public double Angle, Speed, Size, Life, Delay;
+        }
 
         public StartupWindow()
         {
             InitializeComponent();
-            RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.Default;
+            // Stays see-through: the app's background image (Settings) is never painted onto this window
+            ThemeManager.ExcludeWindowFromBackground(this);
+            _accent = ThemeManager.ThemeColor;
+            _water = Blend(_accent, Colors.White, 0.55);
+            BuildScene();
         }
 
-        #region Window Lifecycle
-        private async void Window_Loaded(object sender, RoutedEventArgs e)
+        /// <summary>Starts the animation; finishes when the logo has landed and the name is in (about 2 s).</summary>
+        public async Task PlayIntroAsync()
         {
-            try
-            {
-                ApplyStartupTheme();
-                GenerateParticles();
-                StartupAnimations();
+            _clock.Restart();
+            _rendering = true;
+            CompositionTarget.Rendering += OnRendering;
+            // Never hold the app up if frames stop coming (e.g. the window couldn't be shown)
+            await Task.WhenAny(_intro.Task, Task.Delay(TimeSpan.FromSeconds(IntroEnd + 2)));
+        }
 
-                await Task.Delay(1500);
-                await PreloadMainWindowAsync();
-                await Task.Delay(2000);
-
-                await Dispatcher.InvokeAsync(() => LoadingText.Text = "LAUNCHING INTERFACE");
-                await Task.Delay(500);
-                await StartSmoothTransition();
-            }
-            catch (Exception ex)
-            {
-                ShowMainWindowDirect();
-            }
+        /// <summary>Fades the window out and closes it. Safe to call more than once.</summary>
+        public void FadeOutAndClose()
+        {
+            if (_closing) return;
+            _closing = true;
+            var fade = new DoubleAnimation(Root.Opacity, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+            var grow = new DoubleAnimation(1, 1.05, TimeSpan.FromMilliseconds(280)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+            fade.Completed += (_, _) => Close();
+            Root.BeginAnimation(OpacityProperty, fade);
+            RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
         }
 
         protected override void OnClosed(EventArgs e)
         {
-            CompositionTarget.Rendering -= OnRendering;
+            StopRendering();
+            _intro.TrySetResult();
             base.OnClosed(e);
         }
-        #endregion
 
-        #region Theme Application
-        private void ApplyStartupTheme()
+        private void StopRendering()
         {
-            try
-            {
-                var baseColor = ThemeManager.ThemeColor;
-
-                UpdateStartupGradients(baseColor);
-                UpdateLoadingDots(baseColor);
-                UpdateDynamicResources(baseColor);
-                UpdateParticleColors(baseColor);
-            }
-            catch (Exception ex)
-            {
-            }
-        }
-
-        private void UpdateDynamicResources(Color baseColor)
-        {
-            Resources["ThemeColor"] = new SolidColorBrush(baseColor);
-            Resources["ThemeColorDark"] = new SolidColorBrush(ThemeManager.ThemeColorDark);
-            Resources["ThemeColorLight"] = new SolidColorBrush(ThemeManager.ThemeColorLight);
-            Resources["ThemeGradientDark"] = new SolidColorBrush(ThemeManager.ThemeGradientDark);
-        }
-
-        private void UpdateStartupGradients(Color baseColor)
-        {
-            var midColor = DarkenColor(baseColor, 0.5);
-            var outerColor = DarkenColor(baseColor, 0.3);
-            var darkBackground = Color.FromRgb(10, 10, 10);
-
-            UpdateGradientStop("StartupGradientMid", BlendColors(midColor, darkBackground, 0.4));
-            UpdateGradientStop("StartupGradientOuter", BlendColors(outerColor, darkBackground, 0.6));
-            UpdateGradientStop("GlowGradient1", baseColor);
-            UpdateGradientStop("GlowGradient2", baseColor);
-        }
-
-        private void UpdateGradientStop(string name, Color color)
-        {
-            if (FindName(name) is GradientStop gradientStop)
-                gradientStop.Color = color;
-        }
-
-        private void UpdateLoadingDots(Color baseColor)
-        {
-            UpdateDropShadow("Dot1Shadow", baseColor);
-            UpdateDropShadow("Dot2Shadow", baseColor);
-            UpdateDropShadow("Dot3Shadow", baseColor);
-        }
-
-        private void UpdateDropShadow(string name, Color color)
-        {
-            if (FindName(name) is DropShadowEffect shadow)
-                shadow.Color = color;
-        }
-
-        private void UpdateParticleColors(Color baseColor)
-        {
-            // Update pulse ring
-            if (FindName("PulseRing") is Ellipse pulseRing)
-                pulseRing.Stroke = new SolidColorBrush(baseColor);
-
-            // Update central glow - simplified search
-            UpdateCentralGlow(baseColor);
-
-            // Keep white shadow for logo
-            if (FindName("WhalesLogo") is FrameworkElement logo && logo.Effect is DropShadowEffect shadowEffect)
-                shadowEffect.Color = Colors.White;
-        }
-
-        private void UpdateCentralGlow(Color baseColor)
-        {
-            if (!(LogicalTreeHelper.FindLogicalNode(this, "LoadingIndicator") is Grid loadingGrid))
-                return;
-
-            var parent = loadingGrid.Parent as StackPanel;
-            var mainGrid = parent?.Parent as Grid;
-            if (mainGrid == null) return;
-
-            foreach (var child in mainGrid.Children)
-            {
-                if (child is Ellipse { Width: 40, Height: 40 } ellipse &&
-                    ellipse.Effect is BlurEffect)
-                {
-                    ellipse.Fill = new SolidColorBrush(baseColor);
-                    break;
-                }
-            }
-        }
-        #endregion
-
-        #region Particle System
-        private void GenerateParticles()
-        {
-            var canvas = ParticleCanvas;
-            if (canvas == null) return;
-
-            canvas.Children.Clear();
-            int particleCount = _random.Next(PARTICLE_MIN_COUNT, PARTICLE_MAX_COUNT + 1);
-
-            for (int i = 0; i < particleCount; i++)
-            {
-                CreateRandomParticle(canvas);
-            }
-        }
-
-        private void CreateRandomParticle(Canvas canvas)
-        {
-            var particle = new Ellipse
-            {
-                Width = _random.NextDouble() * (PARTICLE_MAX_SIZE - PARTICLE_MIN_SIZE) + PARTICLE_MIN_SIZE,
-                Height = _random.NextDouble() * (PARTICLE_MAX_SIZE - PARTICLE_MIN_SIZE) + PARTICLE_MIN_SIZE,
-                Fill = new SolidColorBrush(GetRandomParticleColor()),
-                Opacity = _random.NextDouble() * (PARTICLE_MAX_OPACITY - PARTICLE_MIN_OPACITY) + PARTICLE_MIN_OPACITY,
-                Effect = new BlurEffect { Radius = 1.5 }
-            };
-
-            var position = GenerateParticlePosition();
-            Canvas.SetLeft(particle, position.X);
-            Canvas.SetTop(particle, position.Y);
-
-            if (_random.NextDouble() < PARTICLE_ANIMATION_CHANCE)
-                AnimateParticle(particle);
-
-            canvas.Children.Add(particle);
-        }
-
-        private Point GenerateParticlePosition()
-        {
-            double containerWidth = ActualWidth > 0 ? ActualWidth : _targetWidth;
-            double containerHeight = ActualHeight > 0 ? ActualHeight : _targetHeight;
-            double offsetX = (containerWidth - VISIBLE_WINDOW_SIZE) / 2;
-            double offsetY = (containerHeight - VISIBLE_WINDOW_SIZE) / 2;
-
-            var center = new Point(
-                offsetX + VISIBLE_WINDOW_SIZE / 2,
-                offsetY + VISIBLE_WINDOW_SIZE / 2
-            );
-
-            // Try to find position outside exclusion zone
-            for (int attempts = 0; attempts < 30; attempts++)
-            {
-                var x = offsetX + _random.NextDouble() * (VISIBLE_WINDOW_SIZE - 40) + 20;
-                var y = offsetY + _random.NextDouble() * (VISIBLE_WINDOW_SIZE - 40) + 20;
-
-                if (!IsInExclusionZone(x, y, center))
-                    return new Point(x, y);
-            }
-
-            // Fallback to corner placement
-            return GetCornerPosition(offsetX, offsetY);
-        }
-
-        private bool IsInExclusionZone(double x, double y, Point center)
-        {
-            return x > center.X - EXCLUSION_WIDTH / 2 &&
-                   x < center.X + EXCLUSION_WIDTH / 2 &&
-                   y > center.Y - EXCLUSION_HEIGHT / 2 &&
-                   y < center.Y + EXCLUSION_HEIGHT / 2;
-        }
-
-        private Point GetCornerPosition(double offsetX, double offsetY)
-        {
-            return _random.Next(4) switch
-            {
-                0 => new Point(offsetX + _random.NextDouble() * 60 + 20, offsetY + _random.NextDouble() * 60 + 20),
-                1 => new Point(offsetX + VISIBLE_WINDOW_SIZE - _random.NextDouble() * 60 - 20, offsetY + _random.NextDouble() * 60 + 20),
-                2 => new Point(offsetX + _random.NextDouble() * 60 + 20, offsetY + VISIBLE_WINDOW_SIZE - _random.NextDouble() * 60 - 20),
-                _ => new Point(offsetX + VISIBLE_WINDOW_SIZE - _random.NextDouble() * 60 - 20, offsetY + VISIBLE_WINDOW_SIZE - _random.NextDouble() * 60 - 20)
-            };
-        }
-
-        private Color GetRandomParticleColor()
-        {
-            var baseColor = ThemeManager.ThemeColor;
-
-            return _random.Next(3) switch
-            {
-                0 => baseColor, // Base theme color (33%)
-                1 => LightenColor(baseColor, 40), // Lighter variant (33%)
-                _ => DarkenColor(baseColor, 0.3) // Darker variant (33%)
-            };
-        }
-
-        private void AnimateParticle(Ellipse particle)
-        {
-            var transform = new TranslateTransform();
-            particle.RenderTransform = transform;
-
-            var animation = new DoubleAnimation
-            {
-                From = 0,
-                To = _random.NextDouble() * PARTICLE_FLOAT_RANGE - PARTICLE_FLOAT_RANGE / 2,
-                Duration = TimeSpan.FromSeconds(_random.NextDouble() * 3 + 4),
-                RepeatBehavior = RepeatBehavior.Forever,
-                AutoReverse = true,
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-                BeginTime = TimeSpan.FromSeconds(_random.NextDouble() * 3)
-            };
-
-            var property = _random.Next(2) == 0 ?
-                TranslateTransform.XProperty :
-                TranslateTransform.YProperty;
-
-            transform.BeginAnimation(property, animation);
-        }
-        #endregion
-
-        #region Animations
-        private void StartupAnimations()
-        {
-            var storyboards = new[] { "LogoRevealAnimation", "PulseAnimation", "TextRevealAnimation", "LoadingDotsAnimation" };
-            foreach (var name in storyboards)
-            {
-                if (FindResource(name) is Storyboard storyboard)
-                    storyboard.Begin();
-            }
-        }
-
-        private async Task PreloadMainWindowAsync()
-        {
-            var tcs = new TaskCompletionSource<bool>();
-
-            await Dispatcher.InvokeAsync(() =>
-            {
-                try
-                {
-                    _mainWindow = new MainWindow
-                    {
-                        Opacity = 0,
-                        WindowStartupLocation = WindowStartupLocation.Manual,
-                        Left = -10000,
-                        Top = -10000
-                    };
-
-                    _mainWindow.Loaded += (s, e) =>
-                    {
-                        try
-                        {
-                            _mainWindow.Measure(new Size(_targetWidth, _targetHeight));
-                            _mainWindow.Arrange(new Rect(0, 0, _targetWidth, _targetHeight));
-                            tcs.SetResult(true);
-                        }
-                        catch (Exception ex)
-                        {
-                            tcs.SetException(ex);
-                        }
-                    };
-
-                    _mainWindow.Show();
-                    _mainWindow.Hide();
-                }
-                catch (Exception ex)
-                {
-                    tcs.SetException(ex);
-                }
-            });
-
-            await tcs.Task;
-        }
-
-        private async Task StartSmoothTransition()
-        {
-            if (_mainWindow == null || _isTransitioning)
-                return;
-
-            lock (_lockObject)
-            {
-                if (_isTransitioning) return;
-                _isTransitioning = true;
-            }
-
-            await Dispatcher.InvokeAsync(() =>
-            {
-                SetupTransitionGeometry();
-                _animationStartTime = DateTime.Now;
-                CompositionTarget.Rendering += OnRendering;
-            });
-        }
-
-        private void SetupTransitionGeometry()
-        {
-            _mainWindow.Left = Left;
-            _mainWindow.Top = Top;
-            _mainWindow.Show();
-            _mainWindow.Opacity = 0;
-
-            _targetWidth = _mainWindow.ActualWidth > 0 ? _mainWindow.ActualWidth : _mainWindow.Width;
-            _targetHeight = _mainWindow.ActualHeight > 0 ? _mainWindow.ActualHeight : _mainWindow.Height;
-
-            RevealContainer.Width = _targetWidth;
-            RevealContainer.Height = _targetHeight;
-            MainBorder.Width = _targetWidth;
-            MainBorder.Height = _targetHeight;
-
-            double startWidth = ActualWidth;
-            double startHeight = ActualHeight;
-            double offsetX = (_targetWidth - startWidth) / 2;
-            double offsetY = (_targetHeight - startHeight) / 2;
-
-            RevealClip.Rect = new Rect(offsetX, offsetY, startWidth, startHeight);
-
-            Left = _mainWindow.Left - offsetX;
-            Top = _mainWindow.Top - offsetY;
-            Width = _targetWidth;
-            Height = _targetHeight;
+            if (!_rendering) return;
+            _rendering = false;
+            CompositionTarget.Rendering -= OnRendering;
         }
 
         private void OnRendering(object? sender, EventArgs e)
         {
-            var elapsed = (DateTime.Now - _animationStartTime).TotalMilliseconds;
-            var progress = Math.Min(elapsed / TRANSITION_DURATION_MS, 1.0);
-            var eased = EaseOutExpo(progress);
-
-            UpdateRevealClip(eased);
-            UpdateFadeTransition(progress);
-
-            if (progress >= 1.0)
-            {
-                CompositionTarget.Rendering -= OnRendering;
-                CompleteTransition();
-            }
-        }
-
-        private void UpdateRevealClip(double eased)
-        {
-            const double startSize = 280;
-            double offsetX = (_targetWidth - startSize) / 2;
-            double offsetY = (_targetHeight - startSize) / 2;
-
-            double currentWidth = startSize + (_targetWidth - startSize) * eased;
-            double currentHeight = startSize + (_targetHeight - startSize) * eased;
-            double currentX = Math.Max(0, offsetX * (1 - eased));
-            double currentY = Math.Max(0, offsetY * (1 - eased));
-
-            RevealClip.Rect = new Rect(currentX, currentY, currentWidth, currentHeight);
-        }
-
-        private void UpdateFadeTransition(double progress)
-        {
-            if (progress <= FADE_START_PROGRESS) return;
-
-            double fadeProgress = Math.Min((progress - FADE_START_PROGRESS) / (1 - FADE_START_PROGRESS), 1.0);
-            double smoothedFade = EaseInOutQuart(fadeProgress);
-
-            // Fade out startup window
-            double startupOpacity = Math.Max(0, 1 - Math.Pow(smoothedFade, 3));
-            ContentContainer.Opacity = startupOpacity;
-            Opacity = startupOpacity;
-
-            // Fade in main window
-            if (_mainWindow != null && fadeProgress > MAIN_WINDOW_FADE_DELAY)
-            {
-                double mainProgress = (fadeProgress - MAIN_WINDOW_FADE_DELAY) / (1 - MAIN_WINDOW_FADE_DELAY);
-                _mainWindow.Opacity = EaseOutQuint(mainProgress);
-            }
-        }
-
-        private void CompleteTransition()
-        {
-            if (_mainWindow == null) return;
-
             try
             {
-                _mainWindow.Opacity = 1.0;
-                Application.Current.MainWindow = _mainWindow;
-                ContentContainer.CacheMode = null;
-                Close();
+                OnFrame(_clock.Elapsed.TotalSeconds);
             }
-            catch (Exception ex)
+            catch
             {
+                // A drawing problem must never stop Whales from starting
+                StopRendering();
+                _intro.TrySetResult();
             }
         }
 
-        private void ShowMainWindowDirect()
+        #region Scene
+
+        private void BuildScene()
         {
-            try
+            var accent = new SolidColorBrush(_accent);
+            accent.Freeze();
+
+            // Soft glow behind the logo
+            _glow = new Ellipse
             {
-                if (_mainWindow != null)
-                {
-                    _mainWindow.Opacity = 1.0;
-                    _mainWindow.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                    _mainWindow.Left = Left + (Width - _mainWindow.Width) / 2;
-                    _mainWindow.Top = Top + (Height - _mainWindow.Height) / 2;
-                    Application.Current.MainWindow = _mainWindow;
-                    _mainWindow.Show();
-                }
-                else
-                {
-                    var mainWindow = new MainWindow
-                    {
-                        WindowStartupLocation = WindowStartupLocation.CenterScreen
-                    };
-                    Application.Current.MainWindow = mainWindow;
-                    mainWindow.Show();
-                }
-                Close();
-            }
-            catch (Exception ex)
+                Width = 360, Height = 360, Opacity = 0,
+                Fill = new RadialGradientBrush(Color.FromArgb(0x70, _accent.R, _accent.G, _accent.B), Color.FromArgb(0, _accent.R, _accent.G, _accent.B))
+            };
+            Place(_glow, Center, 360, 360);
+
+            // Ripple rings and the flash of the splash
+            for (int i = 0; i < _ripples.Length; i++)
             {
-                Application.Current.Shutdown();
+                var scale = new ScaleTransform(0, 0);
+                var ring = new Ellipse
+                {
+                    Width = 440, Height = 440, Opacity = 0, Stroke = new SolidColorBrush(_water),
+                    RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = scale
+                };
+                Place(ring, Center, 440, 440);
+                _ripples[i] = (ring, scale);
             }
+            _flashScale = new ScaleTransform(0, 0);
+            _flash = new Ellipse
+            {
+                Width = 200, Height = 200, Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _flashScale,
+                Fill = new RadialGradientBrush(Color.FromArgb(0xE0, 255, 255, 255), Color.FromArgb(0, _water.R, _water.G, _water.B))
+            };
+            Place(_flash, Center, 200, 200);
+
+            // Droplets, thrown all the way round
+            var drops = new Canvas { Effect = new DropShadowEffect { Color = _accent, BlurRadius = 8, ShadowDepth = 0, Opacity = 0.8 } };
+            Stage.Children.Add(drops);
+            var rng = new Random(7);   // the same splash every time
+            const int count = 44;
+            var white = new SolidColorBrush(Color.FromArgb(0xF0, 255, 255, 255));
+            var water = new SolidColorBrush(_water);
+            white.Freeze();
+            water.Freeze();
+            for (int i = 0; i < count; i++)
+            {
+                bool spray = i % 4 == 3;   // finer, faster spray between the main drops
+                var drop = new Droplet
+                {
+                    Shape = null!, Move = new TranslateTransform(), Turn = new RotateTransform(), Stretch = new ScaleTransform(),
+                    Angle = i * 2 * Math.PI / count + (rng.NextDouble() - 0.5) * 0.14,
+                    Speed = spray ? 620 + rng.NextDouble() * 220 : 330 + rng.NextDouble() * 300,
+                    Size = spray ? 1.3 + rng.NextDouble() * 0.8 : 2.2 + rng.NextDouble() * 2.2,
+                    Life = 0.75 + rng.NextDouble() * 0.35,
+                    Delay = i % 2 == 1 ? 0.035 : 0
+                };
+                var transform = new TransformGroup();
+                transform.Children.Add(drop.Stretch);
+                transform.Children.Add(drop.Turn);
+                transform.Children.Add(drop.Move);
+                drop.Shape = new Path
+                {
+                    Data = new EllipseGeometry(new Point(0, 0), drop.Size, drop.Size),
+                    Fill = rng.NextDouble() < 0.3 ? white : water, Opacity = 0, RenderTransform = transform
+                };
+                drops.Children.Add(drop.Shape);
+                _drops.Add(drop);
+            }
+
+            // The logo, in logo units: scaled and moved so (12,12) lands on Center
+            var logo = new Canvas
+            {
+                Effect = new DropShadowEffect { Color = _accent, BlurRadius = 18, ShadowDepth = 0, Opacity = 0.55 },
+                RenderTransform = new TransformGroup
+                {
+                    Children = { new ScaleTransform(Unit, Unit), new TranslateTransform(Center.X - 12 * Unit, Center.Y - 12 * Unit) }
+                }
+            };
+            Stage.Children.Add(logo);
+
+            // Ring and ticks pulse together when the tail lands
+            _pulse = new ScaleTransform(1, 1, 12, 12);
+            var frame = new Canvas { RenderTransform = _pulse };
+            logo.Children.Add(frame);
+
+            // The ring as a path starting at the top, so it draws itself clockwise
+            var circle = new PathGeometry(new[]
+            {
+                new PathFigure(new Point(12, 12 - RingRadius), new PathSegment[]
+                {
+                    new ArcSegment(new Point(12, 12 + RingRadius), new Size(RingRadius, RingRadius), 0, false, SweepDirection.Clockwise, true),
+                    new ArcSegment(new Point(12, 12 - RingRadius), new Size(RingRadius, RingRadius), 0, false, SweepDirection.Clockwise, true)
+                }, false)
+            });
+            _ringDash = 2 * Math.PI * RingRadius / LineWidth;   // dash lengths count in line widths
+            _ring = new Path
+            {
+                Data = circle, Stroke = accent, StrokeThickness = LineWidth, StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round, StrokeDashCap = PenLineCap.Round, Opacity = 0,
+                StrokeDashArray = new DoubleCollection { _ringDash, _ringDash + 2 }, StrokeDashOffset = _ringDash
+            };
+            frame.Children.Add(_ring);
+
+            // Ticks: top, right, bottom, left (Logo.Lines)
+            var ticks = new (Point a, Point b, Vector outward)[]
+            {
+                (new Point(12, 1.8), new Point(12, 5), new Vector(0, -1)),
+                (new Point(19, 12), new Point(22.2, 12), new Vector(1, 0)),
+                (new Point(12, 19), new Point(12, 22.2), new Vector(0, 1)),
+                (new Point(1.8, 12), new Point(5, 12), new Vector(-1, 0)),
+            };
+            for (int i = 0; i < ticks.Length; i++)
+            {
+                var move = new TranslateTransform();
+                var tick = new Path
+                {
+                    Data = new LineGeometry(ticks[i].a, ticks[i].b), Stroke = accent, StrokeThickness = LineWidth,
+                    StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Opacity = 0, RenderTransform = move
+                };
+                frame.Children.Add(tick);
+                _ticks[i] = (tick, move, ticks[i].outward);
+            }
+
+            // The tail and its motion trail
+            var tailShape = (Geometry)FindResource("Logo.Tail");
+            for (int i = _ghosts.Length - 1; i >= 0; i--)
+            {
+                _ghosts[i] = MakeTail(tailShape, accent);
+                logo.Children.Add(_ghosts[i].Path);
+            }
+            _tail = MakeTail(tailShape, accent);
+            logo.Children.Add(_tail.Path);
+
+            // Name, under the logo
+            _wordMove = new TranslateTransform(0, 12);
+            _word = new StackPanel
+            {
+                Width = 520, Opacity = 0, RenderTransform = _wordMove,
+                Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 16, ShadowDepth = 0, Opacity = 0.85 }
+            };
+            _word.Children.Add(new TextBlock
+            {
+                Text = "WHALES", FontFamily = (FontFamily)FindResource("UIHeadFont"), FontSize = 34, FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center
+            });
+            _word.Children.Add(new TextBlock
+            {
+                Text = "AI aim assist", FontFamily = (FontFamily)FindResource("UIFont"), FontSize = 14,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xC3, 0xCD, 0xD3)), HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            Canvas.SetLeft(_word, 0);
+            Canvas.SetTop(_word, Center.Y + 128);
+            Stage.Children.Add(_word);
         }
+
+        private static Pose MakeTail(Geometry shape, Brush fill)
+        {
+            var scale = new ScaleTransform(1, 1, 12, 12);
+            var turn = new RotateTransform(0, 12, 12);
+            var move = new TranslateTransform();
+            var transform = new TransformGroup();
+            transform.Children.Add(scale);
+            transform.Children.Add(turn);
+            transform.Children.Add(move);
+            return new Pose { Path = new Path { Data = shape, Fill = fill, Opacity = 0, RenderTransform = transform }, Scale = scale, Turn = turn, Move = move };
+        }
+
+        private void Place(FrameworkElement element, Point center, double width, double height)
+        {
+            Canvas.SetLeft(element, center.X - width / 2);
+            Canvas.SetTop(element, center.Y - height / 2);
+            Stage.Children.Add(element);
+        }
+
         #endregion
 
-        #region Input Handlers
-        protected override void OnPreviewMouseLeftButtonDown(System.Windows.Input.MouseButtonEventArgs e)
+        #region Animation
+
+        private void OnFrame(double t)
         {
-            if (!_isTransitioning && _mainWindow != null)
-                _ = StartSmoothTransition();
-            base.OnPreviewMouseLeftButtonDown(e);
+            // Ring draws itself, ticks slide in
+            double ring = EaseOut(Progress(t, 0, RingTime));
+            _ring.Opacity = t > 0 ? 1 : 0;
+            _ring.StrokeDashOffset = _ringDash * (1 - ring);
+            for (int i = 0; i < _ticks.Length; i++)
+            {
+                double p = EaseOutBack(Progress(t, TicksStart + i * TickGap, TickTime));
+                var (path, move, outward) = _ticks[i];
+                path.Opacity = Math.Clamp(p * 1.4, 0, 1);
+                move.X = outward.X * 2.4 * (1 - p);
+                move.Y = outward.Y * 2.4 * (1 - p);
+            }
+
+            // Tail swoops down, with a trail
+            SetSwoop(_tail, t, 1);
+            for (int i = 0; i < _ghosts.Length; i++)
+            {
+                double lag = 0.032 * (i + 1);
+                double strength = TrailStrength[i];
+                double fade = t < Impact ? 1 : Math.Clamp(1 - (t - Impact) / 0.08, 0, 1);
+                SetSwoop(_ghosts[i], t - lag, strength * fade);
+            }
+
+            double since = t - Impact;
+            if (since >= 0)
+            {
+                // Landing: the tail squashes and springs back, the frame pulses
+                double wobble = Math.Exp(-8 * since) * Math.Cos(16 * since);
+                _tail.Scale.ScaleX = 1 + 0.14 * wobble;
+                _tail.Scale.ScaleY = 1 - 0.2 * wobble;
+                _tail.Move.X = 0;
+                _tail.Move.Y = 0.6 * Math.Exp(-6 * since) * Math.Sin(12 * since);
+                _tail.Turn.Angle = 0;
+                double pulse = 1 + 0.1 * Math.Exp(-7 * since) * Math.Sin(13 * since);
+                _pulse.ScaleX = _pulse.ScaleY = pulse;
+
+                // Splash: flash, ripples, droplets
+                double flash = Progress(since, 0, 0.4);
+                _flash.Opacity = since < 0.4 ? 0.9 * (1 - flash) : 0;
+                _flashScale.ScaleX = _flashScale.ScaleY = 0.3 + 1.3 * EaseOut(flash);
+                for (int i = 0; i < _ripples.Length; i++)
+                {
+                    double p = Progress(since, i * 0.13, 0.8);
+                    var (rippleRing, scale) = _ripples[i];
+                    double radius = 30 + 190 * EaseOut(p);
+                    double s = radius / 220;
+                    scale.ScaleX = scale.ScaleY = s;
+                    rippleRing.StrokeThickness = (3.2 * (1 - p) + 0.6) / Math.Max(s, 0.05);
+                    rippleRing.Opacity = p > 0 && p < 1 ? 0.85 * (1 - p) : 0;
+                }
+                foreach (var drop in _drops) MoveDrop(drop, since - drop.Delay);
+            }
+
+            // Glow: builds with the ring, flares on landing, then breathes
+            _glow.Opacity = since < 0
+                ? 0.35 * ring
+                : t < IntroEnd
+                    ? 0.45 + 0.45 * Math.Exp(-4 * since)
+                    : 0.45 + 0.08 * Math.Sin(2 * Math.PI * (t - IntroEnd) / 1.6);
+
+            // Name
+            double word = EaseOut(Progress(t, WordStart, WordTime));
+            _word.Opacity = word;
+            _wordMove.Y = 12 * (1 - word);
+
+            if (t >= IntroEnd) _intro.TrySetResult();
         }
 
-        protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+        /// <summary>The tail on its way down: a curve from the top right, turning upright and speeding up.</summary>
+        private static void SetSwoop(Pose pose, double t, double opacity)
         {
-            var triggerKeys = new[] { System.Windows.Input.Key.Space, System.Windows.Input.Key.Enter, System.Windows.Input.Key.Escape };
-            if (triggerKeys.Contains(e.Key) && !_isTransitioning && _mainWindow != null)
-                _ = StartSmoothTransition();
-            base.OnPreviewKeyDown(e);
-        }
-        #endregion
-
-        #region Helper Methods
-        private static Color DarkenColor(Color color, double factor)
-        {
-            return Color.FromRgb(
-                (byte)(color.R * (1 - factor)),
-                (byte)(color.G * (1 - factor)),
-                (byte)(color.B * (1 - factor))
-            );
-        }
-
-        private static Color LightenColor(Color color, int amount)
-        {
-            return Color.FromRgb(
-                (byte)Math.Min(255, color.R + amount),
-                (byte)Math.Min(255, color.G + amount),
-                (byte)Math.Min(255, color.B + amount)
-            );
+            if (t < SwoopStart || opacity <= 0)
+            {
+                pose.Path.Opacity = 0;
+                return;
+            }
+            double u = Progress(t, SwoopStart, Impact - SwoopStart);
+            double e = Math.Pow(u, 2.1);   // accelerates into the water
+            var p0 = new Vector(11, -21);
+            var control = new Vector(-9, -13);
+            var p = (1 - e) * (1 - e) * p0 + 2 * (1 - e) * e * control;   // end point is (0,0)
+            pose.Move.X = p.X;
+            pose.Move.Y = p.Y;
+            pose.Turn.Angle = 30 * (1 - e);
+            pose.Scale.ScaleX = pose.Scale.ScaleY = 0.82 + 0.18 * e;
+            pose.Path.Opacity = opacity * Math.Clamp(u / 0.15, 0, 1);
         }
 
-        private static Color BlendColors(Color color1, Color color2, double ratio)
+        private static void MoveDrop(Droplet drop, double age)
         {
-            return Color.FromRgb(
-                (byte)(color1.R * ratio + color2.R * (1 - ratio)),
-                (byte)(color1.G * ratio + color2.G * (1 - ratio)),
-                (byte)(color1.B * ratio + color2.B * (1 - ratio))
-            );
+            if (age < 0 || age > drop.Life)
+            {
+                drop.Shape.Opacity = 0;
+                return;
+            }
+            const double drag = 3.0, gravity = 170, start = 16;
+            double vx0 = Math.Cos(drop.Angle) * drop.Speed, vy0 = Math.Sin(drop.Angle) * drop.Speed;
+            double slow = Math.Exp(-drag * age);
+            double x = Center.X + Math.Cos(drop.Angle) * start + vx0 / drag * (1 - slow);
+            double y = Center.Y + Math.Sin(drop.Angle) * start + vy0 / drag * (1 - slow) + gravity * age * age / 2;
+            double vx = vx0 * slow, vy = vy0 * slow + gravity * age;
+            double speed = Math.Sqrt(vx * vx + vy * vy);
+            double life = age / drop.Life;
+
+            drop.Move.X = x;
+            drop.Move.Y = y;
+            drop.Turn.Angle = Math.Atan2(vy, vx) * 180 / Math.PI;
+            double size = 1 - 0.35 * life;
+            drop.Stretch.ScaleX = size * (1 + Math.Min(2.2, speed / 260));   // streaks while fast, round as it slows
+            drop.Stretch.ScaleY = size;
+            drop.Shape.Opacity = life < 0.55 ? 1 : 1 - (life - 0.55) / 0.45;
         }
 
-        private static double EaseOutExpo(double t) => t == 1 ? 1 : 1 - Math.Pow(2, -10 * t);
-        private static double EaseInOutQuart(double t) => t < 0.5 ? 8 * t * t * t * t : 1 - Math.Pow(-2 * t + 2, 4) / 2;
-        private static double EaseOutQuint(double t) => 1 - Math.Pow(1 - t, 5);
+        private static double Progress(double t, double start, double duration) => Math.Clamp((t - start) / duration, 0, 1);
+        private static double EaseOut(double p) => 1 - Math.Pow(1 - p, 3);
+        private static double EaseOutBack(double p)
+        {
+            const double c1 = 1.70158, c3 = c1 + 1;
+            return p <= 0 ? 0 : 1 + c3 * Math.Pow(p - 1, 3) + c1 * Math.Pow(p - 1, 2);
+        }
+
+        private static Color Blend(Color a, Color b, double amount) => Color.FromRgb(
+            (byte)(a.R + (b.R - a.R) * amount), (byte)(a.G + (b.G - a.G) * amount), (byte)(a.B + (b.B - a.B) * amount));
+
         #endregion
     }
 }

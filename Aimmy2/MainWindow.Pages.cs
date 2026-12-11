@@ -1800,6 +1800,10 @@ namespace Whales2
                     "Finds NVIDIA's CUDA 12 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing",
                     when: () => !AppInfo.IsDirectML)
                 .AddAction("Check CUDA and cuDNN", "See where they are, or set them up for your GPU", OpenCudaSetup, when: () => !AppInfo.IsDirectML)
+                .AddAction("Switch build", AppInfo.IsDirectML
+                        ? "You have the DirectML build. Install the CUDA build (NVIDIA cards) of the latest release instead"
+                        : "You have the CUDA build. Install the DirectML build (any DirectX 12 card, no CUDA needed) of the latest release instead",
+                    () => _ = SwitchBuildAsync())
                 .AddAction("Save config", "Save your current settings as a config you can load later",
                     () => new ConfigSaver().ShowDialog())
                 .AddToggle("Debug Mode", "Debug mode", "Log extra details for troubleshooting",

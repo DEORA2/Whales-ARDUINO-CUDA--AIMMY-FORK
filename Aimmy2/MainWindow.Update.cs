@@ -25,7 +25,7 @@ namespace Whales2
         private StepOverlay? _updateUi;
         private StepOverlay Upd => _updateUi ??= new StepOverlay(this, () => (Panel)Content);
 
-        private bool _updateChecking, _updateCheckQuiet, _updateInstalling;
+        private bool _updateChecking, _updateCheckQuiet, _updateCheckFromStart, _updateCheckIsSwitch, _updateInstalling;
         private CancellationTokenSource? _updateCts;
         private string _updateChoice = AppInfo.Build;
         private readonly Dictionary<string, (Border card, Ellipse ring, Ellipse dot)> _updateCards = new();
@@ -36,11 +36,27 @@ namespace Whales2
             [ReleaseBuilds.DirectML] = "For any DirectX 12 graphics card: NVIDIA, AMD or Intel. Nothing extra to install.",
         };
 
+        /// <summary>Settings / About → Check for updates (<paramref name="quiet"/> false), and the check on start (quiet).</summary>
+        internal Task CheckForUpdatesAsync(bool quiet) => StartCheckAsync(isSwitch: false, quiet);
+
         /// <summary>
-        /// Settings / About → Check for updates (<paramref name="quiet"/> false), and the check on start (quiet:
-        /// says nothing unless there is an update).
+        /// Settings → Switch build (and the DirectML Engine screen): installs the other build (CUDA or DirectML) of the
+        /// latest release in place of this one, in the same window as updates.
         /// </summary>
-        internal async Task CheckForUpdatesAsync(bool quiet)
+        internal Task SwitchBuildAsync() => StartCheckAsync(isSwitch: true, quiet: false);
+
+        private static string OtherBuild => AppInfo.Build == ReleaseBuilds.Cuda ? ReleaseBuilds.DirectML : ReleaseBuilds.Cuda;
+
+        private static string CheckingText(bool isSwitch) => isSwitch
+            ? "Looking at the latest release on GitHub for the " + OtherBuild + " build…"
+            : "Looking at the latest release on GitHub…";
+
+        /// <summary>
+        /// One check of the latest release at a time. What it shows when it's done depends on the last request: an
+        /// update check or a switch, and whether anyone is waiting for it. Nobody is waiting for the check on start, or
+        /// for a check whose window was closed: those only speak up for an update, and never over a window that's open.
+        /// </summary>
+        private async Task StartCheckAsync(bool isSwitch, bool quiet)
         {
             if (_updateInstalling)
             {
@@ -49,18 +65,22 @@ namespace Whales2
             }
             if (_updateChecking)
             {
-                // A quiet check is running and the user asked: show this one instead of starting another
-                if (!quiet && _updateCheckQuiet)
+                // A check is already on its way: let it answer this request instead of starting another
+                if (!quiet)
                 {
                     _updateCheckQuiet = false;
-                    RenderUpdateChecking();
+                    _updateCheckFromStart = false;
+                    _updateCheckIsSwitch = isSwitch;
+                    RenderUpdateChecking(CheckingText(isSwitch));
                 }
                 return;
             }
 
             _updateChecking = true;
             _updateCheckQuiet = quiet;
-            if (!quiet) RenderUpdateChecking();
+            _updateCheckFromStart = quiet;
+            _updateCheckIsSwitch = isSwitch;
+            if (!quiet) RenderUpdateChecking(CheckingText(isSwitch));
 
             UpdateCheck result;
             try
@@ -77,41 +97,102 @@ namespace Whales2
                 _updateChecking = false;
             }
 
-            bool silent = _updateCheckQuiet;
+            if (result.Outcome == UpdateCheckOutcome.Failed)
+                LogManager.Log(LogManager.LogLevel.Warning, $"Couldn't check for updates: {result.Error}");
+            if (_updateInstalling) return;   // never replace an install that's under way
+
+            if (_updateCheckQuiet)
+            {
+                if (!_updateCheckIsSwitch && result.Outcome == UpdateCheckOutcome.Available && !Upd.IsOpen)
+                    RenderUpdateOffer(result, fromStart: _updateCheckFromStart);
+                return;
+            }
+            if (_updateCheckIsSwitch) ShowSwitchResult(result);
+            else ShowCheckResult(result);
+        }
+
+        private void ShowCheckResult(UpdateCheck result)
+        {
             switch (result.Outcome)
             {
                 case UpdateCheckOutcome.Available:
-                    RenderUpdateOffer(result, fromStart: silent);
+                    RenderUpdateOffer(result, fromStart: false);
                     break;
                 case UpdateCheckOutcome.UpToDate:
-                    if (!silent) RenderUpdateUpToDate(result);
+                    RenderUpdateUpToDate(result);
                     break;
                 case UpdateCheckOutcome.Newer:
-                    if (!silent) RenderUpdateNewer(result);
+                    RenderUpdateNewer(result);
                     break;
                 default:
-                    LogManager.Log(LogManager.LogLevel.Warning, $"Couldn't check for updates: {result.Error}");
-                    if (!silent)
-                    {
-                        Upd.Show();
-                        Upd.ClearRows();
-                        Upd.SetExtra(null);
-                        ShowUpdateError("Couldn't check for updates", result.Error ?? "Unknown error.",
-                            "Try again", () => _ = CheckForUpdatesAsync(quiet: false));
-                    }
+                    Upd.Show();
+                    Upd.ClearRows();
+                    Upd.SetExtra(null);
+                    ShowUpdateError("Couldn't check for updates", result.Error ?? "Unknown error.",
+                        "Try again", () => _ = CheckForUpdatesAsync(quiet: false));
                     break;
             }
         }
 
+        private void ShowSwitchResult(UpdateCheck result)
+        {
+            if (result.Outcome == UpdateCheckOutcome.Failed && result.Builds.Count == 0)
+            {
+                Upd.Show();
+                Upd.ClearRows();
+                ShowUpdateError("Couldn't look at the latest release", result.Error ?? "Unknown error.", "Try again", () => _ = SwitchBuildAsync());
+                return;
+            }
+            if (result.Builds.GetValueOrDefault(OtherBuild) == null)
+            {
+                Upd.Show();
+                Upd.ClearRows();
+                ShowUpdateError($"No {OtherBuild} build to switch to",
+                    $"The latest release ({result.LatestVersion}) doesn't have the {OtherBuild} build, so there's nothing to switch to yet.");
+                return;
+            }
+            RenderSwitchBuild(result);
+        }
+
         #region Screens
 
-        private void RenderUpdateChecking()
+        private void RenderSwitchBuild(UpdateCheck check)
+        {
+            string latest = (check.LatestVersion ?? "").TrimStart('v', 'V');
+            int comparison = UpdateManager.CompareVersions(AppInfo.Version, latest);
+            _updateChoice = OtherBuild;
+
+            Upd.Show();
+            Upd.SetBadge(OtherBuild == ReleaseBuilds.DirectML ? "DX12" : "CUDA", BadgeMode.Info);
+            Upd.Title = $"Switch to the {OtherBuild} build";
+            string what = comparison == 0
+                ? $"This installs the {OtherBuild} build of the same version in its place."
+                : comparison < 0
+                    ? $"This installs the {OtherBuild} build of v{latest}, the latest release, so it also updates you."
+                    : $"The latest release, v{latest}, is older than yours: this installs its {OtherBuild} build.";
+            Upd.Text = $"You have v{AppInfo.Version}, the {AppInfo.Build} build. {what} " +
+                       "Your models and settings are kept, and Whales restarts on its own when it's done.";
+            Upd.ClearRows();
+            Upd.SetExtra(BuildChoice(check, fromStart: false, lockInstalled: true));
+            Upd.SetBar(null);
+            RefreshUpdateChoice(check, fromStart: false);
+
+            var buttons = new List<(string, bool, Action)>
+            {
+                ($"Switch to {OtherBuild}", true, () => _ = RunUpdateAsync(check, OtherBuild, back: () => RenderSwitchBuild(check)))
+            };
+            if (check.ReleaseUrl is { } url) buttons.Add(("What's new", false, () => OpenUrl(url)));
+            buttons.Add(("Not now", false, CloseUpdateOverlay));
+            Upd.SetButtons(buttons.ToArray());
+        }
+
+        private void RenderUpdateChecking(string? text = null)
         {
             Upd.Show();
             Upd.SetOverall(0);
             Upd.SetBadge("", BadgeMode.Progress);
             Upd.Title = "Checking for updates";
-            Upd.Text = "Looking at the latest release on GitHub…";
+            Upd.Text = text ?? "Looking at the latest release on GitHub…";
             Upd.ClearRows();
             Upd.SetExtra(null);
             Upd.SetNote("", null);
@@ -169,14 +250,14 @@ namespace Whales2
             Upd.SetBar(null);
             RefreshUpdateChoice(check, fromStart);
 
-            var buttons = new List<(string, bool, Action)> { ("Update", true, () => _ = RunUpdateAsync(check)) };
+            var buttons = new List<(string, bool, Action)> { ("Update", true, () => _ = RunUpdateAsync(check, _updateChoice)) };
             if (check.ReleaseUrl is { } url) buttons.Add(("What's new", false, () => OpenUrl(url)));
             buttons.Add(("Not now", false, CloseUpdateOverlay));
             Upd.SetButtons(buttons.ToArray());
         }
 
-        /// <summary>The two build cards side by side.</summary>
-        private Grid BuildChoice(UpdateCheck check, bool fromStart)
+        /// <summary>The two build cards side by side. <paramref name="lockInstalled"/>: the installed build can't be picked (Switch build).</summary>
+        private Grid BuildChoice(UpdateCheck check, bool fromStart, bool lockInstalled = false)
         {
             _updateCards.Clear();
             var grid = new Grid();
@@ -190,7 +271,7 @@ namespace Whales2
                 {
                     _updateChoice = build;
                     RefreshUpdateChoice(check, fromStart);
-                });
+                }, locked: lockInstalled && build == AppInfo.Build);
                 Grid.SetColumn(card, column);
                 grid.Children.Add(card);
                 column += 2;
@@ -198,9 +279,9 @@ namespace Whales2
             return grid;
         }
 
-        private Button BuildCard(string build, BuildDownload? download, Action select)
+        private Button BuildCard(string build, BuildDownload? download, Action select, bool locked = false)
         {
-            bool available = download != null;
+            bool available = download != null && !locked;
             bool installed = build == AppInfo.Build;
 
             var ring = new Ellipse { Width = 18, Height = 18, StrokeThickness = 2, Stroke = Res<Brush>("UI.Box") };
@@ -236,7 +317,8 @@ namespace Whales2
             blurb.TextWrapping = TextWrapping.Wrap;
             blurb.Margin = new Thickness(0, 0, 0, 10);
 
-            string sizeText = download == null ? "Not in this release"
+            string sizeText = locked ? "You have this build"
+                : download == null ? "Not in this release"
                 : download.AppOnly ? $"{UpdateManager.FormatSize(download.Asset.Size)} download"
                 : $"{UpdateManager.FormatSize(download.Asset.Size)} download, whole build";
             var size = MakeSmall(sizeText, 12);
@@ -343,10 +425,13 @@ namespace Whales2
 
         #region Installing
 
-        private async Task RunUpdateAsync(UpdateCheck check)
+        /// <param name="build">The build to install, fixed when the button is clicked (a retry installs the same one).</param>
+        /// <param name="back">Where "Back" goes after a cancel or a space problem (the update offer by default).</param>
+        private async Task RunUpdateAsync(UpdateCheck check, string build, Action? back = null)
         {
             if (_updateInstalling) return;
-            var download = check.Builds.GetValueOrDefault(_updateChoice);
+            back ??= () => RenderUpdateOffer(check, fromStart: false);
+            var download = check.Builds.GetValueOrDefault(build);
             if (download == null) return;
             string latest = (check.LatestVersion ?? "").TrimStart('v', 'V');
             long size = download.Asset.Size;
@@ -358,7 +443,7 @@ namespace Whales2
                 Upd.ClearRows();
                 ShowUpdateError("Not enough free space",
                     $"The update needs about {UpdateManager.FormatSize(need)} free on the drive of your TEMP folder, and it has {UpdateManager.FormatSize(free)}. Free some space and try again.",
-                    "Back", () => RenderUpdateOffer(check, fromStart: false));
+                    "Back", back);
                 return;
             }
 
@@ -370,7 +455,10 @@ namespace Whales2
             Upd.SetExtra(null);
             Upd.SetOverall(0);
             Upd.SetBadge("0%", BadgeMode.Progress);
-            Upd.Title = $"Updating to Whales v{latest}";
+            int comparison = UpdateManager.CompareVersions(AppInfo.Version, latest);
+            Upd.Title = download.Build != AppInfo.Build
+                ? $"Switching to the {download.Build} build" + (comparison == 0 ? "" : $" of v{latest}")
+                : $"Updating to Whales v{latest}";
             Upd.Text = $"Getting the {download.Build} build. Whales closes and starts again on its own when it's done.";
             Upd.ClearRows();
             Upd.AddRow("download", "Download", UpdateManager.FormatSize(size), RowState.Waiting);
@@ -429,14 +517,14 @@ namespace Whales2
             {
                 _ = Task.Run(UpdateManager.CleanTemp);
                 Upd.SetRow(step, RowState.Failed, "Cancelled");
-                ShowUpdateError("Update cancelled", "Nothing was installed.", "Back", () => RenderUpdateOffer(check, fromStart: false));
+                ShowUpdateError("Update cancelled", "Nothing was installed.", "Back", back);
             }
             catch (Exception ex)
             {
                 _ = Task.Run(UpdateManager.CleanTemp);
                 Upd.SetRow(step, RowState.Failed, "Failed");
                 LogManager.Log(LogManager.LogLevel.Error, $"Update failed: {ex}");
-                ShowUpdateError("The update stopped", ex.Message + "\n\nNothing was installed.", "Try again", () => _ = RunUpdateAsync(check));
+                ShowUpdateError("The update stopped", ex.Message + "\n\nNothing was installed.", "Try again", () => _ = RunUpdateAsync(check, build, back));
             }
             finally
             {

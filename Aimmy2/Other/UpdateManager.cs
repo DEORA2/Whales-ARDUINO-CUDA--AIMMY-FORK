@@ -94,14 +94,15 @@ namespace Other
 
             string page = Uri.TryCreate(latest.PageUrl, UriKind.Absolute, out var url) && url.Host.EndsWith("github.com", StringComparison.OrdinalIgnoreCase)
                 ? latest.PageUrl : AppInfo.ReleaseUrl(latest.Tag);
-            int comparison = CompareVersions(currentVersion, latest.Tag);
-            if (comparison == 0) return new UpdateCheck(UpdateCheckOutcome.UpToDate, currentVersion, latest.Tag, page, none, null);
-            if (comparison > 0) return new UpdateCheck(UpdateCheckOutcome.Newer, currentVersion, latest.Tag, page, none, null);
-
             // An app-only zip only fits a folder that really has this build's ONNX Runtime (one that lost files to a
-            // failed update gets the full zip)
+            // failed update gets the full zip). Worked out for every outcome, so Switch build can use it too.
             string? ort = ReleaseBuilds.BuildInFolder(AppDir) == AppInfo.Build ? InstalledOrtVersion(AppDir) : null;
             var builds = ReleaseBuilds.All.ToDictionary(b => b, b => ReleaseBuilds.Choose(latest.Assets, b, AppInfo.Build, ort));
+
+            int comparison = CompareVersions(currentVersion, latest.Tag);
+            if (comparison == 0) return new UpdateCheck(UpdateCheckOutcome.UpToDate, currentVersion, latest.Tag, page, builds, null);
+            if (comparison > 0) return new UpdateCheck(UpdateCheckOutcome.Newer, currentVersion, latest.Tag, page, builds, null);
+
             if (builds.Values.All(b => b == null))
                 return new UpdateCheck(UpdateCheckOutcome.Failed, currentVersion, latest.Tag, page, none, $"Release {latest.Tag} has no download attached.");
             return new UpdateCheck(UpdateCheckOutcome.Available, currentVersion, latest.Tag, page, builds, null);

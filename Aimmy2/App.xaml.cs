@@ -1,6 +1,8 @@
 ﻿using Whales2.Theme;
 using Class;
+using System.IO;
 using System.Runtime.InteropServices;
+using Whales2.Other;
 using System.Windows;
 
 namespace Whales2
@@ -26,37 +28,78 @@ namespace Whales2
             // Initialize the application theme from saved settings
             InitializeTheme();
 
-            // Set shutdown mode to prevent app from closing when startup window closes
+            // Nothing may close the app while only the start-up window is open
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = StartAsync();
+        }
 
-#if DEBUG
-            var _mainWindow = new MainWindow();
-            MainWindow = _mainWindow;
-            _mainWindow.Show();
-            return;
-#endif
-            // code IS reachable, only in release though
+        /// <summary>
+        /// Plays the start-up animation (StartupWindow), then opens the main window. The animation stays on the
+        /// finished logo until the main window has drawn, then fades out. Without Windows' animation effects, or if
+        /// the animation fails, the main window opens straight away.
+        /// </summary>
+        private async Task StartAsync()
+        {
+            StartupWindow? splash = null;
             try
             {
-                // Create and show startup window
+                if (SystemParameters.ClientAreaAnimation)
+                {
+                    splash = new StartupWindow();
+                    // With StreamGuard on, the start-up window is hidden from screen capture like the rest of Whales
+                    if (SavedToggle("StreamGuard")) StreamGuardManager.ApplyStreamGuardToAllWindows(true);
+                    splash.Show();
+                    await splash.PlayIntroAsync();
+                }
+            }
+            catch
+            {
+                try { splash?.Close(); } catch { }
+                splash = null;
+            }
+
+            try
+            {
                 var mainWindow = new MainWindow();
                 MainWindow = mainWindow;
+                if (splash != null)
+                {
+                    var shown = splash;
+                    EventHandler? onRendered = null;
+                    onRendered = (_, _) =>
+                    {
+                        mainWindow.ContentRendered -= onRendered;
+                        shown.FadeOutAndClose();
+                    };
+                    mainWindow.ContentRendered += onRendered;
+                    // In case the main window never draws
+                    _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => shown.Dispatcher.BeginInvoke(new Action(shown.FadeOutAndClose)));
+                }
                 mainWindow.Show();
-
-                // Reset shutdown mode after startup window is shown
+#if !DEBUG
                 ShutdownMode = ShutdownMode.OnMainWindowClose;
+#endif
             }
             catch (Exception ex)
             {
-                // If startup window fails, launch main window directly
-                MessageBox.Show($"Startup animation failed: {ex.Message}\nLaunching main application...",
-                              "Whales AI", MessageBoxButton.OK, MessageBoxImage.Information);
+                try { splash?.Close(); } catch { }
+                MessageBox.Show($"Whales couldn't start: {ex.Message}", "Whales", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+            }
+        }
 
-                var mainWindow = new MainWindow();
-                MainWindow = mainWindow;
-                mainWindow.Show();
-
-                ShutdownMode = ShutdownMode.OnMainWindowClose;
+        /// <summary>A saved on/off setting (bin\toggles.cfg), read without creating the file; false if it can't be read.</summary>
+        private static bool SavedToggle(string key)
+        {
+            try
+            {
+                const string path = "bin\\toggles.cfg";
+                if (!File.Exists(path)) return false;
+                return Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(path)).Value<bool?>(key) == true;
+            }
+            catch
+            {
+                return false;
             }
         }
 
