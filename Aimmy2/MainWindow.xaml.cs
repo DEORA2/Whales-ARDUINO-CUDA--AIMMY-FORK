@@ -95,6 +95,9 @@ namespace Whales2
             {
                 SaveDictionary.EnsureDirectoriesExist();
 
+                // Before any model loads: put installed CUDA / cuDNN on this process's PATH if Windows can't find them
+                PrepareCudaOnStart();
+
                 // The model list must exist before FileManager starts (it fills the list and may load the last model)
                 _modelMenu = new ModelMenuControl();
                 _modelMenu.Initialize(this);
@@ -124,6 +127,12 @@ namespace Whales2
 
                 if (Dictionary.toggleState["Check For Updates On Start"])
                     _ = CheckForUpdatesOnStartAsync();
+
+                // The Engine chip opens the CUDA setup (and shows its progress while it runs hidden)
+                EngineChip.Cursor = Cursors.Hand;
+                EngineChip.ToolTip = "Engine running the loaded model. Click to check the CUDA setup";
+                EngineChip.MouseLeftButtonDown += (_, e) => { e.Handled = true; OpenCudaSetup(); };
+                _ = CudaSetupOnStartAsync();
             }
             catch (Exception ex)
             {
@@ -674,7 +683,8 @@ namespace Whales2
                 FpsText.Foreground = (Brush)FindResource("UI.TextDim");
 
             bool running = aiManager?.IsRunning == true;
-            ProviderText.Text = running ? Whales2.AILogic.AIManager.ExecutionProvider : "N/A";
+            ProviderText.Text = _cudaSetupRunning ? $"Setup {Math.Floor(_cudaOverall * 100)}%"
+                : running ? Whales2.AILogic.AIManager.ExecutionProvider : "N/A";
 
             var model = Dictionary.lastLoadedModel;
             bool hasModel = !string.IsNullOrEmpty(model) && model != "N/A";
@@ -871,7 +881,7 @@ namespace Whales2
             UpdateStatus();
 
             new NoticeBar(
-                $"[Emergency Stop Keybind] {(newState ? "Enabled" : "Disabled")} all AI features.",
+                $"Aim assist {(newState ? "on" : "off")}. Press {KeyName("Emergency Stop Keybind")} to turn it {(newState ? "off" : "on")} again.",
                 4000
             ).Show();
         }

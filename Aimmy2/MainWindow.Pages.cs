@@ -1771,7 +1771,7 @@ namespace Whales2
             var hotkeys = new CardBuilder(this, "Hotkeys", "Click a key, then press the new key or mouse button")
                 .AddKey("Aim Keybind", "Aim", "Hold to aim")
                 .AddKey("Second Aim Keybind", "Second aim", "Another key that also aims")
-                .AddKey("Emergency Stop Keybind", "Emergency stop", "Turns aim assist off instantly (press again to turn it back on)")
+                .AddKey("Emergency Stop Keybind", "Aim assist toggle", "Turns aim assist on or off each time you press it")
                 .AddKey("Dynamic FOV Keybind", "Dynamic FOV", "Hold to use the dynamic FOV size")
                 .AddKey("Model Switch Keybind", "Next model", "Loads the next model when model switching is on");
             left.Children.Add(hotkeys.Root);
@@ -1796,6 +1796,9 @@ namespace Whales2
                     t => uiManager.T_UITopMost = t)
                 .AddToggle("Check For Updates On Start", "Check for updates on start",
                     "Look for a new version on GitHub each time Whales opens. You're asked before anything is downloaded")
+                .AddToggle("Set Up CUDA On Start", "Set up CUDA on start",
+                    "Finds NVIDIA's CUDA 12 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing")
+                .AddAction("Check CUDA and cuDNN", "See where they are, or set them up for your GPU", OpenCudaSetup)
                 .AddAction("Save config", "Save your current settings as a config you can load later",
                     () => new ConfigSaver().ShowDialog())
                 .AddToggle("Debug Mode", "Debug mode", "Log extra details for troubleshooting",

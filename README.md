@@ -110,7 +110,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
 
 - **Windows 10 or 11, 64-bit.**
 - **[.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)** and the **[Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
-- **An NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** installed and on your `PATH`. Without them Whales still runs, but on the CPU, which is much slower.
+- **An NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** on your `PATH`. Whales checks for them when it opens: if they're installed but Windows can't find them, it adds them to your `PATH`; if they're missing, it offers to set them up for you (see **Set up CUDA on start** under [Settings](#settings)). Without them Whales still runs, but on the CPU, which is much slower.
 - **A mouse device** for aim assist to move your mouse:
   - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**, controlled over its **COM port**. Make and upload the sketch with the built-in **sketch builder** (Device → **Make a sketch for your board**).
   - Or the same **Arduino Leonardo** with a **Raw HID** sketch from the sketch builder, which Whales controls without a COM port (pick **Arduino (Raw HID)** on the Device page).
@@ -128,7 +128,7 @@ While you hold your aim key, Whales captures a square around your crosshair, run
    2. **Connect your mouse device:** on the Device page, or by clicking the port chip at the top right.
    3. **Turn on aim assist** with the switch, then hold your aim key (right mouse button by default).
 
-Press **Delete** at any time to stop everything. Press it again to turn aim assist back on.
+**Delete** toggles aim assist: press it to turn aim assist off, and again to turn it back on.
 
 From v2.5.6 on, Whales updates itself: it offers new releases when it starts, or when you click **Check for Updates** in Settings, and keeps your models and settings. When updating by hand, copy your old `bin` folder next to the new exe to keep them.
 
@@ -141,10 +141,10 @@ Options marked **(advanced)** only appear when **Show advanced** is switched on 
 | Item | What it does |
 |---|---|
 | **Sidebar pages** | Switch between pages. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through them. |
-| **Aim assist switch** (bottom of the sidebar) | The master switch, also shown on Home and Aim. Below it you see the model status, your aim key and your emergency stop key. |
+| **Aim assist switch** (bottom of the sidebar) | The master switch, also shown on Home and Aim. Below it you see the model status, your aim key and your aim assist toggle key. |
 | **Show advanced** | Shows or hides the advanced settings on every page. |
 | **FPS** | How many new screen frames the model checked in the last second. The model only runs when the screen has changed, so this can't go above your monitor's refresh rate (or your game's frame rate, if that's lower). It reads 0 while you aren't aiming. |
-| **Engine** | What is running the model: **CUDA** or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. |
+| **Engine** | What is running the model: **CUDA** or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. |
 | **Port chip** | Shows whether your mouse device is connected. With **Arduino** (COM port), click it to pick a port and connect or disconnect. With **Arduino (Raw HID)** or **RP2350**, it shows that board's status and clicking it opens the Device page. |
 
 ### Home
@@ -317,11 +317,13 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | Option | What it does |
 |---|---|
 | **Simple layout** | Shows only the main options on each page, in one centred column, with a quieter header and plainer page descriptions. Hidden in this layout: smoothing, the movement preview, prediction method and lead, Dynamic FOV, tracer start, overlay styling, capture method, Hide from recordings, the extra hotkeys, model switching and training data. Your values for hidden options still apply. Home has a one-click button to switch either way. |
-| **Hotkeys** | All keys in one place: **Aim**, **Second aim**, **Emergency stop** (default Delete: turns aim assist off instantly, press again to turn it back on), **Dynamic FOV** and **Next model**. Click a key, then press the new key or mouse button. |
+| **Hotkeys** | All keys in one place: **Aim**, **Second aim**, **Aim assist toggle** (default Delete: turns aim assist on or off each time you press it), **Dynamic FOV** and **Next model**. Click a key, then press the new key or mouse button. |
 | **Save training images** | Saves screenshots of detections while you play, to `bin\images`, for training your own models. |
 | **Auto-label images** | Also writes the detection boxes as YOLO label files to `bin\labels`. |
 | **Appearance** | The accent colour used across the app, including the logo. |
 | **Keep window on top** | Keeps the Whales window above other windows. |
+| **Set up CUDA on start** | On by default. When Whales opens it looks for the NVIDIA CUDA 12 and cuDNN 9 files the model needs. If they're installed but not on your `PATH` (so Windows can't find them), it adds their folders to your user `PATH`. If they're missing, it offers to set them up: it downloads NVIDIA's own files (about 1.4 GB: CUDA 12.9 runtime, cuBLAS and cuFFT, and cuDNN 9.21), checks them against NVIDIA's checksums, unpacks only the DLLs Whales needs into `%LOCALAPPDATA%\Whales\cuda12` and adds that to your user `PATH`. No installer windows and no admin rights; an interrupted download carries on where it stopped. Then it checks your GPU and moves the model onto CUDA. If your NVIDIA driver is too old for CUDA 12 (older than 528.33), it tells you to update it. |
+| **Check CUDA and cuDNN** | Shows where CUDA and cuDNN were found, sets them up if they're missing, switches a model that's still on the CPU to CUDA, or installs Whales' own copy. |
 | **Check for updates on start** | On by default. A few seconds after Whales opens, it checks this repository for a newer release. If there is one, it asks whether to download and install it (your models and settings are kept); otherwise it stays silent. |
 | **Save config** | Saves all your current settings as a `.cfg` file you can load later from the Models page. |
 | **Debug mode** (advanced) | Logs extra details, for troubleshooting. |
@@ -347,7 +349,7 @@ Everything is stored in a `bin` folder next to the exe:
 
 | Problem | Fix |
 |---|---|
-| **Engine shows CPU** | CUDA 12 or cuDNN 9 is missing or not on your `PATH`. Install both, then restart Whales. |
+| **Engine shows CPU** | CUDA 12 or cuDNN 9 is missing or not on your `PATH`. Click the **Engine** chip (or Settings → **Check CUDA and cuDNN**) and Whales sets them up for you. If it says your NVIDIA driver is too old, update the driver first. |
 | **The mouse doesn't move** | Check the Device page: is the device connected? Use **Send test move**. For Arduino, make sure no other program has the COM port open. |
 | **"Didn't answer the Raw HID handshake"** | The Leonardo is running the normal COM-port sketch. Pick **Arduino** (COM port), or upload a Raw HID sketch from the sketch builder (step 5, **Control over: Raw HID**) to use Raw HID. |
 | **FPS stays at 0** | No model is loaded, aim assist is off, or you aren't holding the aim key. |

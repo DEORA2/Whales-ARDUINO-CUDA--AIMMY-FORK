@@ -102,6 +102,9 @@ namespace Whales2.AILogic
 
         // Status readouts for the UI (read-only, sampled by MainWindow)
         public static string ExecutionProvider { get; private set; } = "N/A";
+
+        /// <summary>Why the last model load couldn't use CUDA (null when it did, or didn't try).</summary>
+        public static string? LastCudaError { get; private set; }
         private int _fpsFrames;
         private long _fpsWindowStart = Stopwatch.GetTimestamp();
         private long _lastFrameTimestamp;
@@ -361,7 +364,8 @@ namespace Whales2.AILogic
                 }
                 catch (Exception ex)
                 {
-                    Log(LogLevel.Warning, $"CUDA failed, falling back to CPU (is the CUDA 12 / cuDNN 9 runtime installed?): {ex.Message}", true, 6000);
+                    LastCudaError = ex.Message;
+                    Log(LogLevel.Warning, $"CUDA failed, falling back to CPU (CUDA 12 / cuDNN 9 missing? Click the Engine chip or Settings → Check CUDA and cuDNN to set them up): {ex.Message}", true, 6000);
                 }
             }
 
@@ -405,8 +409,20 @@ namespace Whales2.AILogic
         private Task LoadModelAsync(string modelPath)
         {
             using SessionOptions sessionOptions = CreateSessionOptions();
-            string provider;
+            string provider = "CPU";
             ExecutionProvider = "N/A";
+            LastCudaError = null;
+
+            // Load the chosen CUDA / cuDNN DLLs by full path first, so ONNX Runtime gets one matching set
+            try
+            {
+                var problems = Whales2.Other.CudaSetup.PrepareForSession();
+                if (problems.Count > 0) Log(LogLevel.Warning, $"CUDA DLLs: {string.Join("; ", problems)}");
+            }
+            catch (Exception ex)
+            {
+                Log(LogLevel.Warning, $"CUDA DLLs couldn't be prepared: {ex.Message}");
+            }
 
             // Only providers the loaded native onnxruntime.dll actually exports.
             // Trying to append an EP the build doesn't include throws
@@ -424,6 +440,13 @@ namespace Whales2.AILogic
                 provider = TryAppendBestProvider(sessionOptions, available);
                 SetCpuThreads(sessionOptions, provider);
                 _onnxModel = new InferenceSession(modelPath, sessionOptions);
+                if (_disposed)
+                {
+                    // This manager was replaced while the session was being created: don't keep it running
+                    _onnxModel.Dispose();
+                    _onnxModel = null;
+                    return Task.CompletedTask;
+                }
                 ExecutionProvider = provider; // only report a provider once the session actually started
 
                 // Validate the onnx model output shape (ensure model is OnnxV8)
@@ -444,10 +467,13 @@ namespace Whales2.AILogic
             }
             catch (Exception ex)
             {
+                if (provider == "CUDA") LastCudaError = ex.Message;
                 Log(LogLevel.Error, $"Error loading the model: {ex.Message}", true);
                 _onnxModel?.Dispose();
                 return Task.CompletedTask;
             }
+
+            if (_disposed) return Task.CompletedTask;
 
             // Begin the loop
             _isAiLoopRunning = true;
