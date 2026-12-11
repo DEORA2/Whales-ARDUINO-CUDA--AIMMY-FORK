@@ -1,4 +1,5 @@
-import { SITE } from "./config.js";
+// ?v= changes whenever config.js gains settings site.js needs (Cloudflare lets browsers keep JS for 4 hours)
+import { SITE } from "./config.js?v=263";
 
 document.documentElement.classList.add("js");
 
@@ -334,7 +335,7 @@ function applyLatest(latest) {
 
   const full = latest.assets.find((a) => SITE.fullAssetPattern.test(a.name));
   const app = latest.assets.find((a) => SITE.appOnlyAssetPattern.test(a.name));
-  const dml = latest.assets.find((a) => SITE.directmlAssetPattern.test(a.name));
+  const dml = SITE.directmlAssetPattern ? latest.assets.find((a) => SITE.directmlAssetPattern.test(a.name)) : null;
 
   const fill = (asset, prefix) => {
     if (!asset) return;
