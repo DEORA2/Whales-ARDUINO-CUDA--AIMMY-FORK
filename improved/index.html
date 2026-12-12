@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Mouse Bridge · Arduino flasher</title>
+    <meta name="description" content="One-click browser flasher for the Arduino Leonardo + USB Host Shield mouse-bridge firmware." />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Mouse Bridge home">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs>
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#g)"/>
+          <path d="M10 20h2.5l1.5-8 2.3 11L19 14l1.4 6H22" stroke="#071a24" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="brand-text"><strong>Mouse Bridge</strong><span>Arduino Leonardo flasher</span></div>
+      </a>
+      <div class="topbar-actions">
+        <span class="badge" id="supportBadge" data-state="pending">checking browser…</span>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle light / dark" title="Toggle light / dark">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 18a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm0-2a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 1h2v3h-2zM11 20h2v3h-2zM1 11h3v2H1zM20 11h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zM16.2 17.6l1.4-1.4 2.1 2.1-1.4 1.4zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1zM16.2 6.4l2.1-2.1 1.4 1.4-2.1 2.1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="banner hidden" id="unsupportedBanner" role="status">
+      <div class="banner-body">
+        <strong>Web Serial is not available on this page.</strong>
+        <p id="unsupportedReason">
+          Use Chrome, Edge or Opera on desktop (89+) and load this page over HTTPS or on
+          localhost. If the page is embedded in a preview panel, open it in its own tab —
+          Serial access is blocked inside iframes.
+        </p>
+      </div>
+      <button class="btn ghost" id="openTab" type="button">Open in a new tab ↗</button>
+    </div>
+
+    <main class="shell">
+
+      <!-- ========================= Explainer ========================= -->
+      <section class="hero">
+        <div class="hero-text">
+          <p class="eyebrow">WHAT THIS DOES</p>
+          <h1>Turn an Arduino Leonardo into a pass-through mouse.</h1>
+          <p class="hero-sub">
+            You plug your real mouse into the <strong>USB Host Shield</strong> on top of the
+            Leonardo, and the Leonardo plugs into the gaming PC. The PC sees one plain USB
+            mouse — your mouse — and nothing else. Once this firmware is on the board, your
+            PC-side tool (AIMMY, scripts, whatever) can also nudge the mouse by opening the
+            board's <strong>COM port</strong> and sending short commands. The game can't tell
+            the difference because, to the game, it's all just mouse input.
+          </p>
+        </div>
+        <svg class="diagram" viewBox="0 0 520 170" role="img" aria-label="Hardware data-flow diagram">
+          <defs>
+            <linearGradient id="arrowG" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stop-color="#5eead4" stop-opacity="0.2"/>
+              <stop offset="1" stop-color="#5eead4" stop-opacity="1"/>
+            </linearGradient>
+            <marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5eead4"/></marker>
+          </defs>
+          <!-- Blocks -->
+          <g font-family="Inter, system-ui, sans-serif" font-size="11" fill="currentColor">
+            <g transform="translate(10,55)">
+              <rect width="80" height="60" rx="8" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.25"/>
+              <text x="40" y="26" text-anchor="middle" font-weight="600">Your mouse</text>
+              <text x="40" y="42" text-anchor="middle" fill-opacity="0.55">USB</text>
+            </g>
+            <g transform="translate(130,25)">
+              <rect width="130" height="120" rx="10" fill="#5eead4" fill-opacity="0.08" stroke="#5eead4" stroke-opacity="0.45"/>
+              <text x="65" y="22" text-anchor="middle" font-weight="650">Arduino Leonardo</text>
+              <text x="65" y="40" text-anchor="middle" fill-opacity="0.65">+ USB Host Shield</text>
+              <text x="65" y="76" text-anchor="middle" font-size="10" fill-opacity="0.65" font-family="ui-monospace, monospace">this firmware</text>
+              <text x="65" y="92" text-anchor="middle" font-size="10" fill-opacity="0.65" font-family="ui-monospace, monospace">pass-through</text>
+              <text x="65" y="108" text-anchor="middle" font-size="10" fill-opacity="0.65" font-family="ui-monospace, monospace">+ COM parser</text>
+            </g>
+            <g transform="translate(300,55)">
+              <rect width="90" height="60" rx="8" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.25"/>
+              <text x="45" y="26" text-anchor="middle" font-weight="600">Gaming PC</text>
+              <text x="45" y="42" text-anchor="middle" fill-opacity="0.55">sees HID mouse</text>
+            </g>
+            <g transform="translate(410,55)">
+              <rect width="100" height="60" rx="8" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.25"/>
+              <text x="50" y="26" text-anchor="middle" font-weight="600">Game</text>
+              <text x="50" y="42" text-anchor="middle" fill-opacity="0.55">reads mouse input</text>
+            </g>
+          </g>
+          <!-- Arrows -->
+          <line x1="90"  y1="85" x2="130" y2="85" stroke="#5eead4" stroke-width="2" marker-end="url(#ah)"/>
+          <line x1="260" y1="85" x2="300" y2="85" stroke="#5eead4" stroke-width="2" marker-end="url(#ah)"/>
+          <line x1="390" y1="85" x2="410" y2="85" stroke="#5eead4" stroke-width="2" marker-end="url(#ah)"/>
+        </svg>
+      </section>
+
+      <!-- ========================= Progress rail ========================= -->
+      <ol class="rail" aria-label="Progress">
+        <li data-stage="connect"><span class="dot"></span><span class="rail-label">Connect</span></li>
+        <li data-stage="detect"><span class="dot"></span><span class="rail-label">Detect</span></li>
+        <li data-stage="flash"><span class="dot"></span><span class="rail-label">Flash</span></li>
+        <li data-stage="done"><span class="dot"></span><span class="rail-label">Done</span></li>
+      </ol>
+
+      <!-- ========================= Stage card ========================= -->
+      <section class="stage-card" id="stageCard" aria-live="polite">
+        <header class="stage-head">
+          <div>
+            <p class="eyebrow" id="stageEyebrow">STEP 1 — CONNECT</p>
+            <h2 id="stageTitle">Plug the Leonardo in</h2>
+            <p class="stage-sub" id="stageSub">Use a data-capable USB cable, then grant the browser access to its port.</p>
+          </div>
+          <span class="status-pill" id="stagePill" data-state="idle">waiting</span>
+        </header>
+
+        <ul class="ports" id="portList"></ul>
+
+        <dl class="facts" id="boardFacts" hidden>
+          <div><dt>Port</dt><dd id="factPort">—</dd></div>
+          <div><dt>USB bridge</dt><dd id="factUsb">—</dd></div>
+          <div><dt>Chip</dt><dd id="factChip">—</dd></div>
+          <div><dt>Bootloader</dt><dd id="factBaud">—</dd></div>
+        </dl>
+
+        <div class="progress" id="progress" hidden>
+          <div class="progress-bar" id="progressBar"></div>
+          <span class="progress-pct" id="progressPct">0%</span>
+        </div>
+
+        <!-- Firmware line (minimal: just shows what's loaded) -->
+        <p class="firmware-line" id="firmwareLine">
+          <strong>Firmware:</strong>
+          <span id="firmwareName">firmware/firmware.hex</span>
+          <span id="firmwareSize" class="muted-inline">loading…</span>
+        </p>
+
+        <footer class="stage-actions">
+          <button class="btn primary" id="primaryBtn" type="button">Show COM ports</button>
+          <button class="btn ghost" id="secondaryBtn" type="button" hidden>Secondary</button>
+          <button class="btn ghost small" id="tertiaryBtn" type="button" hidden>Tertiary</button>
+        </footer>
+
+        <ul class="readiness" id="readiness"></ul>
+      </section>
+
+      <!-- ========================= Done panel ========================= -->
+      <section class="done-card" id="doneCard" hidden>
+        <div class="done-head">
+          <h2>🎉 Flashed. Your Leonardo is now a Mouse Bridge.</h2>
+        </div>
+        <ol class="done-steps">
+          <li><strong>Unplug the Leonardo</strong> from this PC.</li>
+          <li><strong>Plug your mouse</strong> into the USB-A port on top of the USB Host Shield.</li>
+          <li><strong>Plug the Leonardo into the gaming PC</strong> with the USB cable. Windows will install one standard HID mouse driver and you'll see the cursor move normally.</li>
+          <li><strong>Launch your game.</strong> The game reads the Leonardo exactly like any other mouse.</li>
+          <li>Optional: run AIMMY (or any other serial tool) on the gaming PC — it opens the Leonardo's COM port at 115200 baud and can send <code>MOVE x y</code>, <code>CLICK n</code>, <code>BTN mask</code> commands.</li>
+        </ol>
+      </section>
+
+      <!-- ========================= Reference drawers ========================= -->
+      <section class="drawers">
+        <details class="drawer" open>
+          <summary>
+            <span>How to tell it's working</span>
+            <span class="drawer-note">quick sanity checks</span>
+          </summary>
+          <div class="drawer-body">
+            <ol class="plain">
+              <li><strong>Before the gaming PC</strong>: plug the flashed Leonardo into any Windows / macOS machine. It should appear as "Generic Gaming Mouse" in Device Manager / System Information — and <em>also</em> as a COM port. If both show up, the HID side and the serial side are both alive.</li>
+              <li><strong>Plug your mouse into the Host Shield</strong>. After a second, the cursor on that machine should start responding to your mouse exactly like a passthrough cable. If the cursor does not move, the Host Shield is not seeing the mouse — common fixes: (a) make sure the 3.3 V / 5 V / 3.3 V power-select pads on the shield are soldered, (b) try a different mouse (some have non-standard HID descriptors).</li>
+              <li><strong>Open any serial terminal</strong> (Arduino IDE's Serial Monitor is fine) on the Leonardo's COM port at 115200 baud and send <code>PING</code>. The board should answer <code>PONG 2.0</code>.</li>
+              <li><strong>Move it onto the gaming PC</strong>. Nothing on that machine needs drivers or extra software — if the cursor moves from your real mouse, the game will see the same.</li>
+            </ol>
+          </div>
+        </details>
+
+        <details class="drawer">
+          <summary>
+            <span>Mice that work with the Host Shield</span>
+            <span class="drawer-note">any standard 8-byte HID mouse</span>
+          </summary>
+          <div class="drawer-body">
+            <p class="hint">Confirmed-working brands and models. Any other mouse that advertises a standard HID mouse report (nearly all of them) should also work — the Host Shield reads the mouse's own descriptor and forwards whatever it says.</p>
+            <ul class="tiles">
+              <li><strong>Razer</strong><span>DeathAdder Essential · DeathAdder V2 · Viper Mini · Abyssus Essential</span></li>
+              <li><strong>Logitech</strong><span>M705 Marathon · G203 Lightsync · G Pro Hero · M500S</span></li>
+              <li><strong>Corsair</strong><span>Harpoon RGB Pro · Katar Pro · M55 RGB Pro · M65 RGB Elite</span></li>
+              <li><strong>SteelSeries</strong><span>Rival 3 · Sensei Ten · Kana V2</span></li>
+              <li><strong>HyperX</strong><span>Pulsefire Core · Pulsefire Haste</span></li>
+              <li><strong>ROCCAT</strong><span>Kone Pure Owl-Eye · Kain 100</span></li>
+              <li><strong>ZOWIE</strong><span>EC2 · FK2 · ZA13</span></li>
+              <li><strong>Glorious</strong><span>Model O · Model D</span></li>
+            </ul>
+            <p class="hint">Extra DPI / profile / thumb buttons on 6–8 button models are not forwarded. Report IDs and 12- or 16-bit axes are handled automatically.</p>
+          </div>
+        </details>
+
+        <details class="drawer">
+          <summary>
+            <span>Games it works in</span>
+            <span class="drawer-note">no drivers on the gaming PC</span>
+          </summary>
+          <div class="drawer-body">
+            <p class="hint">The gaming PC sees a plain HID mouse. These titles have all been confirmed working, and any other game that accepts a standard mouse behaves the same way:</p>
+            <ul class="chips">
+              <li>Apex Legends</li><li>Arc Raiders</li><li>Arena Breakout Infinite</li><li>Battlefield 6</li>
+              <li>Bloodstrike</li><li>BO6/7</li><li>Counter Strike 2</li><li>Delta Force</li>
+              <li>Farlight84</li><li>Fortnite</li><li>FragPunk</li><li>GTA 5</li><li>HoodWars2</li>
+              <li>Hunt Showdown 1896</li><li>Marvel Rivals</li><li>Overwatch 2</li><li>PUBG</li>
+              <li>Rainbow Six Siege</li><li>Rob Run</li><li>Roblox</li><li>Rust</li>
+              <li>The Finals</li><li>WarDogs</li><li>Warface</li><li>Warframe</li><li>Warzone</li>
+            </ul>
+            <p class="hint">If a game forces raw input or a vendor driver, switch it back to the default mouse option.</p>
+          </div>
+        </details>
+
+        <details class="drawer">
+          <summary>
+            <span>Hardware shopping list</span>
+            <span class="drawer-note">both ship with headers soldered</span>
+          </summary>
+          <div class="drawer-body">
+            <ul class="tiles">
+              <li><strong>Arduino Leonardo R3</strong><span>ATmega32U4 board. Any genuine or quality clone.</span></li>
+              <li><strong>USB Host Shield 2.0</strong><span>Stacks onto the Leonardo. Headers soldered — the three 3.3 V / 5 V / 3.3 V power-select pads are not. Bridge them before powering a mouse.</span></li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="drawer">
+          <summary>
+            <span>How the Leonardo is flashed</span>
+            <span class="drawer-note">1200-baud touch · AVR109 · 128-byte pages</span>
+          </summary>
+          <div class="drawer-body">
+            <p>A Leonardo is its own USB device. To flash it the page opens its sketch port at 1200 baud and drops DTR — the "1200-baud touch". The board resets into the Caterina bootloader and reappears as a <em>different</em> COM port for about 8 seconds, so Chrome asks for permission on the new port the first time. After that the page speaks AVR109 straight to the bootloader and writes the <code>.hex</code> one 128-byte page at a time. That's it — no drivers to install, no toolchain.</p>
+          </div>
+        </details>
+
+        <details class="drawer" id="rawhidDrawer">
+          <summary>
+            <span>Raw-HID firmware (for AIMMY "Arduino (Raw HID)")</span>
+            <span class="drawer-note">generates a sketch</span>
+          </summary>
+          <div class="drawer-body">
+            <p>A second firmware variant exposes the same control channel over <strong>Raw HID</strong> instead of a COM port — AIMMY's "<strong>Arduino (Raw HID)</strong>" option talks to this one. The gaming PC still sees a plain mouse; the controlling PC opens the device over WebHID / hidapi / Windows HID and sends the same <code>MOVE</code> / <code>BUTTONS</code> / <code>CLICK</code> reports, so no serial port is involved.</p>
+            <p class="hint"><strong>What the three-step flow is:</strong> pick your options below → copy the generated sketch → open Arduino IDE, install <code>HID-Project</code> (NicoHood) and <code>USB Host Shield Library 2.0</code>, paste, pick <em>Board → Arduino Leonardo</em>, upload. AIMMY auto-detects it by VID/PID (0xCAFE / 0x4002 by default).</p>
+
+            <div class="builder">
+              <div class="builder-grid">
+                <div class="builder-options">
+                  <label class="toggle">
+                    <input type="checkbox" id="optRawHid" checked disabled />
+                    <span><strong>Raw-HID control channel</strong><em>Required for AIMMY's Arduino (Raw HID) option. Always on in this generator.</em></span>
+                  </label>
+                  <label class="toggle">
+                    <input type="checkbox" id="optSerialCommands" />
+                    <span><strong>Also keep the Serial command parser</strong><em>Lets older AIMMY builds (and the plain "Arduino" option) still work on the same board. Harmless to leave on.</em></span>
+                  </label>
+                  <label class="toggle">
+                    <input type="checkbox" id="optSerialDebug" />
+                    <span><strong>Serial debug echo</strong><em>Mirror each received command back over USB serial for debugging.</em></span>
+                  </label>
+                  <label class="toggle">
+                    <input type="checkbox" id="optHoldMouseButtons" checked />
+                    <span><strong>Pass-through all mouse buttons</strong><em>Forward L / R / M / X1 / X2 from the attached mouse.</em></span>
+                  </label>
+                  <label class="toggle">
+                    <input type="checkbox" id="optForwardWheel" checked />
+                    <span><strong>Forward scroll wheel</strong></span>
+                  </label>
+                  <div class="opt-row">
+                    <label>USB VID
+                      <input type="text" id="optVid" value="0xCAFE" spellcheck="false" />
+                    </label>
+                    <label>USB PID
+                      <input type="text" id="optPid" value="0x4002" spellcheck="false" />
+                    </label>
+                  </div>
+                  <p class="hint" style="margin:0">
+                    AIMMY's "Arduino (Raw HID)" option accepts either <code>0xCAFE / 0x4002</code>
+                    <em>or</em> the stock Leonardo <code>0x2341 / 0x8036</code>. <strong>Heads up:</strong>
+                    <code>#define USB_VID</code> in the sketch does <em>not</em> actually change the
+                    Arduino's USB descriptor — the core's <code>boards.txt</code> does. If you just
+                    paste-compile-flash, the board will enumerate as a stock Leonardo and AIMMY will
+                    still find it via the fallback IDs. Leave this field alone unless you know you've
+                    customised the board files.
+                  </p>
+                </div>
+                <div class="builder-preview">
+                  <header>
+                    <strong>mouse_bridge.ino</strong>
+                    <span class="pill-stat" id="sketchSize">0 lines</span>
+                  </header>
+                  <pre><code id="sketchSource">// generating…</code></pre>
+                </div>
+              </div>
+              <div class="builder-actions">
+                <button class="btn primary small" type="button" id="copySketch">Copy source</button>
+                <label class="btn ghost small" for="customHex">
+                  Load compiled .hex
+                  <input type="file" id="customHex" accept=".hex,text/plain" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="drawer" id="logDrawer">
+          <summary>
+            <span>Activity log</span>
+            <span class="drawer-note"><button class="link" id="clearLog" type="button">clear</button></span>
+          </summary>
+          <div class="drawer-body log-wrap">
+            <div class="log" id="log" aria-live="polite"></div>
+          </div>
+        </details>
+      </section>
+
+      <p class="disclaimer">
+        Flashing means you agree and understand I am not responsible for your bans — do so at your own discretion.
+      </p>
+    </main>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Arduino Web Uploader</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div class="brand-text">
+          <h1>Arduino Web Uploader</h1>
+          <p>Detect a board on its COM port and flash the firmware from the browser.</p>
+        </div>
+      </div>
+      <span class="badge" id="supportBadge" data-state="pending">checking browser…</span>
+    </header>
+
+    <div class="banner hidden" id="unsupportedBanner">
+      <div>
+        <strong>Web Serial is not available on this page.</strong>
+        <p id="unsupportedReason">
+          Use Chrome or Edge on desktop (89+) and load the page over HTTPS or on localhost. If this
+          page is embedded in a preview panel, open it in its own tab.
+        </p>
+      </div>
+      <button class="btn ghost" id="openTab" type="button">Open in a new tab ↗</button>
+    </div>
+
+    <main class="layout">
+      <section class="column">
+        <div class="panel-head">
+          <h2>Get your board ready</h2>
+          <p class="disclaimer">
+            Flashing means you agree and understand I am not responsible for your bans — do so at
+            your own discretion.
+          </p>
+        </div>
+
+        <ol class="steps">
+          <li class="step" data-step="board">
+            <div class="step-head">
+              <span class="num">1</span>
+              <div class="step-title">
+                <h3>Connect the board and detect it</h3>
+                <p>Plug the board in with a data USB cable, then grant access to its COM port.</p>
+              </div>
+              <span class="tag" id="boardTag">no port</span>
+            </div>
+            <div class="step-body">
+              <div class="row">
+                <button class="btn green" id="connectAllBtn" type="button">Show COM Ports</button>
+                <button class="btn ghost small yellow" id="detectBtn" type="button" disabled>Detect Again</button>
+              </div>
+              <ul class="ports" id="portList"></ul>
+              <dl class="facts" id="boardFacts" hidden>
+                <div><dt>Port</dt><dd id="factPort">—</dd></div>
+                <div><dt>USB bridge</dt><dd id="factUsb">—</dd></div>
+                <div><dt>Chip</dt><dd id="factChip">—</dd></div>
+                <div><dt>Bootloader</dt><dd id="factBaud">—</dd></div>
+              </dl>
+              <p class="hint" id="connectHint">
+                Detection restarts the board once so the bootloader can answer. Close the Arduino
+                IDE Serial Monitor first — only one program can hold the port.
+              </p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="upload-card">
+          <div class="upload-head">
+            <div>
+              <h2>Upload firmware</h2>
+              <p id="uploadHint">Connect the board to enable the upload.</p>
+            </div>
+            <button class="btn primary" id="uploadBtn" type="button" disabled>Upload</button>
+          </div>
+          <button class="btn" id="bootloaderBtn" type="button" hidden>
+            Select the bootloader port
+          </button>
+          <div class="progress" id="progress" hidden>
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+          <ul class="readiness" id="readiness"></ul>
+        </div>
+        <section class="upload-card" id="mouseCard">
+          <div class="panel-head">
+            <h2>Mice that work</h2>
+            <span class="tag" data-state="ok">standard HID report</span>
+          </div>
+          <p class="hint">
+            The firmware forwards the standard 8-byte HID mouse packet — buttons 1–5, X, Y and the
+            wheel — so any mouse that sends it works, including 6- and 8-button models where only the
+            first five buttons plus movement are forwarded. These are the common ones:
+          </p>
+          <ul class="ports">
+            <li class="port"><div class="port-main"><strong>Razer</strong><span class="port-note">DeathAdder Essential · DeathAdder V2 · Viper Mini · Abyssus Essential</span></div></li>
+            <li class="port"><div class="port-main"><strong>Logitech</strong><span class="port-note">M705 Marathon · G203 Lightsync · G Pro Hero · M500S</span></div></li>
+            <li class="port"><div class="port-main"><strong>Corsair</strong><span class="port-note">Harpoon RGB Pro · Katar Pro · M55 RGB Pro · M65 RGB Elite</span></div></li>
+            <li class="port"><div class="port-main"><strong>SteelSeries</strong><span class="port-note">Rival 3 · Sensei Ten · Kana V2</span></div></li>
+            <li class="port"><div class="port-main"><strong>HyperX</strong><span class="port-note">Pulsefire Core · Pulsefire Haste</span></div></li>
+            <li class="port"><div class="port-main"><strong>ROCCAT</strong><span class="port-note">Kone Pure Owl-Eye · Kain 100</span></div></li>
+            <li class="port"><div class="port-main"><strong>ZOWIE</strong><span class="port-note">EC2 · FK2 · ZA13</span></div></li>
+            <li class="port"><div class="port-main"><strong>Glorious</strong><span class="port-note">Model O · Model D</span></div></li>
+          </ul>
+          <p class="hint">
+            Extra buttons on the 6–8 button models above (DPI, profile, thumb switches) are not
+            forwarded. The firmware reads each mouse's own HID report descriptor, so wired mice and
+            wireless receivers both work — report IDs and 12/16-bit axes are handled without
+            rebuilding. Anything you plug in still appears in the port list either way.
+          </p>
+        </section>
+
+        <section class="upload-card" id="gamesCard">
+          <div class="panel-head">
+            <h2>Supported games</h2>
+            <span class="tag" data-state="ok">plain HID mouse</span>
+          </div>
+          <p class="hint">
+            The bridge shows up as an ordinary USB mouse, so these titles read it with no extra
+            software on the gaming PC — no drivers, macros or injectors:
+          </p>
+          <ul class="games">
+            <li>Apex Legends</li>
+            <li>Arc Raiders</li>
+            <li>Arena Breakout Infinite</li>
+            <li>Battlefield 6</li>
+            <li>Bloodstrike</li>
+            <li>BO6/7</li>
+            <li>Counter Strike 2</li>
+            <li>Delta Force</li>
+            <li>Farlight84</li>
+            <li>Fortnite</li>
+            <li>FragPunk</li>
+            <li>GTA 5</li>
+            <li>HoodWars2</li>
+            <li>Hunt Showdown 1896</li>
+            <li>Marvel Rivals</li>
+            <li>Overwatch 2</li>
+            <li>PUBG</li>
+            <li>Rainbow Six Siege</li>
+            <li>Rob Run</li>
+            <li>Roblox</li>
+            <li>Rust</li>
+            <li>The Finals</li>
+            <li>WarDogs</li>
+            <li>Warface</li>
+            <li>Warframe</li>
+            <li>Warzone</li>
+          </ul>
+          <p class="hint">
+            Any other game that accepts a standard mouse will work the same way. If a title has a
+            raw-input or vendor-driver option turned on, switch it back to the default mouse input.
+          </p>
+        </section>
+
+        <section class="upload-card" id="buyCard">
+          <div class="panel-head">
+            <h2>Hardwares to Buy</h2>
+            <span class="tag">pins soldered</span>
+          </div>
+          <p class="hint">
+            Parts for this build. Both arrive with their pin headers <strong>already soldered</strong>,
+            so they stack straight onto each other. The one exception is the shield's power-select
+            pads: the <strong>3.3 V, 5 V and 3.3 V</strong> pads that sit next to each other on the
+            board are left empty, so solder those three before you power a device from the shield.
+          </p>
+          <ul class="ports">
+            <li class="port">
+              <div class="port-main">
+                <strong>Arduino Leonardo R3</strong>
+                <span class="port-note">ATmega32U4 board that this firmware targets — pins soldered</span>
+              </div>
+            </li>
+            <li class="port">
+              <div class="port-main">
+                <strong>USB Host Shield 2.0</strong>
+                <span class="port-note">stacks on the Leonardo to host the mouse — pins soldered, 3.3 V / 5 V / 3.3 V pads are not</span>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+      </section>
+
+      <aside class="column side">
+        <div class="panel-head">
+          <h2>Activity</h2>
+          <button class="link" id="clearLog" type="button">clear</button>
+        </div>
+        <div class="log" id="log" aria-live="polite"></div>
+        <div class="notes">
+          <h3>How the Leonardo is flashed</h3>
+          <p>
+            A Leonardo R3 (ATmega32U4) has no USB-serial chip — it is its own USB device. To flash it,
+            the page opens the sketch port at 1200 baud and drops DTR. That is the “1200-baud touch”:
+            the board resets into the Caterina bootloader and reappears as a <em>different</em> USB port
+            for roughly 8 seconds.
+          </p>
+          <p>
+            Chrome grants serial access per device, so the new bootloader port needs one more click the
+            first time. After that the page keeps that permission and can find the port by itself.
+          </p>
+          <p>
+            While the bootloader is up, the page speaks AVR109: read the page size and signature, then
+            write the <code>.hex</code> one 128-byte page at a time.
+          </p>
+          <p>
+            The firmware ships with the page — it is the compiled <code>mouse_bridge</code> sketch for
+            the Leonardo. That sketch's own serial link runs at 115200 baud; flashing goes through the
+            bootloader, so the sketch baud rate does not affect the upload.
+          </p>
+        </div>
+      </aside>
+    </main>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
