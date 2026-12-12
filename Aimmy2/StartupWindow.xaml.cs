@@ -1,4 +1,5 @@
 ﻿using Whales2.Theme;
+using Whales2.UILibrary;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,7 +28,7 @@ namespace Whales2
 
         // The logo is drawn on a 24x24 grid (Visuality/Resources.xaml: Logo.Lines, Logo.Tail); one unit is this many px
         private const double Unit = 9;
-        private const double RingRadius = 8.2, LineWidth = 1.8;
+        private const double RingRadius = LogoMotion.RingRadius, LineWidth = LogoMotion.LineWidth;
         private static readonly Point Center = new(260, 236);   // where the crosshair centre (12,12) sits
         private static readonly double[] TrailStrength = { 0.34, 0.2, 0.1 };
 
@@ -232,13 +233,9 @@ namespace Whales2
             frame.Children.Add(_ring);
 
             // Ticks: top, right, bottom, left (Logo.Lines)
-            var ticks = new (Point a, Point b, Vector outward)[]
-            {
-                (new Point(12, 1.8), new Point(12, 5), new Vector(0, -1)),
-                (new Point(19, 12), new Point(22.2, 12), new Vector(1, 0)),
-                (new Point(12, 19), new Point(12, 22.2), new Vector(0, 1)),
-                (new Point(1.8, 12), new Point(5, 12), new Vector(-1, 0)),
-            };
+            var ticks = LogoMotion.Ticks
+                .Select(t => (a: new Point(t.X1, t.Y1), b: new Point(t.X2, t.Y2), outward: new Vector(t.OutX, t.OutY)))
+                .ToArray();
             for (int i = 0; i < ticks.Length; i++)
             {
                 var move = new TranslateTransform();
@@ -336,13 +333,8 @@ namespace Whales2
             if (since >= 0)
             {
                 // Landing: the tail squashes and springs back, the frame pulses
-                double wobble = Math.Exp(-8 * since) * Math.Cos(16 * since);
-                _tail.Scale.ScaleX = 1 + 0.14 * wobble;
-                _tail.Scale.ScaleY = 1 - 0.2 * wobble;
-                _tail.Move.X = 0;
-                _tail.Move.Y = 0.6 * Math.Exp(-6 * since) * Math.Sin(12 * since);
-                _tail.Turn.Angle = 0;
-                double pulse = 1 + 0.1 * Math.Exp(-7 * since) * Math.Sin(13 * since);
+                Apply(_tail, LogoMotion.Landing(since));
+                double pulse = LogoMotion.LandingPulse(since);
                 _pulse.ScaleX = _pulse.ScaleY = pulse;
 
                 // Splash: flash, ripples, droplets
@@ -386,15 +378,17 @@ namespace Whales2
                 return;
             }
             double u = Progress(t, SwoopStart, Impact - SwoopStart);
-            double e = Math.Pow(u, 2.1);   // accelerates into the water
-            var p0 = new Vector(11, -21);
-            var control = new Vector(-9, -13);
-            var p = (1 - e) * (1 - e) * p0 + 2 * (1 - e) * e * control;   // end point is (0,0)
-            pose.Move.X = p.X;
-            pose.Move.Y = p.Y;
-            pose.Turn.Angle = 30 * (1 - e);
-            pose.Scale.ScaleX = pose.Scale.ScaleY = 0.82 + 0.18 * e;
-            pose.Path.Opacity = opacity * Math.Clamp(u / 0.15, 0, 1);
+            Apply(pose, LogoMotion.Swoop(u));
+            pose.Path.Opacity = opacity * LogoMotion.SwoopFade(u);
+        }
+
+        private static void Apply(Pose pose, LogoMotion.TailPose tail)
+        {
+            pose.Move.X = tail.X;
+            pose.Move.Y = tail.Y;
+            pose.Turn.Angle = tail.Angle;
+            pose.Scale.ScaleX = tail.ScaleX;
+            pose.Scale.ScaleY = tail.ScaleY;
         }
 
         private static void MoveDrop(Droplet drop, double age)
@@ -422,13 +416,9 @@ namespace Whales2
             drop.Shape.Opacity = life < 0.55 ? 1 : 1 - (life - 0.55) / 0.45;
         }
 
-        private static double Progress(double t, double start, double duration) => Math.Clamp((t - start) / duration, 0, 1);
-        private static double EaseOut(double p) => 1 - Math.Pow(1 - p, 3);
-        private static double EaseOutBack(double p)
-        {
-            const double c1 = 1.70158, c3 = c1 + 1;
-            return p <= 0 ? 0 : 1 + c3 * Math.Pow(p - 1, 3) + c1 * Math.Pow(p - 1, 2);
-        }
+        private static double Progress(double t, double start, double duration) => LogoMotion.Progress(t, start, duration);
+        private static double EaseOut(double p) => LogoMotion.EaseOut(p);
+        private static double EaseOutBack(double p) => LogoMotion.EaseOutBack(p);
 
         private static Color Blend(Color a, Color b, double amount) => Color.FromRgb(
             (byte)(a.R + (b.R - a.R) * amount), (byte)(a.G + (b.G - a.G) * amount), (byte)(a.B + (b.B - a.B) * amount));

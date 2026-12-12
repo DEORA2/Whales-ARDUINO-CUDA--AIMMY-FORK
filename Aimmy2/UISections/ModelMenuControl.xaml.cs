@@ -6,6 +6,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Media;
 using Visuality;
 
 namespace Whales2.Controls
@@ -49,15 +50,16 @@ namespace Whales2.Controls
         public TextBox CSearchBoxControl => CSearchBox;
         public ScrollViewer ModelMenuScrollViewer => ModelMenu;
 
-        // Override visibility changed to detect when tab is selected
-        protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+        // The lists from GitHub load the first time their tab is opened (GitHub's API allows 60 calls an hour)
+        private void LibraryTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            base.OnPropertyChanged(e);
+            // Selection changes of the lists and boxes inside the tabs bubble up to here too
+            if (!ReferenceEquals(e.OriginalSource, LibraryTabs) || !_isInitialized) return;
 
-            if (e.Property == IsVisibleProperty && (bool)e.NewValue && !_storeLoaded && _isInitialized)
-            {
+            if (LibraryTabs.SelectedItem == CommunityTab)
+                OpenCommunityTab();
+            else if (LibraryTabs.SelectedItem == AimmyModelsTab || LibraryTabs.SelectedItem == AimmyConfigsTab)
                 _ = LoadStoreMenuAsync();
-            }
         }
 
         private async Task LoadStoreMenuAsync()
@@ -68,100 +70,88 @@ namespace Whales2.Controls
                 _storeLoaded = true;
             }
 
+            ShowStoreMessage("Loading the Aimmy repository...", error: false);
             try
             {
-                // Show loading indicators
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    // You could add a loading spinner here if desired
-                    ModelStoreScroller.Children.Clear();
-                    ConfigStoreScroller.Children.Clear();
+                using var github = new GithubManager();
+                var models = github.ListFolderFilesAsync(AppInfo.CommunityListUrl("models"));
+                var configs = github.ListFolderFilesAsync(AppInfo.CommunityListUrl("configs"));
+                await Task.WhenAll(models, configs);
 
-                    var loadingText = new TextBlock
-                    {
-                        Text = "Loading store...",
-                        Foreground = System.Windows.Media.Brushes.White,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 20, 0, 0)
-                    };
-
-                    ModelStoreScroller.Children.Add(loadingText);
-                    ConfigStoreScroller.Children.Add(new TextBlock
-                    {
-                        Text = "Loading store...",
-                        Foreground = System.Windows.Media.Brushes.White,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 20, 0, 0)
-                    });
-                }, DispatcherPriority.Normal);
-
-                var availableModels = new HashSet<string>();
-                var availableConfigs = new HashSet<string>();
-
-                // Load data in parallel
-                var tasks = new[]
-                {
-                    FileManager.RetrieveAndAddFiles(AppInfo.CommunityListUrl("models"), "bin\\models", availableModels),
-                    FileManager.RetrieveAndAddFiles(AppInfo.CommunityListUrl("configs"), "bin\\configs", availableConfigs)
-                };
-
-                await Task.WhenAll(tasks);
-
-                // Process results - just collect the data
-                var modelNames = availableModels.OrderBy(m => m).ToList();
-                var configNames = availableConfigs.OrderBy(c => c).ToList();
-
-                // Update UI on UI thread
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    UpdateStoreDisplay(ModelStoreScroller, modelNames, "models");
-                    UpdateStoreDisplay(ConfigStoreScroller, configNames, "configs");
-                }, DispatcherPriority.Background);
+                UpdateStoreDisplay(ModelStoreScroller, Downloadable(models.Result, "models"), "models");
+                UpdateStoreDisplay(ConfigStoreScroller, Downloadable(configs.Result, "configs"), "configs");
             }
             catch (Exception e)
             {
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    new NoticeBar($"Failed to load store: {e.Message}", 10000).Show();
-
-                    // Show error in UI
-                    ModelStoreScroller.Children.Clear();
-                    ConfigStoreScroller.Children.Clear();
-
-                    ModelStoreScroller.Children.Add(new TextBlock
-                    {
-                        Text = "Failed to load store",
-                        Foreground = System.Windows.Media.Brushes.Red,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 20, 0, 0)
-                    });
-                });
+                // The next visit to the tab, or Try again, asks GitHub again
+                _storeLoaded = false;
+                ShowStoreMessage($"Couldn't load the Aimmy repository: {e.Message}", error: true);
             }
         }
 
-        private void UpdateStoreDisplay(StackPanel scroller, List<string> items, string folder)
+        /// <summary>Files of the folder's type and a sane size that aren't in the local folder yet, A to Z.</summary>
+        private static List<RepoFile> Downloadable(IEnumerable<RepoFile> files, string folder)
+        {
+            var kind = folder == "configs" ? CatalogKind.Config : CatalogKind.Model;
+            return files
+                .Where(f => CommunityCatalog.IsFileFor(f.Name, kind) && f.Size > 0 && f.Size <= CommunityCatalog.MaxBytes(kind) &&
+                            !File.Exists(Path.Combine("bin", folder, f.Name)))
+                .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private void ShowStoreMessage(string text, bool error)
+        {
+            LackOfModelsText.Visibility = Visibility.Collapsed;
+            LackOfConfigsText.Visibility = Visibility.Collapsed;
+            foreach (var scroller in new[] { ModelStoreScroller, ConfigStoreScroller })
+            {
+                scroller.Children.Clear();
+                var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(10, 20, 10, 0) };
+                panel.Children.Add(new TextBlock
+                {
+                    Text = text,
+                    Foreground = error ? new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A)) : Brushes.White,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center
+                });
+                if (error)
+                {
+                    var retry = new Button
+                    {
+                        Content = "Try again",
+                        Style = TryFindResource("UI.GhostButton") as Style,
+                        Margin = new Thickness(0, 10, 0, 0),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    };
+                    retry.Click += (_, _) => _ = LoadStoreMenuAsync();
+                    panel.Children.Add(retry);
+                }
+                scroller.Children.Add(panel);
+            }
+        }
+
+        private void UpdateStoreDisplay(StackPanel scroller, List<RepoFile> items, string folder)
         {
             scroller.Children.Clear();
 
             if (items.Count > 0)
             {
-                // Create gateways on UI thread
                 foreach (var item in items)
-                {
-                    var gateway = new ADownloadGateway(item, folder);
-                    scroller.Children.Add(gateway);
-                }
+                    scroller.Children.Add(new ADownloadGateway(item, folder, SharedDownloader, CurrentImportRules));
+
+                // Keep what was typed in the search box while the list loaded
+                UpdateVisibilityBasedOnSearchText(folder == "configs" ? CSearchBox : SearchBox, scroller);
+            }
+            else if (folder == "configs")
+            {
+                LackOfConfigsText.Visibility = Visibility.Visible;
             }
             else
             {
-                if (folder == "configs")
-                {
-                    LackOfConfigsText.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    LackOfModelsText.Visibility = Visibility.Visible;
-                }
+                LackOfModelsText.Visibility = Visibility.Visible;
             }
         }
 
@@ -256,49 +246,7 @@ namespace Whales2.Controls
             }
         }
 
-        private void ModelListBox_Drop(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                string destDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "models");
-                Directory.CreateDirectory(destDir);
-
-                foreach (string file in files)
-                {
-                    if (!Path.GetExtension(file).Equals(".onnx", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    string fileName = Path.GetFileName(file);
-                    string destPath = Path.Combine(destDir, fileName);
-
-                    if (File.Exists(destPath))
-                    {
-                        string duplicatePath = Path.Combine(destDir, Path.GetFileNameWithoutExtension(fileName) + "-DUPLICATED" + Path.GetExtension(fileName));
-                        File.Move(file, duplicatePath);
-                        new NoticeBar($"Duplicate model renamed: {Path.GetFileName(duplicatePath)}", 3000).Show();
-                        continue;
-                    }
-                    try
-                    {
-                        File.Move(file, destPath);
-
-                        var item = new ListBoxItem
-                        {
-                            Content = Path.GetFileName(destPath),
-                            Tag = destPath
-                        };
-
-                        ModelListBox.Items.Add(item);
-                        new NoticeBar($"Model moved: {Path.GetFileName(destPath)}", 3000).Show();
-                    }
-                    catch (Exception ex)
-                    {
-                        new NoticeBar($"Error moving model: {ex.Message}", 5000).Show();
-                    }
-                }
-            }
-        }
+        private void ModelListBox_Drop(object sender, DragEventArgs e) => MoveDroppedFiles(e, ".onnx", "bin/models", "model");
 
         private void ConfigsListBox_DragOver(object sender, DragEventArgs e)
         {
@@ -316,49 +264,63 @@ namespace Whales2.Controls
         }
 
 
-        private void ConfigsListBox_Drop(object sender, DragEventArgs e)
+        private void ConfigsListBox_Drop(object sender, DragEventArgs e) => MoveDroppedFiles(e, ".cfg", "bin/configs", "config");
+
+        /// <summary>
+        /// Moves the dropped files of one type into the folder the list watches (the same relative folder FileManager
+        /// watches and loads from); the folder watcher then adds them to the list. A name that is already taken gets
+        /// "-DUPLICATED", plus a number when that is taken too.
+        /// </summary>
+        private static void MoveDroppedFiles(DragEventArgs e, string extension, string folder, string what)
         {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            e.Handled = true;
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+
+            string capitalized = char.ToUpperInvariant(what[0]) + what[1..];
+            string destDir;
+            try
             {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                string destDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "configs");
+                destDir = Path.GetFullPath(folder);
                 Directory.CreateDirectory(destDir);
+            }
+            catch (Exception ex)
+            {
+                new NoticeBar($"Error moving {what}: {ex.Message}", 5000).Show();
+                return;
+            }
 
-                foreach (string file in files)
+            foreach (string file in files)
+            {
+                if (!Path.GetExtension(file).Equals(extension, StringComparison.OrdinalIgnoreCase)) continue;
+                try
                 {
-                    if (!Path.GetExtension(file).Equals(".cfg", StringComparison.OrdinalIgnoreCase))
-                        continue;
+                    string source = Path.GetFullPath(file);
+                    if (string.Equals(Path.GetDirectoryName(source), destDir, StringComparison.OrdinalIgnoreCase)) continue;
 
-                    string fileName = Path.GetFileName(file);
-                    string destPath = Path.Combine(destDir, fileName);
+                    string name = Path.GetFileName(source);
+                    string destPath = Path.Combine(destDir, name);
+                    bool duplicate = File.Exists(destPath);
+                    if (duplicate) destPath = FreeDuplicateName(destDir, name);
 
-                    if (File.Exists(destPath))
-                    {
-                        string duplicatePath = Path.Combine(destDir, Path.GetFileNameWithoutExtension(fileName) + "-DUPLICATED" + Path.GetExtension(fileName));
-                        File.Move(file, duplicatePath);
-                        new NoticeBar($"Duplicate config renamed: {Path.GetFileName(duplicatePath)}", 3000).Show();
-                        continue;
-                    }
-
-                    try
-                    {
-                        File.Move(file, destPath);
-
-                        var item = new ListBoxItem
-                        {
-                            Content = Path.GetFileName(destPath),
-                            Tag = destPath
-                        };
-
-                        ConfigsListBox.Items.Add(item);
-                        new NoticeBar($"Config moved: {Path.GetFileName(destPath)}", 3000).Show();
-                    }
-                    catch (Exception ex)
-                    {
-                        new NoticeBar($"Error moving config: {ex.Message}", 5000).Show();
-                    }
+                    File.Move(source, destPath);
+                    new NoticeBar(duplicate
+                        ? $"Duplicate {what} renamed: {Path.GetFileName(destPath)}"
+                        : $"{capitalized} moved: {Path.GetFileName(destPath)}", 3000).Show();
+                }
+                catch (Exception ex)
+                {
+                    new NoticeBar($"Error moving {what}: {ex.Message}", 5000).Show();
                 }
             }
+        }
+
+        private static string FreeDuplicateName(string folder, string name)
+        {
+            string stem = Path.GetFileNameWithoutExtension(name), extension = Path.GetExtension(name);
+            string candidate = Path.Combine(folder, $"{stem}-DUPLICATED{extension}");
+            for (int i = 2; File.Exists(candidate); i++)
+                candidate = Path.Combine(folder, $"{stem}-DUPLICATED-{i}{extension}");
+            return candidate;
         }
 
 

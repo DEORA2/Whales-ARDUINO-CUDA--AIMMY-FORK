@@ -36,5 +36,16 @@ namespace Whales2.Other
         /// <summary>Direct download of one file from that folder.</summary>
         public static string CommunityFileUrl(string folder, string fileName) =>
             $"https://raw.githubusercontent.com/{CommunityRepo}/{CommunityBranch}/{folder}/{Uri.EscapeDataString(fileName)}";
+
+        // The Community tab: catalog.json on this repository's "community" branch; the files are assets of the
+        // release tagged "community". refs/heads/ because that tag has the same name as the branch.
+        public const string CommunityCatalogUrl =
+            "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/refs/heads/community/catalog.json";
+
+        /// <summary>The issue form for sharing a model or config.</summary>
+        public const string CommunitySubmitUrl = RepoUrl + "/issues/new?template=community-submission.yml";
+
+        /// <summary>The community page on the Whales website.</summary>
+        public const string CommunityPageUrl = "https://whales.raggy.cc/community.html";
     }
 }

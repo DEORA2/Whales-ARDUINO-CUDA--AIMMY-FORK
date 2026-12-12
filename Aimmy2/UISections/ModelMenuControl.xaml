@@ -9,9 +9,11 @@
                   VerticalScrollBarVisibility="Disabled"
                   PanningMode="VerticalOnly">
         <Grid>
-            <TabControl HorizontalContentAlignment="Left"
+            <TabControl x:Name="LibraryTabs"
+                        HorizontalContentAlignment="Left"
                         Margin="10,0,10,0"
-                        Style="{StaticResource ModelsTabControl}">
+                        Style="{StaticResource ModelsTabControl}"
+                        SelectionChanged="LibraryTabs_SelectionChanged">
                 <TabItem Style="{StaticResource ModelsTabItem}"
                          Height="33">
                     <TabItem.Header>
@@ -168,21 +170,151 @@
                                 Tag="configs" />
                     </Grid>
                 </TabItem>
-                <TabItem Style="{StaticResource ModelsTabItem}"
+                <TabItem x:Name="CommunityTab"
+                         Style="{StaticResource ModelsTabItem}"
                          Height="33"
-                         Width="132">
+                         Width="90">
                     <TabItem.Header>
-                        <TextBlock Text="Downloadable Models"
+                        <TextBlock Text="Community"
                                    FontSize="11"
                                    Foreground="White"
                                    FontFamily="{StaticResource UIFont}" />
+                    </TabItem.Header>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Background="#0EFFFFFF"
+                                    BorderBrush="#26FFFFFF"
+                                    BorderThickness="1"
+                                    Height="39">
+                                <TextBox x:Name="CommunitySearchBox"
+                                         FontFamily="{StaticResource UIFont}"
+                                         Padding="5"
+                                         Foreground="White"
+                                         CaretBrush="White"
+                                         materialDesign:HintAssist.Hint="Search title, game or author"
+                                         TextChanged="CommunityFilter_Changed" />
+                            </Border>
+                            <Border Grid.Column="1"
+                                    Background="#1A2125"
+                                    BorderBrush="#2A343A"
+                                    BorderThickness="1"
+                                    Margin="6,0,0,0"
+                                    Padding="6,0,2,0"
+                                    Height="39">
+                                <ComboBox x:Name="CommunityKindBox"
+                                          Width="86"
+                                          VerticalAlignment="Center"
+                                          Foreground="{StaticResource UI.Text}"
+                                          FontFamily="{StaticResource UIFont}"
+                                          FontSize="12.5"
+                                          BorderThickness="0"
+                                          Background="{x:Null}"
+                                          ToolTip="Models, configs or both"
+                                          SelectionChanged="CommunityFilter_Changed">
+                                    <ComboBoxItem Content="All" IsSelected="True" />
+                                    <ComboBoxItem Content="Models" />
+                                    <ComboBoxItem Content="Configs" />
+                                </ComboBox>
+                            </Border>
+                            <Border Grid.Column="2"
+                                    Background="#1A2125"
+                                    BorderBrush="#2A343A"
+                                    BorderThickness="1"
+                                    Margin="6,0,0,0"
+                                    Padding="6,0,2,0"
+                                    Height="39">
+                                <ComboBox x:Name="CommunityGameBox"
+                                          Width="130"
+                                          VerticalAlignment="Center"
+                                          Foreground="{StaticResource UI.Text}"
+                                          FontFamily="{StaticResource UIFont}"
+                                          FontSize="12.5"
+                                          BorderThickness="0"
+                                          Background="{x:Null}"
+                                          ToolTip="Only show one game"
+                                          SelectionChanged="CommunityFilter_Changed">
+                                    <ComboBoxItem Content="All games" IsSelected="True" />
+                                </ComboBox>
+                            </Border>
+                            <Button x:Name="CommunityRefreshButton"
+                                    Grid.Column="3"
+                                    Background="#0EFFFFFF"
+                                    BorderBrush="#26FFFFFF"
+                                    Content="&#xE72C;"
+                                    Height="39"
+                                    Width="39"
+                                    Margin="6,0,0,0"
+                                    Padding="0"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    BorderThickness="1"
+                                    materialDesign:ButtonAssist.CornerRadius="0"
+                                    FontSize="13"
+                                    Foreground="White"
+                                    ToolTip="Get the list again from GitHub"
+                                    Click="CommunityRefresh_Click" />
+                        </Grid>
+                        <DockPanel Grid.Row="1"
+                                   Margin="0,8,0,8"
+                                   LastChildFill="True">
+                            <Button DockPanel.Dock="Right"
+                                    Style="{StaticResource UI.GhostButton}"
+                                    Height="28"
+                                    Padding="10,0"
+                                    FontSize="12"
+                                    Content="Share yours"
+                                    ToolTip="Opens a short form on GitHub to send in a model or config"
+                                    Click="CommunityShare_Click" />
+                            <Button DockPanel.Dock="Right"
+                                    Style="{StaticResource UI.GhostButton}"
+                                    Height="28"
+                                    Padding="10,0"
+                                    Margin="0,0,6,0"
+                                    FontSize="12"
+                                    Content="Website"
+                                    ToolTip="The same list on the Whales website"
+                                    Click="CommunityWebsite_Click" />
+                            <TextBlock x:Name="CommunityStatus"
+                                       Style="{StaticResource UI.Small}"
+                                       VerticalAlignment="Center"
+                                       Margin="2,0,8,0"
+                                       Text="Every file is checked against its SHA-256 before it is saved." />
+                        </DockPanel>
+                        <ScrollViewer x:Name="CommunityScroller"
+                                      Grid.Row="2"
+                                      VerticalScrollBarVisibility="Auto"
+                                      PanningMode="VerticalOnly">
+                            <StackPanel x:Name="CommunityList" />
+                        </ScrollViewer>
+                    </Grid>
+                </TabItem>
+                <TabItem x:Name="AimmyModelsTab"
+                         Style="{StaticResource ModelsTabItem}"
+                         Height="33"
+                         Width="100">
+                    <TabItem.Header>
+                        <TextBlock Text="Aimmy Models"
+                                   FontSize="11"
+                                   Foreground="White"
+                                   FontFamily="{StaticResource UIFont}"
+                                   ToolTip="Models from the Aimmy repository on GitHub" />
                     </TabItem.Header>
                     <Grid>
                         <Label x:Name="LackOfModelsText"
                                Visibility="Collapsed"
                                HorizontalContentAlignment="Center"
                                VerticalContentAlignment="Center"
-                               Content="There is no downloadable models at the moment, please check again later."
+                               Content="No Aimmy models to download right now. Check again later."
                                Foreground="#DDFFFFFF" />
                         <ScrollViewer x:Name="ModelStoreMenu"
                                       VerticalScrollBarVisibility="Visible"
@@ -209,21 +341,23 @@
                         </ScrollViewer>
                     </Grid>
                 </TabItem>
-                <TabItem Style="{StaticResource ModelsTabItem}"
+                <TabItem x:Name="AimmyConfigsTab"
+                         Style="{StaticResource ModelsTabItem}"
                          Height="33"
-                         Width="132">
+                         Width="100">
                     <TabItem.Header>
-                        <TextBlock Text="Downloadable Configs"
+                        <TextBlock Text="Aimmy Configs"
                                    FontSize="11"
                                    Foreground="White"
-                                   FontFamily="{StaticResource UIFont}" />
+                                   FontFamily="{StaticResource UIFont}"
+                                   ToolTip="Configs from the Aimmy repository on GitHub" />
                     </TabItem.Header>
                     <Grid>
                         <Label x:Name="LackOfConfigsText"
                                Visibility="Collapsed"
                                HorizontalContentAlignment="Center"
                                VerticalContentAlignment="Center"
-                               Content="There is no downloadable configs at the moment, please check again later."
+                               Content="No Aimmy configs to download right now. Check again later."
                                Foreground="#DDFFFFFF" />
                         <ScrollViewer x:Name="ConfigStoreMenu"
                                       VerticalScrollBarVisibility="Visible"

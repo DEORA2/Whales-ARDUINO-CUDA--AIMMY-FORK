@@ -142,7 +142,7 @@ namespace Whales2
                 return;
             }
 
-            if (LivePreview.TryCopy(ref _liveFrameId, ref _livePixels, out int size, out var boxes, out float fov))
+            if (LivePreview.TryCopy(ref _liveFrameId, ref _livePixels, out int size, out var boxes, out float fov, out var zones))
             {
                 if (_liveBitmap == null || _liveBitmap.PixelWidth != size)
                 {
@@ -151,8 +151,8 @@ namespace Whales2
                     _liveSurface.Width = _liveSurface.Height = size;
                 }
                 _liveBitmap.WritePixels(new Int32Rect(0, 0, size, size), _livePixels, size * 4, 0);
-                DrawLiveOverlay(size, boxes, fov);
-                _liveTargets = boxes.Count(b => b.Confidence > 0);
+                DrawLiveOverlay(size, boxes, fov, zones);
+                _liveTargets = boxes.Count(b => b.Confidence > 0 && !b.Excluded);
             }
 
             bool hasFrame = _liveImage.Source != null && size > 0;
@@ -165,11 +165,31 @@ namespace Whales2
                 : "Waiting for the screen to change…";
         }
 
-        private void DrawLiveOverlay(int size, IReadOnlyList<LivePreview.Box> boxes, float fov)
+        private static readonly Brush LiveZoneFill = Frozen(new SolidColorBrush(Color.FromArgb(0x26, 0x8D, 0x99, 0xA3)));
+        private static readonly Brush LiveExcludedBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xB0, 0x8D, 0x99, 0xA3)));
+
+        private void DrawLiveOverlay(int size, IReadOnlyList<LivePreview.Box> boxes, float fov, IReadOnlyList<System.Drawing.RectangleF> zones)
         {
             var overlay = _liveOverlay!;
             overlay.Children.Clear();
             overlay.Width = overlay.Height = size;
+
+            // Exclusion zones: targets whose middle is in here are ignored
+            foreach (var zone in zones)
+            {
+                var area = new Rectangle
+                {
+                    Width = Math.Max(1, zone.Width),
+                    Height = Math.Max(1, zone.Height),
+                    Fill = LiveZoneFill,
+                    Stroke = LiveExcludedBrush,
+                    StrokeThickness = 2,
+                    StrokeDashArray = new DoubleCollection { 6, 4 }
+                };
+                Canvas.SetLeft(area, zone.X);
+                Canvas.SetTop(area, zone.Y);
+                overlay.Children.Add(area);
+            }
 
             // The FOV: detections outside it are ignored
             if (fov > 0 && fov < size)
@@ -190,7 +210,7 @@ namespace Whales2
             var other = new SolidColorBrush(Color.FromArgb(230, 235, 240, 245));
             foreach (var box in boxes)
             {
-                Brush colour = box.IsTarget ? theme : other;
+                Brush colour = box.Excluded ? LiveExcludedBrush : box.IsTarget ? theme : other;
                 var rect = new Rectangle
                 {
                     Width = Math.Max(1, box.Rect.Width),
@@ -203,7 +223,8 @@ namespace Whales2
                 Canvas.SetTop(rect, box.Rect.Y);
                 overlay.Children.Add(rect);
 
-                string text = box.Confidence > 0 ? $"{box.Label} {box.Confidence * 100:0}%" : "held";
+                string text = box.Excluded ? $"{box.Label} · ignored"
+                    : box.Confidence > 0 ? $"{box.Label} {box.Confidence * 100:0}%" : "held";
                 var label = new Border
                 {
                     Background = colour,

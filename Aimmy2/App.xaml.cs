@@ -3,7 +3,9 @@ using Class;
 using System.IO;
 using System.Runtime.InteropServices;
 using Whales2.Other;
+using Other;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace Whales2
 {
@@ -40,6 +42,20 @@ namespace Whales2
         /// </summary>
         private async Task StartAsync()
         {
+            // An update kept for "Install when I close Whales" that wasn't installed (Whales was ended without
+            // closing normally): install it now; its script starts Whales again. While another Whales or its script
+            // is installing it, close at once (a Whales that's running holds the files it replaces); Whales is
+            // started again when that's done
+            Window? installingCard = null;
+            var staged = await StagedUpdateInstaller.InstallAtStartAsync(message => LogManager.Log(LogManager.LogLevel.Info, message),
+                installing: () => installingCard = ShowInstallingWindow());
+            if (staged != StagedStart.OpenWhales)
+            {
+                Shutdown();
+                return;
+            }
+            try { installingCard?.Close(); } catch { }
+
             StartupWindow? splash = null;
             try
             {
@@ -85,6 +101,43 @@ namespace Whales2
                 try { splash?.Close(); } catch { }
                 MessageBox.Show($"Whales couldn't start: {ex.Message}", "Whales", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
+            }
+        }
+
+        /// <summary>
+        /// A small card while an update kept for later is re-checked and unpacked at start (a few seconds for a full
+        /// zip), so it doesn't look like Whales didn't open. Null if it can't be shown.
+        /// </summary>
+        private static Window? ShowInstallingWindow()
+        {
+            try
+            {
+                var title = new TextBlock { Text = "Installing the Whales update you downloaded…", FontSize = 15, Margin = new Thickness(26, 20, 26, 6) };
+                title.SetResourceReference(TextBlock.ForegroundProperty, "UI.Text");
+                title.SetResourceReference(TextBlock.FontFamilyProperty, "UIHeadFont");
+                var note = new TextBlock { Text = "Whales starts again on its own when it's done.", FontSize = 12.5, Margin = new Thickness(26, 0, 26, 20) };
+                note.SetResourceReference(TextBlock.ForegroundProperty, "UI.TextDim");
+                var stack = new StackPanel();
+                stack.Children.Add(title);
+                stack.Children.Add(note);
+                var card = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = stack };
+                card.SetResourceReference(Border.BackgroundProperty, "UI.CardBg");
+                card.SetResourceReference(Border.BorderBrushProperty, "UI.CardBorder");
+
+                var window = new Window
+                {
+                    Title = "Whales", Content = card, WindowStyle = WindowStyle.None, AllowsTransparency = true,
+                    Background = System.Windows.Media.Brushes.Transparent, ResizeMode = ResizeMode.NoResize,
+                    SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterScreen
+                };
+                ThemeManager.ExcludeWindowFromBackground(window);
+                window.Show();
+                if (SavedToggle("StreamGuard")) StreamGuardManager.ApplyStreamGuardToAllWindows(true);
+                return window;
+            }
+            catch
+            {
+                return null;
             }
         }
 

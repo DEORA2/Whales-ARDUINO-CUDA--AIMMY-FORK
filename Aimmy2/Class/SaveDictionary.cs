@@ -60,6 +60,33 @@ namespace Class
             }
         }
 
+        /// <summary>The loaded value in the type of the setting's current value: a number given as text is parsed (invariant
+        /// culture), "true"/"false" text becomes a bool, anything becomes text for a text setting. False when it can't be
+        /// converted, so the setting keeps its value.</summary>
+        internal static (bool ok, object? value) MatchType(object? current, object? loaded)
+        {
+            if (loaded == null) return (false, null);
+            if (current == null) return (true, loaded);
+            static bool IsNumber(object o) => o is int or long or float or double or decimal or short or byte;
+            if (IsNumber(current))
+            {
+                if (IsNumber(loaded)) return (true, loaded);
+                return loaded is string text && double.TryParse(text, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double number) && double.IsFinite(number)
+                    ? (true, number) : (false, null);
+            }
+            if (current is bool)
+            {
+                if (loaded is bool) return (true, loaded);
+                return loaded is string text && bool.TryParse(text, out bool flag) ? (true, flag) : (false, null);
+            }
+            if (current is string)
+                return loaded is string or bool || IsNumber(loaded)
+                    ? (true, loaded as string ?? Convert.ToString(loaded, System.Globalization.CultureInfo.InvariantCulture))
+                    : (false, null);
+            return (true, loaded);
+        }
+
         public static void LoadJSON(Dictionary<string, dynamic> dictionary, string path = "bin\\configs\\Default.cfg", bool strict = true)
         {
             try
@@ -84,7 +111,10 @@ namespace Class
                 {
                     if (dictionary.ContainsKey(key))
                     {
-                        dictionary[key] = value;
+                        // A config edited by hand or made elsewhere can hold the wrong type ("640" for a number). The
+                        // settings are read with casts (the aim loop too), so convert it, or keep the default
+                        var (ok, converted) = MatchType((object?)dictionary[key], (object?)value);
+                        if (ok) dictionary[key] = converted!;
                     }
                     else if (!strict)
                     {

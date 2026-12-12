@@ -93,6 +93,14 @@ namespace Whales2.AILogic
         // Sticky-Aim
         private readonly StickyTargetTracker _stickyTracker = new();
 
+        // Exclusion zones in this frame's capture pixels, and (for the live view) the detections they hid
+        private readonly RectangleF[] _captureZones = new RectangleF[ExclusionZones.MaxZones];
+        private int _captureZoneCount;
+        private readonly List<Prediction> _excludedDetections = new();
+
+        // Idle / searching / tracking / locked, published for the FOV ring and the sidebar whale
+        private readonly AimStateTracker _aimStateTracker = new();
+
         private double CenterXTranslated = 0;
         private double CenterYTranslated = 0;
 
@@ -108,6 +116,24 @@ namespace Whales2.AILogic
 
         /// <summary>DirectML build: the graphics card the last model load picked (null in the CUDA build or before a load).</summary>
         public static string? DirectMLAdapterName { get; private set; }
+
+        /// <summary>The graphics card the last model load runs on (null on the CPU or before a load).</summary>
+        public static string? GpuName { get; private set; }
+
+        /// <summary>That card with the ids the GPU readout matches it by.</summary>
+        public static GpuTarget? ActiveGpu { get; private set; }
+
+        /// <summary>Why the model isn't on the chosen engine (e.g. TensorRT fell back to CUDA); null when it is.</summary>
+        public static string? EngineNote { get; private set; }
+
+        /// <summary>What a load in progress is busy with when it takes long (building a TensorRT engine); null otherwise.</summary>
+        public static string? LoadStage { get; private set; }
+
+        private static PerfEngine _lastLoadedEngine;
+        private PerfEngine _perfEngine;
+        // CUDA device the session runs on (stays 0 in the DirectML build)
+        private int _cudaDevice = 0;
+        private long _lastInferenceTicks;
         private int _fpsFrames;
         private long _fpsWindowStart = Stopwatch.GetTimestamp();
         private long _lastFrameTimestamp;
@@ -316,72 +342,62 @@ namespace Whales2.AILogic
             }
         }
 
-        private static readonly Dictionary<string, string> CudaOptions = new()
-        {
-            ["device_id"] = "0",
-            // Grow GPU memory only by what is asked for instead of doubling the pool
-            ["arena_extend_strategy"] = "kSameAsRequested",
-            // Channels-last layout: on an RTX 4080 Laptop this used ~170 MB less RAM and ran
-            // slightly faster than the default layout (measured with a 640 YOLO model)
-            ["prefer_nhwc"] = "1",
-            ["cudnn_conv_algo_search"] = "EXHAUSTIVE",
-            ["do_copy_in_default_stream"] = "1",
-        };
-
-        // The model runs on the GPU, so ONNX Runtime's CPU-side memory pools only hold on to RAM
-        private static SessionOptions CreateSessionOptions()
-        {
-            var options = new SessionOptions
-            {
-                EnableCpuMemArena = false,
-                EnableMemoryPattern = false,
-                GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-                ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
-            };
-            // ONNX Runtime's CPU worker threads (one per core by default) spin-wait after every run. On CUDA the CPU
-            // does almost nothing per run, so with the model running every frame that spinning alone kept ~12 cores
-            // busy. Let idle workers sleep instead.
-            options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
-            options.AddSessionConfigEntry("session.inter_op.allow_spinning", "0");
-            return options;
-        }
-
-        /// <summary>CPU worker threads for a session: a couple on CUDA (only small CPU-side ops), all cores on CPU.</summary>
-        private static void SetCpuThreads(SessionOptions options, string provider)
-        {
-            options.IntraOpNumThreads = provider == "CPU" ? 0 : 2; // 0 = ONNX Runtime default (one per physical core)
-            options.InterOpNumThreads = 1;
-        }
-
-        private static string TryAppendBestProvider(SessionOptions sessionOptions, HashSet<string> available)
+        /// <summary>
+        /// Creates the session on the best engine there is: DirectML in the DirectML build; in the CUDA build TensorRT when
+        /// chosen and set up (falling back to CUDA with the reason in <see cref="EngineNote"/>), else CUDA; the CPU last.
+        /// Uses the chosen graphics card, found again by its saved key at every load.
+        /// </summary>
+        private InferenceSession CreateSession(string modelPath, HashSet<string> available, out string provider)
         {
 #if WHALES_DIRECTML
-            // DirectML build: the high-performance graphics card through DirectX 12, CPU as last resort.
+            using var options = SessionFactory.CreateSessionOptions();
+            provider = "CPU";
+            // DirectML build: the chosen (or high-performance) graphics card through DirectX 12, CPU as last resort.
             if (available.Contains("DmlExecutionProvider"))
             {
                 try
                 {
-                    var adapter = DirectMLAdapter.Pick();
-                    sessionOptions.AppendExecutionProvider_DML(adapter.DeviceId);
+                    var adapter = DirectMLAdapter.Pick(Whales2.Other.EngineSettings.GpuKey);
+                    options.AppendExecutionProvider_DML(adapter.DeviceId);
                     DirectMLAdapterName = adapter.Name;
+                    GpuName = adapter.Name;
+                    ActiveGpu = adapter.Adapter is { } info ? GpuTarget.From(info) : null;
                     Log(LogLevel.Info, $"DirectML on {adapter.Name} (device {adapter.DeviceId})");
-                    return "DirectML";
+                    provider = "DirectML";
                 }
                 catch (Exception ex)
                 {
                     Log(LogLevel.Warning, $"DirectML failed, falling back to CPU: {ex.Message}", true, 6000);
                 }
             }
+            if (provider == "CPU") options.AppendExecutionProvider_CPU();
+            SessionFactory.SetCpuThreads(options, onCpu: provider == "CPU");
+            return new InferenceSession(modelPath, options);
 #else
-            // CUDA first (needs the NVIDIA CUDA 12 + cuDNN 9 runtime on PATH), CPU as last resort.
-            if (available.Contains("CUDAExecutionProvider"))
+            var (ordinal, device) = CudaDevices.Resolve(Whales2.Other.EngineSettings.GpuKey);
+            _cudaDevice = ordinal;
+            bool cuda = available.Contains("CUDAExecutionProvider");
+
+            if (cuda && Whales2.Other.EngineSettings.UseTensorRt)
+            {
+                var trtSession = TryCreateTensorRtSession(modelPath, available, ordinal, device);
+                if (trtSession != null)
+                {
+                    provider = "TensorRT";
+                    UseGpu(device);
+                    return trtSession;
+                }
+            }
+
+            using var options = SessionFactory.CreateSessionOptions();
+            provider = "CPU";
+            // CUDA (needs the NVIDIA CUDA 12 + cuDNN 9 runtime on PATH), CPU as last resort.
+            if (cuda)
             {
                 try
                 {
-                    using var cudaOptions = new OrtCUDAProviderOptions();
-                    cudaOptions.UpdateOptions(CudaOptions);
-                    sessionOptions.AppendExecutionProvider_CUDA(cudaOptions);
-                    return "CUDA";
+                    SessionFactory.AppendCuda(options, ordinal);
+                    provider = "CUDA";
                 }
                 catch (Exception ex)
                 {
@@ -389,11 +405,105 @@ namespace Whales2.AILogic
                     Log(LogLevel.Warning, $"CUDA failed, falling back to CPU (CUDA 12 / cuDNN 9 missing? Click the Engine chip or Settings → Check CUDA and cuDNN to set them up): {ex.Message}", true, 6000);
                 }
             }
+            if (provider == "CPU") options.AppendExecutionProvider_CPU();
+            SessionFactory.SetCpuThreads(options, onCpu: provider == "CPU");
+            try
+            {
+                var session = new InferenceSession(modelPath, options);
+                if (provider == "CUDA")
+                {
+                    UseGpu(device);
+                    Log(LogLevel.Info, $"CUDA on {device?.Name ?? "the default GPU"} (device {ordinal})");
+                }
+                return session;
+            }
+            catch (Exception ex) when (provider == "CUDA")
+            {
+                LastCudaError = ex.Message;
+                throw;
+            }
 #endif
-
-            sessionOptions.AppendExecutionProvider_CPU();
-            return "CPU";
         }
+
+        private static void UseGpu(CudaDeviceInfo? device)
+        {
+            GpuName = device?.Name;
+            ActiveGpu = device != null ? GpuTarget.From(device) : null;
+        }
+
+#if !WHALES_DIRECTML
+        /// <summary>
+        /// TensorRT (FP16) with CUDA behind it for layers TensorRT can't take. The first load of a model builds an engine,
+        /// which takes minutes; it's cached per model, size, card and TensorRT version so later loads are quick. Null (with
+        /// the reason in <see cref="EngineNote"/>) when TensorRT can't run: the caller uses CUDA then.
+        /// </summary>
+        private InferenceSession? TryCreateTensorRtSession(string modelPath, HashSet<string> available, int ordinal, CudaDeviceInfo? device)
+        {
+            if (!available.Contains("TensorrtExecutionProvider"))
+            {
+                EngineNote = "This copy of ONNX Runtime has no TensorRT provider, so CUDA runs the model.";
+                Log(LogLevel.Warning, EngineNote, true, 6000);
+                return null;
+            }
+            var trt = Whales2.Other.TensorRtSetup.Check();
+            if (!trt.Ready)
+            {
+                EngineNote = "TensorRT isn't set up, so CUDA runs the model. Set it up on the Models page.";
+                Log(LogLevel.Warning, $"{EngineNote} ({trt.Problem})", true, 6000);
+                return null;
+            }
+
+            try
+            {
+                var problems = Whales2.Other.TensorRtSetup.PrepareForSession(trt);
+                if (problems.Count > 0) Log(LogLevel.Warning, $"TensorRT DLLs: {string.Join("; ", problems)}");
+
+                var (inputName, dims) = SessionFactory.ReadInput(modelPath);
+                int size = dims.Length == 4 && dims[2] > 0 ? dims[2] : IMAGE_SIZE;
+                var file = new FileInfo(modelPath);
+                string cache = Path.Combine(Whales2.Other.TensorRtSetup.CacheRoot, SessionFactory.EngineCacheFolderName(
+                    file.Name, file.Length, file.LastWriteTimeUtc, size, device?.Name ?? $"cuda{ordinal}", trt.VersionText, ModelBenchmark.OrtVersion() ?? ""));
+                Directory.CreateDirectory(cache);
+                bool cached = Whales2.Other.TensorRtSetup.HasEngine(cache);
+                LoadStage = cached ? "Loading TensorRT" : "Optimizing for TensorRT (first load only)";
+                if (!cached)
+                    Log(LogLevel.Info, "Optimizing the model for TensorRT. Only the first load does this, and it can take a few minutes.", true, 8000);
+
+                using var options = SessionFactory.CreateSessionOptions();
+                SessionFactory.SetCpuThreads(options, onCpu: false);
+                SessionFactory.AppendTensorRtThenCuda(options,
+                    SessionFactory.TensorRtOptions(ordinal, cache, ModelBenchmark.TimingCacheFolder(trt), SessionFactory.ProfileShape(inputName, dims, size)),
+                    ordinal);
+                var session = new InferenceSession(modelPath, options);
+                try
+                {
+                    // One run now, so nothing is left to build on the first aiming frame
+                    var probe = new DenseTensor<float>(new[] { 1, dims.Length == 4 && dims[1] > 0 ? dims[1] : 3, size, size });
+                    using var _ = session.Run(new[] { NamedOnnxValue.CreateFromTensor(inputName, probe) }, new[] { session.OutputNames[0] });
+                }
+                catch
+                {
+                    session.Dispose();
+                    throw;
+                }
+
+                try { Directory.SetLastWriteTimeUtc(cache, DateTime.UtcNow); } catch { }
+                Whales2.Other.TensorRtSetup.PruneEngineCache();
+                Log(LogLevel.Info, $"TensorRT {trt.VersionText} (FP16) on {device?.Name ?? "the default GPU"} (device {ordinal}), engine cache {cache}");
+                return session;
+            }
+            catch (Exception ex)
+            {
+                EngineNote = $"TensorRT didn't start, so CUDA runs the model: {SessionFactory.ShortError(ex.Message)}";
+                Log(LogLevel.Warning, EngineNote, true, 8000);
+                return null;
+            }
+            finally
+            {
+                LoadStage = null;
+            }
+        }
+#endif
 
         /// <summary>
         /// Swaps the CUDA session for a CUDA graph runner when the model allows it (all layers on CUDA,
@@ -401,7 +511,8 @@ namespace Whales2.AILogic
         /// </summary>
         private void TryEnableCudaGraph(string modelPath)
         {
-            var runner = CudaGraphRunner.TryCreate(modelPath, IMAGE_SIZE, CudaOptions, CreateSessionOptions, out var reason);
+            var runner = CudaGraphRunner.TryCreate(modelPath, IMAGE_SIZE, SessionFactory.CudaOptions(_cudaDevice),
+                SessionFactory.CreateSessionOptions, out var reason, _cudaDevice);
             if (runner == null)
             {
                 Log(LogLevel.Info, $"CUDA graphs not used for this model, running normal CUDA: {reason}");
@@ -430,10 +541,12 @@ namespace Whales2.AILogic
 
         private Task LoadModelAsync(string modelPath)
         {
-            using SessionOptions sessionOptions = CreateSessionOptions();
             string provider = "CPU";
             ExecutionProvider = "N/A";
             LastCudaError = null;
+            EngineNote = null;
+            GpuName = null;
+            ActiveGpu = null;
 
 #if !WHALES_DIRECTML
             // Load the chosen CUDA / cuDNN DLLs by full path first, so ONNX Runtime gets one matching set
@@ -461,9 +574,7 @@ namespace Whales2.AILogic
 
             try
             {
-                provider = TryAppendBestProvider(sessionOptions, available);
-                SetCpuThreads(sessionOptions, provider);
-                _onnxModel = new InferenceSession(modelPath, sessionOptions);
+                _onnxModel = CreateSession(modelPath, available, out provider);
                 if (_disposed)
                 {
                     // This manager was replaced while the session was being created: don't keep it running
@@ -484,14 +595,22 @@ namespace Whales2.AILogic
                 if (provider == "CUDA")
                     TryEnableCudaGraph(modelPath);
                 else
-                    ShowProviderNotice(provider == "DirectML" ? "USING DIRECTML" : "USING CPU");
+                    ShowProviderNotice(provider switch { "DirectML" => "USING DIRECTML", "TensorRT" => "USING TENSORRT", _ => "USING CPU" });
+
+                _perfEngine = PerfHistory.EngineOf(provider, _graphRunner != null);
+                string engineName = PerfHistory.EngineName(_perfEngine);
+                string modelName = Path.GetFileNameWithoutExtension(modelPath);
+                PerfHistory.Mark(_lastLoadedEngine != PerfEngine.None && _lastLoadedEngine != _perfEngine
+                    ? $"Engine changed to {engineName} ({modelName})"
+                    : $"Loaded {modelName} on {engineName}");
+                _lastLoadedEngine = _perfEngine;
 
                 // Pre-allocate bitmap buffer
                 _bitmapBuffer = new byte[3 * IMAGE_SIZE * IMAGE_SIZE];
             }
             catch (Exception ex)
             {
-                if (provider == "CUDA") LastCudaError = ex.Message;
+                if (provider is "CUDA" or "TensorRT") LastCudaError = ex.Message;
                 Log(LogLevel.Error, $"Error loading the model: {ex.Message}", true);
                 _onnxModel?.Dispose();
                 return Task.CompletedTask;
@@ -816,10 +935,28 @@ namespace Whales2.AILogic
             Dictionary.toggleState["Show Detected Player"] ||
             Dictionary.toggleState["Auto Trigger"];
 
+        /// <summary>Aim assist may move the mouse right now (the same check as <see cref="HandleAim"/>).</summary>
+        private static bool AimEngaged() =>
+            Dictionary.toggleState["Aim Assist"] &&
+            (Dictionary.toggleState["Constant AI Tracking"] ||
+             InputBindingManager.IsHoldingBinding("Aim Keybind") ||
+             InputBindingManager.IsHoldingBinding("Second Aim Keybind"));
+
+        private void PublishAimState(bool engaged, Prediction? target)
+        {
+            float cross = IMAGE_SIZE / 2f;
+            bool onTarget = target != null && AimStateTracker.IsOnTarget(target.Rectangle, cross, cross);
+            long now = Stopwatch.GetTimestamp();
+            var state = _aimStateTracker.Update(engaged, target != null, target?.IsPredicted == true, onTarget,
+                now / (double)Stopwatch.Frequency);
+            AimState.Publish(state, _aimStateTracker.LockSerial, now);
+        }
+
         private async void AiLoop()
         {
             Stopwatch stopwatch = new();
             DetectedPlayerWindow? DetectedPlayerOverlay = Dictionary.DetectedPlayerOverlay;
+            bool wasAiming = false;
 
             while (_isAiLoopRunning)
             {
@@ -844,8 +981,15 @@ namespace Whales2.AILogic
 
                     // The live view on Home also runs the model while you're not aiming, but only to show
                     // what it sees: no aiming, clicking, overlay or training images in that case.
-                    bool aiming = ShouldProcess() && ShouldPredict();
+                    // Nothing aims while the exclusion zone editor is open (its mouse buttons are the aim keys).
+                    bool aiming = ShouldProcess() && ShouldPredict() && !ExclusionZones.EditorOpen;
+                    bool aimEngaged = aiming && AimEngaged();
                     bool previewOnly = !aiming && LivePreview.Active;
+
+                    // Only aiming frames update or hide the detected-player overlay: when aiming stops (the zone
+                    // editor opening while a target is on screen), clear the last box once or it stays frozen there
+                    if (wasAiming && !aiming) DisableOverlay(DetectedPlayerOverlay!);
+                    wasAiming = aiming;
 
                     // Just watching the live view doesn't need every frame: cap it (aiming is never capped)
                     if (previewOnly)
@@ -873,18 +1017,29 @@ namespace Whales2.AILogic
                             // again on stale data, and leave the overlay as it is
                             if (_lastCaptureStatus != CaptureStatus.NewFrame)
                             {
+                                // An unchanged screen means an unchanged aim state. A failed capture saw nothing,
+                                // so it must not keep a lock (or any target) alive.
+                                if (aimEngaged && _lastCaptureStatus == CaptureStatus.NoNewFrame)
+                                    AimState.Touch(Stopwatch.GetTimestamp());
+                                else
+                                    PublishAimState(aimEngaged, null);
                                 if (_lastCaptureStatus == CaptureStatus.Failed)
                                     await Task.Delay(1);
                                 continue;
                             }
 
                             CountFrame();
+                            PublishAimState(aimEngaged, closestPrediction);
 
                             if (previewOnly)
+                            {
+                                RecordFrame(stopwatch, previewOnly: true);
                                 continue;
+                            }
 
                             if (closestPrediction == null)
                             {
+                                RecordFrame(stopwatch, previewOnly: false);
                                 DisableOverlay(DetectedPlayerOverlay!);
                                 continue;
                             }
@@ -916,10 +1071,12 @@ namespace Whales2.AILogic
 
                             totalTime += stopwatch.ElapsedTicks;
                             iterationCount++;
+                            RecordFrame(stopwatch, previewOnly: false);
                         }
                     }
                     else
                     {
+                        PublishAimState(false, null);
                         // No work to do—sleep briefly to free up CPU
                         await Task.Delay(1);
                     }
@@ -930,6 +1087,11 @@ namespace Whales2.AILogic
         }
 
         #region AI Loop Functions
+
+        /// <summary>Adds this frame to the Performance page's history (lock-free, no allocation).</summary>
+        private void RecordFrame(Stopwatch loop, bool previewOnly) =>
+            PerfHistory.Record((float)TicksToMs(Interlocked.Read(ref _lastInferenceTicks)), (float)TicksToMs(_captureManager.LastCopyTicks),
+                (float)loop.Elapsed.TotalMilliseconds, previewOnly, _perfEngine);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private async Task AutoTrigger()
@@ -1332,9 +1494,12 @@ namespace Whales2.AILogic
 
                 //List<double[]> KDpoints;
                 List<Prediction> KDPredictions;
+                // Detections hidden by exclusion zones are only collected for the live view
+                List<Prediction>? excluded = LivePreview.Active ? _excludedDetections : null;
+                excluded?.Clear();
                 using (Benchmark("PrepareKDTreeData"))
                 {
-                    KDPredictions = PrepareKDTreeData(outputTensor, detectionBox, fovMinX, fovMaxX, fovMinY, fovMaxY);
+                    KDPredictions = PrepareKDTreeData(outputTensor, detectionBox, fovMinX, fovMaxX, fovMinY, fovMaxY, excluded);
                 }
 
                 if (KDPredictions.Count == 0)
@@ -1343,7 +1508,7 @@ namespace Whales2.AILogic
                     // Sticky aim keeps following a target that just dropped out for a moment
                     Prediction? held = HandleStickyAim(null, KDPredictions, detectionBox);
                     if (held != null) UpdateDetectionBox(held, detectionBox);
-                    if (LivePreview.Active) LivePreview.Publish(KDPredictions, held, FovSize);
+                    if (LivePreview.Active) LivePreview.Publish(KDPredictions, held, FovSize, excluded, LiveZones());
                     return held;
                 }
 
@@ -1368,7 +1533,7 @@ namespace Whales2.AILogic
                 }
 
                 Prediction? finalTarget = HandleStickyAim(bestCandidate, KDPredictions, detectionBox);
-                if (LivePreview.Active) LivePreview.Publish(KDPredictions, finalTarget, FovSize);
+                if (LivePreview.Active) LivePreview.Publish(KDPredictions, finalTarget, FovSize, excluded, LiveZones());
                 if (finalTarget != null)
                 {
                     UpdateDetectionBox(finalTarget, detectionBox);
@@ -1430,6 +1595,7 @@ namespace Whales2.AILogic
 
                 using (Benchmark("ModelInference"))
                 {
+                    long inferenceStart = Stopwatch.GetTimestamp();
                     if (graph != null)
                     {
                         graph.Run();
@@ -1440,6 +1606,7 @@ namespace Whales2.AILogic
                         results = _onnxModel!.Run(_reusableInputs, _outputNames, _modeloptions);
                         outputTensor = results[0].AsTensor<float>();
                     }
+                    Interlocked.Exchange(ref _lastInferenceTicks, Stopwatch.GetTimestamp() - inferenceStart);
                 }
                 return CaptureStatus.NewFrame;
             }
@@ -1467,12 +1634,25 @@ namespace Whales2.AILogic
             CenterXTranslated = target.CenterXTranslated;
             CenterYTranslated = target.CenterYTranslated;
         }
+        /// <summary>This frame's exclusion zones (capture pixels), copied for the live view.</summary>
+        private RectangleF[] LiveZones() =>
+            _captureZoneCount == 0 ? Array.Empty<RectangleF>() : _captureZones.Take(_captureZoneCount).ToArray();
+
         // is it really kdtreedata though....
+        /// <param name="excluded">Receives the detections an exclusion zone hid (null: don't collect them).</param>
         private List<Prediction> PrepareKDTreeData(
             Tensor<float> outputTensor,
             Rectangle detectionBox,
-            float fovMinX, float fovMaxX, float fovMinY, float fovMaxY)
+            float fovMinX, float fovMaxX, float fovMinY, float fovMaxY,
+            List<Prediction>? excluded = null)
         {
+            // Zones are stored relative to the display; the capture can move with the mouse, so convert every frame
+            var zones = ExclusionZones.Current;
+            _captureZoneCount = zones.Length > 0 && Dictionary.toggleState["Exclusion Zones"]
+                ? ExclusionZones.ToCapture(zones, ScreenLeft, ScreenTop, ScreenWidth, ScreenHeight,
+                    detectionBox.Left, detectionBox.Top, IMAGE_SIZE, _captureZones)
+                : 0;
+
             float minConfidence = (float)Dictionary.sliderSettings["AI Minimum Confidence"] / 100.0f;
             string selectedClass = Dictionary.dropdownState["Target Class"];
             int selectedClassId = selectedClass == "Best Confidence" ? -1 : _modelClasses.FirstOrDefault(c => c.Value == selectedClass).Key;
@@ -1577,6 +1757,10 @@ namespace Whales2.AILogic
 
                 if (x_min < fovMinX || x_max > fovMaxX || y_min < fovMinY || y_max > fovMaxY) continue;
 
+                // Exclusion zones test the box centre in capture pixels (detectedX/Y are not screen positions)
+                bool inZone = _captureZoneCount > 0 && ExclusionZones.ContainsPoint(_captureZones, _captureZoneCount, x_center, y_center);
+                if (inZone && excluded == null) continue;
+
                 RectangleF rect = new(x_min, y_min, width, height);
                 Prediction prediction = new()
                 {
@@ -1591,7 +1775,8 @@ namespace Whales2.AILogic
                 };
 
                 //KDpoints.Add(new double[] { x_center, y_center });
-                KDpredictions.Add(prediction);
+                if (inZone) excluded!.Add(prediction);
+                else KDpredictions.Add(prediction);
             }
 
             return KDpredictions;

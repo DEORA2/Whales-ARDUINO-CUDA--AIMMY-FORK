@@ -237,6 +237,7 @@ namespace Whales2
             // Offer Whales' own copy only when it isn't the one already in use
             bool usingOwn = check.Found.Values.All(f => f.StartsWith(CudaSetup.InstallBin, StringComparison.OrdinalIgnoreCase));
             if (!usingOwn) buttons.Add(("Install Whales' own copy", false, () => _ = RunCudaInstallAsync(check, CudaSetup.Packages.ToList())));
+            buttons.Add(("Set up TensorRT", false, () => { CloseCudaOverlay(); OpenTensorRtSetup(); }));
             SetCudaButtons(buttons.ToArray());
         }
 
@@ -488,9 +489,11 @@ namespace Whales2
             string model = Dictionary.lastLoadedModel;
             if (FileManager.AIManager == null || string.IsNullOrEmpty(model) || model == "N/A") return "nomodel";
 
-            for (int i = 0; i < 300 && FileManager.CurrentlyLoadingModel; i++) await Task.Delay(100);
+            // TensorRT's first load of a model builds an engine, which takes minutes, so wait longer for it
+            int waitSteps = EngineSettings.UseTensorRt ? 12_000 : 600;
+            for (int i = 0; i < waitSteps / 2 && FileManager.CurrentlyLoadingModel; i++) await Task.Delay(100);
             if (FileManager.CurrentlyLoadingModel) return "loading";   // never tear down a model that's still loading
-            if (AIManager.ExecutionProvider == "CUDA") return "cuda";
+            if (AIManager.ExecutionProvider is "CUDA" or "TensorRT") return "cuda";
 
             FileManager.CurrentlyLoadingModel = true;
             var keys = new[] { "Aim Assist", "Constant AI Tracking", "Auto Trigger", "Show Detected Player", "Show AI Confidence", "Show Tracers" };
@@ -515,22 +518,41 @@ namespace Whales2
             }
 
             // The model loads in the background; it clears CurrentlyLoadingModel when done
-            for (int i = 0; i < 600 && FileManager.CurrentlyLoadingModel; i++) await Task.Delay(100);
+            for (int i = 0; i < waitSteps && FileManager.CurrentlyLoadingModel; i++) await Task.Delay(100);
             UpdateStatus();
             if (FileManager.CurrentlyLoadingModel) return "loading";
-            return AIManager.ExecutionProvider switch { "CUDA" => "cuda", "CPU" => "cpu", _ => "failed" };
+            return AIManager.ExecutionProvider switch { "CUDA" or "TensorRT" => "cuda", "CPU" => "cpu", _ => "failed" };
         }
 
-        private static void RestartWhales()
+        private bool _restartingWhales;
+
+        /// <summary>
+        /// "Restart Whales" after the CUDA or TensorRT setup. An update kept for later is installed on the way (its
+        /// script starts Whales again). Otherwise a new Whales starts now, and the install as this one closes is
+        /// skipped: it would copy files over the Whales that's starting.
+        /// </summary>
+        private void RestartWhales() => _ = RestartWhalesAsync();
+
+        private async Task RestartWhalesAsync()
         {
+            if (_restartingWhales || UpdateManager.InstallScriptStarted) return;   // already restarting, or an update restarts it
+            _restartingWhales = true;
             try
             {
+                if (_stagedUpdate != null && !_updateInstalling && !_updateStaging && await InstallStagedUpdateNowAsync(quiet: true)) return;
+
                 string? exe = Environment.ProcessPath;
-                if (exe != null) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
+                if (exe != null)
+                {
+                    Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
+                    _exitInstallTried = true;
+                    _stageCts?.Cancel();   // a download for later that's still running keeps nothing
+                }
                 Application.Current.Shutdown();
             }
             catch (Exception ex)
             {
+                _restartingWhales = false;
                 MessageBox.Show($"Couldn't restart Whales: {ex.Message}. Close it and open it again.", "Whales");
             }
         }

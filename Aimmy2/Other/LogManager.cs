@@ -15,8 +15,14 @@ namespace Other
             Error
         }
 
+        /// <summary>The last error logged this session and when (for bug reports), or null.</summary>
+        public static LoggedError? LastError { get; private set; }
+
+        public sealed record LoggedError(string Message, DateTime Time);
+
         public static void Log(LogLevel lvl, string message, bool notifyUser = false, int waitingTime = 4000)
         {
+            if (lvl == LogLevel.Error) LastError = new LoggedError(message, DateTime.Now);
             if (notifyUser)
             {
                 Application.Current.Dispatcher.Invoke(() =>

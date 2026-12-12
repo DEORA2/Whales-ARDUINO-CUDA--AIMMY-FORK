@@ -104,6 +104,23 @@
                                 FontFamily="{StaticResource UIFont}"
                                 EffectBrush="{DynamicResource ThemeColor}"
                                 Click="CheckForUpdates_Click" />
+
+                    <!-- Every release's notes, in Whales -->
+                    <Ant:Button x:Name="ChangelogButton"
+                                Background="#20FFFFFF"
+                                BorderBrush="Transparent"
+                                BorderThickness="0"
+                                Content="Changelog"
+                                FontWeight="Normal"
+                                FontSize="11"
+                                Height="32"
+                                materialDesign:ButtonAssist.CornerRadius="0"
+                                Foreground="White"
+                                Width="140"
+                                Margin="0,8,0,0"
+                                FontFamily="{StaticResource UIFont}"
+                                EffectBrush="{DynamicResource ThemeColor}"
+                                Click="ChangelogButton_Click" />
                 </StackPanel>
             </Border>
 
@@ -201,6 +218,32 @@
                                VerticalAlignment="Center"
                                Margin="0,0,8,0"/>
                     <TextBlock Text="View on GitHub"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Ant:Button>
+
+            <!-- Report a bug: a new GitHub issue with versions and PC details filled in -->
+            <Ant:Button x:Name="ReportBugButton"
+                        Background="#15FFFFFF"
+                        BorderBrush="Transparent"
+                        BorderThickness="0"
+                        FontWeight="Normal"
+                        FontSize="11"
+                        Height="36"
+                        materialDesign:ButtonAssist.CornerRadius="0"
+                        Foreground="#AAFFFFFF"
+                        HorizontalAlignment="Stretch"
+                        Margin="0,0,0,8"
+                        FontFamily="{StaticResource UIFont}"
+                        EffectBrush="{DynamicResource ThemeColor}"
+                        Click="ReportBugButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xEBE8;"
+                               FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0"/>
+                    <TextBlock Text="Report a bug"
                                VerticalAlignment="Center"/>
                 </StackPanel>
             </Ant:Button>

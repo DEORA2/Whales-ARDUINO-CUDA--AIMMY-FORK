@@ -37,14 +37,7 @@ namespace Other
             ModelListBox.SelectionChanged += ModelListBox_SelectionChanged;
             ConfigListBox.SelectionChanged += ConfigListBox_SelectionChanged;
 
-            ModelListBox.AllowDrop = true;
-            ModelListBox.DragOver += ModelListBox_DragOver;
-            ModelListBox.Drop += ModelListBox_DragDrop;
-
-            ConfigListBox.AllowDrop = true;
-            ConfigListBox.DragOver += ConfigListBox_DragDrop;
-            ConfigListBox.Drop += ConfigListBox_DragDrop;
-
+            // Files dropped onto the lists are handled once, by ModelMenuControl (ModelListBox_Drop, ConfigsListBox_Drop)
 
             CheckForRequiredFolders();
             InitializeFileWatchers();
@@ -162,71 +155,6 @@ namespace Other
             }
         }
 
-        private void ModelListBox_DragOver(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                e.Effects = DragDropEffects.Copy;
-            }
-            else
-            {
-                e.Effects = DragDropEffects.None;
-            }
-
-            e.Handled = true;
-        }
-
-        private void ModelListBox_DragDrop(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                string targetFolder = "bin/models";
-
-                foreach (var file in files)
-                {
-                    if (Path.GetExtension(file) == ".onnx")
-                    {
-                        string fileName = Path.GetFileName(file);
-                        string destFile = Path.Combine(targetFolder, fileName);
-                        File.Move(file, destFile, true);
-                    }
-                }
-            }
-        }
-        private void ConfigListBox_DragOver(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                e.Effects = DragDropEffects.Copy;
-            }
-            else
-            {
-                e.Effects = DragDropEffects.None;
-            }
-
-            e.Handled = true;
-        }
-
-        private void ConfigListBox_DragDrop(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                string targetFolder = "bin/models";
-
-                foreach (var file in files)
-                {
-                    if (Path.GetExtension(file) == ".cfg")
-                    {
-                        string fileName = Path.GetFileName(file);
-                        string destFile = Path.Combine(targetFolder, fileName);
-                        File.Move(file, destFile, true);
-                    }
-                }
-            }
-        }
-
         public void LoadModelsIntoListBox(object? sender, FileSystemEventArgs? e)
         {
             if (!InQuittingState)
@@ -273,34 +201,6 @@ namespace Other
                         SelectedConfigNotifier.Content = "Loaded Config: " + lastLoadedConfig;
                     }
                 });
-            }
-        }
-
-        public static async Task<HashSet<string>> RetrieveAndAddFiles(string repoLink, string localPath, HashSet<string> allFiles)
-        {
-            try
-            {
-                GithubManager githubManager = new();
-
-                var files = await githubManager.FetchGithubFilesAsync(repoLink);
-
-                foreach (var file in files)
-                {
-                    if (file == null) continue;
-
-                    if (!allFiles.Contains(file) && !File.Exists(Path.Combine(localPath, file)))
-                    {
-                        allFiles.Add(file);
-                    }
-                }
-
-                githubManager.Dispose();
-
-                return allFiles;
-            }
-            catch (Exception ex)
-            {
-                throw new Exception(ex.ToString());
             }
         }
     }
