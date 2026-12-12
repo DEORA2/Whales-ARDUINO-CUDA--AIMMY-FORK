@@ -1,5 +1,6 @@
 // ?v= changes whenever config.js gains settings site.js needs (Cloudflare lets browsers keep JS for 4 hours)
-import { SITE } from "./config.js?v=263";
+import { SITE } from "./config.js?v=266.2";
+import { recommendBuild, recommendationText } from "./gpu.js?v=266.2";
 
 document.documentElement.classList.add("js");
 
@@ -280,7 +281,9 @@ function compareVersions(a, b) {
   return 0;
 }
 
-const isRelease = (r) => r && typeof r.tag_name === "string" && typeof r.html_url === "string" && Array.isArray(r.assets);
+// Only version tags: the "community" release (files of the community list) isn't a Whales release
+const isRelease = (r) => r && typeof r.tag_name === "string" && typeof r.html_url === "string" && Array.isArray(r.assets) &&
+  parseVersion(r.tag_name) !== null;
 const safeGitHubUrl = (u) => {
   try {
     const url = new URL(u);
@@ -329,6 +332,51 @@ function setText(sel, text) {
   for (const el of $$(sel)) el.textContent = text;
 }
 
+// ---------- Build recommendation (download section) ----------
+// Set once by initBuildRecommendation; applyLatest reads it so the live release data keeps the recommended build in the hero.
+let recommended = null;
+// The latest release's CUDA and DirectML zips, once GitHub has answered
+const latestAssets = { full: null, dml: null };
+
+const heroUsesDirectML = () => recommended?.build === "directml" && recommended.confident;
+
+/** The hero download button and the line under it, for the recommended build (CUDA unless DirectML is a firm recommendation). */
+function fillHero() {
+  const dml = heroUsesDirectML();
+  const asset = dml ? latestAssets.dml : latestAssets.full;
+  const url = asset ? safeGitHubUrl(asset.browser_download_url) : null;
+  const fallback = dml ? $("[data-asset-dml-link]")?.href : null;
+  for (const a of $$("[data-download-full]")) if (url || fallback) a.href = url || fallback;
+  if (!dml && !asset) return;
+
+  setText("[data-hero-build]", dml ? "DirectML" : "CUDA");
+  const size = (asset && formatSize(asset.size)) || $(dml ? "[data-asset-dml-size]" : "[data-asset-full-size]")?.textContent.trim();
+  const meta = $("[data-hero-meta]");
+  if (meta && size) meta.textContent = dml ? `Windows 10 / 11, 64-bit. DirectML build for your graphics card, ${size}.` : `Windows 10 / 11, 64-bit. CUDA build for NVIDIA, ${size}.`;
+  const alt = $("[data-hero-alt]");
+  if (alt && dml) {
+    const link = document.createElement("a");
+    link.href = "#downloads";
+    link.textContent = "CUDA build";
+    alt.replaceChildren("NVIDIA card? Get the ", link, ".");
+  }
+}
+
+function initBuildRecommendation() {
+  if (!$("#downloads")) return;
+  recommended = recommendBuild();
+  const text = recommendationText(recommended);
+  const row = $("[data-build-reco-row]");
+  if (!text || !row) return;
+  setText("[data-build-reco]", text);
+  row.hidden = false;
+  // A firm recommendation marks its download; an integrated GPU only gets the line above
+  if (recommended.confident) {
+    for (const tag of $$(`[data-reco-tag="${recommended.build === "cuda" ? "full" : "dml"}"]`)) tag.hidden = false;
+  }
+  if (heroUsesDirectML()) fillHero();
+}
+
 function applyLatest(latest) {
   const version = latest.tag_name;
   setText("[data-version]", version);
@@ -359,13 +407,9 @@ function applyLatest(latest) {
   fill(app, "app");
   fill(dml, "dml");
 
-  if (full) {
-    const url = safeGitHubUrl(full.browser_download_url);
-    for (const a of $$("[data-download-full]")) if (url) a.href = url;
-    const size = formatSize(full.size);
-    const meta = $("[data-hero-meta]");
-    if (meta && size) meta.textContent = `Windows 10 / 11, 64-bit. CUDA build for NVIDIA, ${size}.`;
-  }
+  latestAssets.full = full || null;
+  latestAssets.dml = dml || null;
+  fillHero();
 }
 
 function renderReleases(releases, fresh) {
@@ -473,9 +517,9 @@ function initMotionToggle() {
 }
 
 // Reveal first: once the "js" class is set, .reveal content stays hidden until it runs. Each init is isolated so
-// one failing feature can't stop the others.
+// one failing feature can't stop the others. The build recommendation comes before the live release data reads it.
 for (const init of [initReveal, initMotionToggle, initHeader, initScrollSpy, initDocsToc, initCardGlow, initDepthEffects,
-  initTabs, initLightbox, initCopy, initDiscord]) {
+  initTabs, initLightbox, initCopy, initDiscord, initBuildRecommendation]) {
   try {
     init();
   } catch (err) {

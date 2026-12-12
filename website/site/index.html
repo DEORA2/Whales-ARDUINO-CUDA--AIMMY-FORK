@@ -17,8 +17,8 @@
   <meta name="twitter:card" content="summary">
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="assets/css/site.css">
-  <script type="module" src="assets/js/site.js?v=266.1"></script>
+  <link rel="stylesheet" href="assets/css/site.css?v=266.2">
+  <script type="module" src="assets/js/site.js?v=266.2"></script>
   <script type="module" src="assets/js/hero.js"></script>
   <script type="module" src="assets/js/lab.js"></script>
 </head>
@@ -41,6 +41,7 @@
         <li><a href="#hardware">Hardware</a></li>
         <li><a href="#start">Get started</a></li>
         <li><a href="#changelog">Changelog</a></li>
+        <li><a href="community.html">Community</a></li>
         <li><a href="docs.html">Docs</a></li>
       </ul>
       <div class="nav-cta" id="nav-cta">
@@ -77,7 +78,7 @@
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-windows"/></svg>
-              <span>Download <span data-version>v2.6.6</span> (CUDA)</span>
+              <span>Download <span data-version>v2.6.6</span> (<span data-hero-build>CUDA</span>)</span>
             </a>
             <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-github"/></svg>View source
@@ -86,7 +87,7 @@
               <svg aria-hidden="true"><use href="assets/img/icons.svg#i-book"/></svg>Read the docs
             </a>
           </div>
-          <p class="hero-meta"><span data-hero-meta>Windows 10 / 11, 64-bit. CUDA build for NVIDIA, about 210 MB.</span> AMD or Intel card? Get the <a href="#downloads">DirectML build</a>.</p>
+          <p class="hero-meta"><span data-hero-meta>Windows 10 / 11, 64-bit. CUDA build for NVIDIA, about 210 MB.</span> <span data-hero-alt>AMD or Intel card? Get the <a href="#downloads">DirectML build</a>.</span></p>
           <ul class="hero-checks">
             <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>No keys, no ads, no paid features</li>
             <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Source-available (PolyForm Noncommercial)</li>
@@ -619,7 +620,9 @@
               <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
               <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
                 <ol>
-                  <li>Load a model on the Models page: drag in an <code>.onnx</code> file. Community models are in
+                  <li>Load a model on the Models page: drag in an <code>.onnx</code> file, or download one on the same page
+                    (the <strong>Community</strong> tab from v2.6.7, the <strong>Downloadable Models</strong> tab before that). Shared
+                    models are also on the <a href="community.html">community page</a> and in
                     <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models" rel="noopener">Aimmy's models folder</a>.</li>
                   <li>Connect your mouse device on the Device page.</li>
                   <li>Turn on aim assist and hold your aim key (right mouse button by default). <kbd>Delete</kbd> turns it off and on.</li>
@@ -630,6 +633,10 @@
         </div>
 
         <div class="card downloads reveal" id="downloads">
+          <div class="dl-reco" data-build-reco-row hidden>
+            <svg aria-hidden="true"><use href="assets/img/icons.svg#i-monitor"/></svg>
+            <p data-build-reco></p>
+          </div>
           <div class="dl-row">
             <div>
               <div class="dl-name" data-asset-full-name>Whales-v2.6.6-Debug-x64.zip</div>
@@ -637,6 +644,7 @@
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 210 MB</span>
                 <span class="tag tag-ok" data-asset-full-count hidden></span>
+                <span class="tag tag-accent" data-reco-tag="full" hidden>Recommended for your GPU</span>
               </div>
             </div>
             <a class="btn btn-primary" data-asset-full-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
@@ -650,6 +658,7 @@
               <div class="dl-meta">
                 <span class="tag" data-asset-dml-size>about 21 MB</span>
                 <span class="tag tag-ok" data-asset-dml-count hidden></span>
+                <span class="tag tag-accent" data-reco-tag="dml" hidden>Recommended for your GPU</span>
               </div>
             </div>
             <a class="btn btn-primary" data-asset-dml-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
@@ -906,6 +915,7 @@
           <h4>Learn</h4>
           <ul>
             <li><a href="docs.html">Every option explained</a></li>
+            <li><a href="community.html">Community models and configs</a></li>
             <li><a href="docs.html#troubleshooting">Troubleshooting</a></li>
             <li><a href="docs.html#models">Supported models</a></li>
             <li><a href="#paths">Movement path lab</a></li>

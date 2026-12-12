@@ -80,6 +80,28 @@ Once the hostname is known, set up link previews (Discord, X, etc. need absolute
 replace the commented `og:url` / `og:image` lines near the top with your real hostname and change
 `twitter:card` to `summary_large_image`.
 
+## If you get a 404
+
+Which 404 it is tells you where the problem is. The Whales server block sends a `Content-Security-Policy`
+header on every answer, its 404s included, and its 404 page says "Missed the target".
+
+| What you see | Where it comes from | Fix |
+|---|---|---|
+| The Whales "Missed the target" page on `/` | The Whales block answered but `index.html` isn't at `/config/www/whales/index.html` | Copy the *contents* of `website/site/`, not the folder itself (a common slip is `/config/www/whales/site/index.html`). |
+| nginx's plain "404 Not Found" page | Another server block answered: the tunnel or the port mapping points at another port (for example 80, whose default block falls through to `index.php`) | Route the hostname to `<casaos-ip>:9113`, and publish host 9113 to container 9113. |
+| A blank browser "HTTP ERROR 404" | cloudflared itself: no ingress rule matched the hostname, so its final `http_status:404` rule answered | Add the public hostname to this tunnel (or, with a `config.yml`, add an ingress rule above the 404 rule and restart cloudflared). |
+| 502 Bad Gateway | Nothing is listening on the tunnel's target | The server block isn't loaded (restart the nginx container) or port 9113 isn't published. |
+
+`tools/check-site.sh` checks all of this on the CasaOS machine. Copy it over and run it with your hostname:
+
+```powershell
+scp website\tools\check-site.sh casaos@192.168.1.50:~/
+```
+
+```bash
+bash ~/check-site.sh whales.yourdomain.com
+```
+
 ## Settings
 
 `site/assets/js/config.js`:
