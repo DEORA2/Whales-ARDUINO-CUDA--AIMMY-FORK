@@ -51,8 +51,6 @@ namespace Whales2.Controls
             _ = LoadCommunityAsync(refresh: true);
         }
 
-        private void CommunityShare_Click(object sender, RoutedEventArgs e) => OpenInBrowser(AppInfo.CommunitySubmitUrl);
-
         private void CommunityWebsite_Click(object sender, RoutedEventArgs e) => OpenInBrowser(AppInfo.CommunityPageUrl);
 
         private static void OpenInBrowser(string url)
@@ -90,7 +88,7 @@ namespace Whales2.Controls
 
         private void ShowCommunity(CatalogLoad load)
         {
-            const string NothingYet = "Nobody has shared a model or config here yet. Share yours and it shows up here for everyone.";
+            const string NothingYet = "No models or configs are listed here yet. New ones show up here as they're added.";
 
             if (load.NotPublished)
             {

@@ -272,15 +272,6 @@
                                     Height="28"
                                     Padding="10,0"
                                     FontSize="12"
-                                    Content="Share yours"
-                                    ToolTip="Opens a short form on GitHub to send in a model or config"
-                                    Click="CommunityShare_Click" />
-                            <Button DockPanel.Dock="Right"
-                                    Style="{StaticResource UI.GhostButton}"
-                                    Height="28"
-                                    Padding="10,0"
-                                    Margin="0,0,6,0"
-                                    FontSize="12"
                                     Content="Website"
                                     ToolTip="The same list on the Whales website"
                                     Click="CommunityWebsite_Click" />

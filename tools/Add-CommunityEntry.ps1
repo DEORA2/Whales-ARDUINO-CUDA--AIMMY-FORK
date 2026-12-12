@@ -6,10 +6,10 @@
 .DESCRIPTION
     How the community list works, and the one-time setup of the branch and the release: community\README.md.
 
-    For one submitted file this script:
+    For one file this script:
       1. checks the details the same way Whales does (file name, kind, sizes, id, text lengths). Without -FileName
-         the file is named "<Title> by <Author>.onnx" (or .cfg), because submitted exports are often just best.onnx;
-      2. for a config, removes the settings that belong to the sender's PC (mouse device, board, port, capture
+         the file is named "<Title> by <Author>.onnx" (or .cfg), because exported models are often just best.onnx;
+      2. for a config, removes the settings that belong to the PC it was made on (mouse device, board, port, capture
          method, display), and refuses it when a setting holds the wrong kind of value (text where Whales expects a
          number, for example), going by the app's defaults in Aimmy2\Class\Dictionary.cs. That is all it changes or
          checks: unlike Whales' own downloads, the website file keeps unknown keys and unchecked dropdown values, so
@@ -32,7 +32,7 @@
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    # The submitted .onnx or .cfg file
+    # The .onnx or .cfg file to list
     [string]$File,
     [ValidateSet('model', 'config')] [string]$Kind,
     [string]$Title,
@@ -41,7 +41,7 @@ param(
     [string]$Description = '',
     # Default: made from the title, e.g. "Fortnite body" -> fortnite-body
     [string]$Id,
-    # The name Whales saves it as. Default: "<Title> by <Author>.onnx" (or .cfg), not the submitted file's name
+    # The name Whales saves it as. Default: "<Title> by <Author>.onnx" (or .cfg), not the file's own name
     [string]$FileName,
     # Models: the export size (e.g. 640), or -DynamicImageSize; and what it detects
     [int]$ImageSize = 0,
@@ -295,7 +295,7 @@ if ($Check) {
     throw "catalog.json on '$Branch' has $($problems.Count) problem(s)."
 }
 
-# ---- Check the submission ----
+# ---- Check the file and its details ----
 foreach ($required in 'File', 'Kind', 'Title', 'Game') {
     if (-not $PSBoundParameters.ContainsKey($required)) { throw "-$required is needed (or -Check)." }
 }

@@ -1,13 +1,14 @@
 # Community models and configs
 
-Whales users can share YOLO models (`.onnx`) and Whales configs (`.cfg`). Shared files show up in two places:
+A curated list of YOLO models (`.onnx`) and Whales configs (`.cfg`). Listed files show up in two places:
 
 - **In Whales:** Models page → **Community** tab, with search and a game filter. One click downloads a file into
   `bin\models` or `bin\configs`.
 - **On the website:** [whales.raggy.cc/community.html](https://whales.raggy.cc/community.html), with a download
   link and the SHA-256 of every file.
 
-Everything lives on GitHub, in this repository. There is no server of our own.
+Everything lives on GitHub, in this repository. There is no server of our own, and no upload or submission form:
+only the maintainer adds files, with the script below.
 
 ## Where things are
 
@@ -19,7 +20,6 @@ Everything lives on GitHub, in this repository. There is no server of our own.
 | Format | [`catalog.schema.json`](catalog.schema.json) (JSON Schema) |
 | Starter list | [`catalog.json`](catalog.json) in this folder (empty) |
 | Adding a file | [`tools/Add-CommunityEntry.ps1`](../tools/Add-CommunityEntry.ps1) |
-| Submissions | The issue form [Share a model or config](../.github/ISSUE_TEMPLATE/community-submission.yml) |
 
 The branch and the release tag have the same name, so every address uses `refs/heads/community` for the branch:
 
@@ -108,7 +108,7 @@ downloads are checked against the size GitHub lists for the file.
 
 ## One-time setup
 
-Run these once, from a clone of the repository, with the [GitHub CLI](https://cli.github.com/) signed in
+Done on 2026-12-12; kept here in case the repository is ever set up again. Run these once, from a clone of the repository, with the [GitHub CLI](https://cli.github.com/) signed in
 (`gh auth login`):
 
 ```powershell
@@ -124,23 +124,19 @@ git switch Aimmy-V2-CUDA
 gh release create community --repo DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK --target community --prerelease `
   --title "Community models and configs" `
   --notes "Files listed in the Whales Community tab and on https://whales.raggy.cc/community.html. Get them from there: the list has every file's SHA-256."
-
-# 3. The label the issue form puts on submissions
-gh label create community --repo DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK --color 0E8A16 --description "Community model or config submission"
 ```
 
 The `community` release must stay a pre-release. Whales' updater reads `/releases/latest`, which skips
 pre-releases, and the website's release list skips them too (it also ignores any release whose tag isn't a
 version). Anything else that lists this repository's releases should skip the `community` tag as well. Until the
-branch exists, Whales and the website say that nothing has been shared yet.
+branch exists, Whales and the website say that nothing is listed yet.
 
-## Adding a submission
+## Adding a file
 
-People send files with the issue form. For each one:
+For each model or config you want to list:
 
-1. Download the attachment or link, unzip it, and look at it. Only list files you trust: a model is run by ONNX
-   Runtime on the user's PC, and the checksum only proves that people get the same file you checked.
-2. Run the script with the details from the issue:
+1. Look at it first. Only list files you trust: a model is run by ONNX Runtime on the user's PC, and the checksum only proves that people get the same file you checked.
+2. Run the script with its details:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\Add-CommunityEntry.ps1 -File "C:\in\Fortnite Body by Someone.onnx" `
@@ -152,7 +148,7 @@ People send files with the issue form. For each one:
    ```
 
    Add `-WhatIf` first to see what it would do. The script checks the entry the way the app does, names the file
-   `<Title> by <Author>.onnx` (or `.cfg`) unless you pass `-FileName` (submitted exports are often just
+   `<Title> by <Author>.onnx` (or `.cfg`) unless you pass `-FileName` (exported models are often just
    `best.onnx`), computes the size and SHA-256, uploads the file to the `community` release (checking GitHub's size
    and digest of the upload), and adds the entry to `catalog.json` on the branch. If updating the list fails, it
    deletes the uploaded file again.
@@ -162,8 +158,6 @@ People send files with the issue form. For each one:
    That is all: unlike Whales' own downloads, the website file keeps unknown keys and dropdown values Whales
    doesn't offer, and people load it as it is when they drag it onto Local Configs. Look at the config before you
    publish it.
-3. Close the issue with a link to the entry.
-
 `-Check` reads the published list and reports any problems without changing anything.
 
 To remove an entry, delete it from `catalog.json` on the `community` branch, then delete its asset

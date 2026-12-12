@@ -42,9 +42,6 @@ namespace Whales2.Other
         public const string CommunityCatalogUrl =
             "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/refs/heads/community/catalog.json";
 
-        /// <summary>The issue form for sharing a model or config.</summary>
-        public const string CommunitySubmitUrl = RepoUrl + "/issues/new?template=community-submission.yml";
-
         /// <summary>The community page on the Whales website.</summary>
         public const string CommunityPageUrl = "https://whales.raggy.cc/community.html";
     }

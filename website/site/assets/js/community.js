@@ -157,7 +157,7 @@ function setStatus(text) {
   if (status) status.textContent = text;
 }
 
-/** "list": the cards and filters; "empty": nothing shared yet; "error": only the status line. */
+/** "list": the cards and filters; "empty": nothing listed yet; "error": only the status line. */
 function showState(state) {
   if (empty) empty.hidden = state !== "empty";
   if (filters) filters.hidden = state !== "list";

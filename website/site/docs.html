@@ -317,7 +317,7 @@
           <dl class="opt-list">
             <div class="opt"><dt>Local Models</dt><dd><p>Your <code>.onnx</code> models (the AI model files). Click one to load it.</p><p class="opt-more">To add a model, drag its <code>.onnx</code> file onto the list.</p></dd></div>
             <div class="opt"><dt>Local Configs</dt><dd><p>Your saved <code>.cfg</code> settings files. Click one to load it.</p></dd></div>
-            <div class="opt"><dt>Community <span class="tag">from v2.6.7</span></dt><dd><p>Models and configs shared by Whales users, with search and a game filter. <strong>Download</strong> saves one into your library; Whales checks it against its SHA-256 first. If you already have a different file with the same name, Whales keeps yours and saves the download as <code>&lt;name&gt; (community)</code>.</p><p class="opt-more">A downloaded config never changes your mouse device, board, port, capture method or display: Whales leaves those settings out. <strong>Share yours</strong> opens a short form on GitHub. The same list is on the <a href="community.html">community page</a>.</p></dd></div>
+            <div class="opt"><dt>Community <span class="tag">from v2.6.7</span></dt><dd><p>Ready-made models and configs, with search and a game filter. <strong>Download</strong> saves one into your library; Whales checks it against its SHA-256 first. If you already have a different file with the same name, Whales keeps yours and saves the download as <code>&lt;name&gt; (community)</code>.</p><p class="opt-more">A downloaded config never changes your mouse device, board, port, capture method or display: Whales leaves those settings out. The same list is on the <a href="community.html">community page</a>.</p></dd></div>
             <div class="opt"><dt>Aimmy Models / Configs</dt><dd><p>Models and configs from the Aimmy repository, ready to download.</p><p class="opt-more">Up to v2.6.6 these tabs were called Downloadable Models and Downloadable Configs. You can also get the files on GitHub from Aimmy's <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">models</a> and <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/configs">configs</a> folders, then drag them onto the list.</p></dd></div>
           </dl>
         </div>
@@ -417,15 +417,15 @@
       <section class="doc-section" id="models">
         <div class="doc-head">
           <span class="doc-icon" aria-hidden="true"><svg><use href="assets/img/icons.svg#i-cpu"/></svg></span>
-          <div><h2>Supported models</h2><p class="doc-summary">Which model files Whales can load, and how to train or share your own.</p></div>
+          <div><h2>Supported models</h2><p class="doc-summary">Which model files Whales can load, and how to train your own.</p></div>
         </div>
         <div class="doc-prose">
           <h3>Which models work</h3>
           <p>Whales loads <strong>YOLO ONNX exports</strong>: YOLO models saved in the ONNX file format. It works with YOLOv5, v7, v8, v9, v10, v11 and v12, including detect, segment, pose and OBB (rotated box) models, and end-to-end exports that have NMS (duplicate-box removal) built in.</p><p>You don't need to tell Whales what kind of model it is: when you load it, Whales detects the output format and the number of classes (kinds of target) by itself.</p><div class="callout info">Set <strong>Image size</strong> on the <a href="#models-page">Models page</a> to the size the model was exported at (640 for most models).</div>
         </div>
         <div class="doc-prose">
-          <h3>Train or share your own</h3>
-          <ul><li><strong>Train your own model:</strong> collect images with <strong>Save training images</strong> and <strong>Auto-label images</strong> (on the <a href="#settings">Settings</a> page), then follow Aimmy's <a href="https://youtu.be/i98wF4218-Q">training video</a>.</li><li><strong>Share your model or config:</strong> send it in with the <a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/issues/new?template=community-submission.yml">Share a model or config</a> form. Once it's checked, it shows up on the <a href="community.html">community page</a>, and in the Community tab from v2.6.7.</li></ul>
+          <h3>Train your own</h3>
+          <ul><li><strong>Train your own model:</strong> collect images with <strong>Save training images</strong> and <strong>Auto-label images</strong> (on the <a href="#settings">Settings</a> page), then follow Aimmy's <a href="https://youtu.be/i98wF4218-Q">training video</a>.</li></ul>
         </div>
       </section>
 
