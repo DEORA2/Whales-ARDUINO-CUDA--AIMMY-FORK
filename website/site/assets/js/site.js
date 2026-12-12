@@ -281,7 +281,7 @@ function compareVersions(a, b) {
   return 0;
 }
 
-// Only version tags: the "community" release (files of the community list) isn't a Whales release
+// Only version tags: other releases in the repository aren't Whales releases
 const isRelease = (r) => r && typeof r.tag_name === "string" && typeof r.html_url === "string" && Array.isArray(r.assets) &&
   parseVersion(r.tag_name) !== null;
 const safeGitHubUrl = (u) => {

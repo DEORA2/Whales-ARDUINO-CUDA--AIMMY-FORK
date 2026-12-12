@@ -62,7 +62,7 @@ namespace Whales2.Other
         }
 
         private static readonly TimeSpan ReleasesTimeout = TimeSpan.FromSeconds(12);
-        // Unauthenticated calls share 60 an hour per IP (the update check, community lists, the website): after a
+        // Unauthenticated calls share 60 an hour per IP (the update check, the Aimmy lists, the website): after a
         // "limit used up" answer, nothing asks again before GitHub's reset time
         private static DateTime _releasesBlockedUntilUtc;
 

@@ -31,7 +31,6 @@
         <li><a href="index.html#hardware">Hardware</a></li>
         <li><a href="index.html#start">Get started</a></li>
         <li><a href="index.html#changelog">Changelog</a></li>
-        <li><a href="community.html">Community</a></li>
         <li><a href="docs.html" aria-current="page">Docs</a></li>
       </ul>
       <div class="nav-cta" id="nav-cta">
@@ -118,7 +117,7 @@
           <h3>Get going</h3>
           <p class="opt-intro">Three things to do once Whales is open.</p>
           <ol class="doc-steps">
-            <li><div><strong class="step-title">Load a model</strong><p>On the Models page, drag an <code>.onnx</code> file (the AI model file) onto the library, then click it.</p><p class="opt-more">Or download one on the Models page: in the <strong>Community</strong> tab from v2.6.7 (the same list is on the <a href="community.html">community page</a>), or in the <strong>Downloadable Models</strong> tab up to v2.6.6. You can also find models in <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">Aimmy's models folder</a>.</p></div></li>
+            <li><div><strong class="step-title">Load a model</strong><p>On the Models page, drag an <code>.onnx</code> file (the AI model file) onto the library, then click it.</p><p class="opt-more">Or download one in the <strong>Aimmy Models</strong> tab on the Models page (called <strong>Downloadable Models</strong> up to v2.6.6). The same models are in <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">Aimmy's models folder</a>.</p></div></li>
             <li><div><strong class="step-title">Connect your mouse device</strong><p>Connect your mouse device on the Device page, or by clicking the port chip at the top right.</p><p class="opt-more">Your mouse device is the Arduino or RP2350 board that moves your mouse.</p></div></li>
             <li><div><strong class="step-title">Turn on aim assist</strong><p>Switch aim assist on, then hold your aim key.</p><p class="opt-more">Your aim key is the right mouse button by default.</p></div></li>
           </ol>
@@ -313,11 +312,10 @@
         <figure class="doc-figure"><img class="window" src="assets/img/whales_models.png" width="1220" height="820" loading="lazy" alt="Whales Models page screenshot."></figure>
         <div class="opt-group">
           <h3>Library</h3>
-          <p class="opt-intro">Your own models and saved settings, plus community ones you can download.</p>
+          <p class="opt-intro">Your own models and saved settings, plus Aimmy's models and configs you can download.</p>
           <dl class="opt-list">
             <div class="opt"><dt>Local Models</dt><dd><p>Your <code>.onnx</code> models (the AI model files). Click one to load it.</p><p class="opt-more">To add a model, drag its <code>.onnx</code> file onto the list.</p></dd></div>
             <div class="opt"><dt>Local Configs</dt><dd><p>Your saved <code>.cfg</code> settings files. Click one to load it.</p></dd></div>
-            <div class="opt"><dt>Community <span class="tag">from v2.6.7</span></dt><dd><p>Ready-made models and configs, with search and a game filter. <strong>Download</strong> saves one into your library; Whales checks it against its SHA-256 first. If you already have a different file with the same name, Whales keeps yours and saves the download as <code>&lt;name&gt; (community)</code>.</p><p class="opt-more">A downloaded config never changes your mouse device, board, port, capture method or display: Whales leaves those settings out. The same list is on the <a href="community.html">community page</a>.</p></dd></div>
             <div class="opt"><dt>Aimmy Models / Configs</dt><dd><p>Models and configs from the Aimmy repository, ready to download.</p><p class="opt-more">Up to v2.6.6 these tabs were called Downloadable Models and Downloadable Configs. You can also get the files on GitHub from Aimmy's <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">models</a> and <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/configs">configs</a> folders, then drag them onto the list.</p></dd></div>
           </dl>
         </div>
@@ -439,7 +437,6 @@
           <dl class="opt-list">
             <div class="opt"><dt><code>bin\models</code></dt><dd><p>Your AI models (the <code>.onnx</code> files that spot targets) are kept here.</p><p class="opt-more">They show up under <strong>Local Models</strong> on the <a href="#models-page">Models</a> page.</p></dd></div>
             <div class="opt"><dt><code>bin\configs</code></dt><dd><p>Your saved settings files (<code>.cfg</code>) are kept here.</p><p class="opt-more">Load them from <strong>Local Configs</strong> on the <a href="#models-page">Models</a> page.</p></dd></div>
-            <div class="opt"><dt><code>bin\cache</code> <span class="tag">from v2.6.7</span></dt><dd><p>The community list, saved for 30 minutes so the Community tab opens quickly, and a note of the community files you downloaded.</p><p class="opt-more">Safe to delete; Whales gets the list again.</p></dd></div>
             <div class="opt"><dt><code>bin\images</code>, <code>bin\labels</code></dt><dd><p>Screenshots and their label files (where the targets are in each one), used to train your own model. Only filled if you collect them.</p><p class="opt-more">Filled by <strong>Save training images</strong> and <strong>Auto-label images</strong> in <a href="#settings">Settings</a>.</p></dd></div>
           </dl>
         </div>

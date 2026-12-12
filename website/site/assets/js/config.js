@@ -14,6 +14,4 @@ export const SITE = Object.freeze({
   directmlAssetPattern: /-DirectML-Debug-x64\.zip$/i,
   // How many releases the changelog shows.
   changelogCount: 6,
-  // Community models and configs: catalog.json on this branch of the repository (community/README.md there explains it).
-  communityBranch: "community",
 });

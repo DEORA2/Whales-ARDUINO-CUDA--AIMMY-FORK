@@ -7,7 +7,7 @@ namespace Whales2.UILibrary
 {
     /// <summary>
     /// A file in the Aimmy repository's models or configs folder, with a download button. The download goes through
-    /// CommunityDownloader (GitHub only, size checked against GitHub's listing, configs cleaned of device settings);
+    /// FileDownloader (GitHub only, size checked against GitHub's listing, configs cleaned of device settings);
     /// clicking again while it downloads stops it.
     /// </summary>
     public partial class ADownloadGateway : UserControl
@@ -17,12 +17,12 @@ namespace Whales2.UILibrary
 
         private readonly RepoFile _file;
         private readonly string _folder;
-        private readonly CommunityDownloader _downloader;
+        private readonly FileDownloader _downloader;
         private readonly Func<ConfigImportRules> _configRules;
         private CancellationTokenSource? _download;
 
         /// <param name="folder">"models" or "configs": the Aimmy folder and the bin folder it goes to.</param>
-        internal ADownloadGateway(RepoFile file, string folder, CommunityDownloader downloader, Func<ConfigImportRules> configRules)
+        internal ADownloadGateway(RepoFile file, string folder, FileDownloader downloader, Func<ConfigImportRules> configRules)
         {
             InitializeComponent();
             _file = file;
@@ -31,7 +31,7 @@ namespace Whales2.UILibrary
             _configRules = configRules;
 
             Title.Content = file.Name;
-            SizeText.Text = CommunityDownloader.FormatSize(file.Size);
+            SizeText.Text = FileDownloader.FormatSize(file.Size);
             DownloadButton.ToolTip = "Download";
             DownloadButton.Click += async (_, _) => await DownloadOrStopAsync();
         }
@@ -51,21 +51,20 @@ namespace Whales2.UILibrary
             DownloadProgress.Value = 0;
             try
             {
-                var kind = _folder == "configs" ? CatalogKind.Config : CatalogKind.Model;
-                var request = new CommunityDownload(
-                    new Uri(AppInfo.CommunityFileUrl(_folder, _file.Name)),
+                var kind = _folder == "configs" ? DownloadKind.Config : DownloadKind.Model;
+                var request = new FileDownload(
+                    new Uri(AppInfo.AimmyFileUrl(_folder, _file.Name)),
                     _file.Name,
                     kind,
                     Path.Combine("bin", _folder),
                     _file.Size,
-                    Sha256: null,
-                    kind == CatalogKind.Config ? _configRules() : null);
+                    kind == DownloadKind.Config ? _configRules() : null);
 
                 var result = await _downloader.DownloadAsync(request, new Progress<double>(p => DownloadProgress.Value = p * 100), download.Token);
                 switch (result.Status)
                 {
                     case DownloadStatus.Done:
-                        LogManager.Log(LogManager.LogLevel.Info, kind == CatalogKind.Config
+                        LogManager.Log(LogManager.LogLevel.Info, kind == DownloadKind.Config
                             ? $"Downloaded {_file.Name}. Find it under Local Configs; it doesn't change your device settings."
                             : $"Downloaded {_file.Name}. Find it under Local Models.", true);
                         RemoveFromParent();

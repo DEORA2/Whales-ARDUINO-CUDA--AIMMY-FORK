@@ -283,7 +283,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 |---|---|
 | **Local Models** | Your `.onnx` models. Click one to load it. Drag `.onnx` files onto the list to add them. |
 | **Local Configs** | Your saved `.cfg` setting files. Click one to load it. |
-| **Downloadable Models / Configs** | Community models and configs from the Aimmy repository, ready to download. |
+| **Downloadable Models / Configs** | Models and configs from the Aimmy repository, ready to download. |
 
 **Detection**
 
@@ -338,7 +338,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 
 Whales loads **YOLO ONNX exports** from YOLOv5, v7, v8, v9, v10, v11 and v12, including detect, segment, pose and OBB models, as well as end-to-end exports with built-in NMS. The output format and number of classes are detected automatically when you load the model. Set **Image size** to the size the model was exported at (640 for most models).
 
-To train your own model, collect images with **Save training images** and **Auto-label images**, then follow Aimmy's [training video](https://youtu.be/i98wF4218-Q). To share a model in the Downloadable Models list, see [ModelUpload.md](ModelUpload.md).
+To train your own model, collect images with **Save training images** and **Auto-label images**, then follow Aimmy's [training video](https://youtu.be/i98wF4218-Q).
 
 ## Files and folders
 

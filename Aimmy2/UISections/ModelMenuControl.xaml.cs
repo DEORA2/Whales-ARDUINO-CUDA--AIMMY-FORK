@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Media;
 using Visuality;
+using Whales2.Class;
 
 namespace Whales2.Controls
 {
@@ -21,6 +22,8 @@ namespace Whales2.Controls
         private bool _isInitialized = false;
         private bool _storeLoaded = false;
         private readonly object _storeLock = new object();
+
+        private static readonly Lazy<FileDownloader> Downloader = new(() => new FileDownloader());
 
         public ModelMenuControl()
         {
@@ -56,9 +59,7 @@ namespace Whales2.Controls
             // Selection changes of the lists and boxes inside the tabs bubble up to here too
             if (!ReferenceEquals(e.OriginalSource, LibraryTabs) || !_isInitialized) return;
 
-            if (LibraryTabs.SelectedItem == CommunityTab)
-                OpenCommunityTab();
-            else if (LibraryTabs.SelectedItem == AimmyModelsTab || LibraryTabs.SelectedItem == AimmyConfigsTab)
+            if (LibraryTabs.SelectedItem == AimmyModelsTab || LibraryTabs.SelectedItem == AimmyConfigsTab)
                 _ = LoadStoreMenuAsync();
         }
 
@@ -74,8 +75,8 @@ namespace Whales2.Controls
             try
             {
                 using var github = new GithubManager();
-                var models = github.ListFolderFilesAsync(AppInfo.CommunityListUrl("models"));
-                var configs = github.ListFolderFilesAsync(AppInfo.CommunityListUrl("configs"));
+                var models = github.ListFolderFilesAsync(AppInfo.AimmyListUrl("models"));
+                var configs = github.ListFolderFilesAsync(AppInfo.AimmyListUrl("configs"));
                 await Task.WhenAll(models, configs);
 
                 UpdateStoreDisplay(ModelStoreScroller, Downloadable(models.Result, "models"), "models");
@@ -92,9 +93,9 @@ namespace Whales2.Controls
         /// <summary>Files of the folder's type and a sane size that aren't in the local folder yet, A to Z.</summary>
         private static List<RepoFile> Downloadable(IEnumerable<RepoFile> files, string folder)
         {
-            var kind = folder == "configs" ? CatalogKind.Config : CatalogKind.Model;
+            var kind = folder == "configs" ? DownloadKind.Config : DownloadKind.Model;
             return files
-                .Where(f => CommunityCatalog.IsFileFor(f.Name, kind) && f.Size > 0 && f.Size <= CommunityCatalog.MaxBytes(kind) &&
+                .Where(f => DownloadRules.IsFileFor(f.Name, kind) && f.Size > 0 && f.Size <= DownloadRules.MaxBytes(kind) &&
                             !File.Exists(Path.Combine("bin", folder, f.Name)))
                 .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
@@ -133,6 +134,10 @@ namespace Whales2.Controls
             }
         }
 
+        /// <summary>What a downloaded config may set: the app's own settings and the values of its fixed-list dropdowns.</summary>
+        internal ConfigImportRules CurrentImportRules() =>
+            ConfigImport.RulesFrom(Dictionary.sliderSettings, Dictionary.dropdownState, _mainWindow?.DropdownChoices());
+
         private void UpdateStoreDisplay(StackPanel scroller, List<RepoFile> items, string folder)
         {
             scroller.Children.Clear();
@@ -140,7 +145,7 @@ namespace Whales2.Controls
             if (items.Count > 0)
             {
                 foreach (var item in items)
-                    scroller.Children.Add(new ADownloadGateway(item, folder, SharedDownloader, CurrentImportRules));
+                    scroller.Children.Add(new ADownloadGateway(item, folder, Downloader.Value, CurrentImportRules));
 
                 // Keep what was typed in the search box while the list loaded
                 UpdateVisibilityBasedOnSearchText(folder == "configs" ? CSearchBox : SearchBox, scroller);

@@ -68,8 +68,8 @@ namespace Whales2.Other
         private static readonly Regex VersionTag = new(@"^v?\d+(?:\.\d+)*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
         /// <summary>
-        /// A tag that is a Whales version. Other releases in the repository aren't Whales releases: the community
-        /// list keeps its files in a pre-release tagged "community", and the first upload was tagged "release".
+        /// A tag that is a Whales version. Other releases in the repository aren't Whales releases (the first upload
+        /// was tagged "release").
         /// </summary>
         public static bool IsVersionTag(string? tag) => tag != null && VersionTag.IsMatch(tag.Trim());
 

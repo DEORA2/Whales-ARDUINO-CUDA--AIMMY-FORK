@@ -170,7 +170,7 @@ namespace Whales2
             _shownReleases = list;
             _changelogList.Children.Clear();
 
-            // A copy saved by an older Whales can still have the community list's "community" pre-release in it
+            // A copy saved by an older Whales can still have releases in it whose tag isn't a version
             var releases = ReleaseNotesParser.WhalesReleases(list.Releases);
             var latest = ReleaseNotesParser.Latest(releases);
             string fetched = list.FetchedUtc.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);

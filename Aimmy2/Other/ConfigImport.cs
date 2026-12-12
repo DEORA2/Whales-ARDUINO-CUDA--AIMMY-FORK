@@ -21,13 +21,13 @@ namespace Whales2.Other
     internal sealed record ConfigImportResult(string? Json, int Kept, IReadOnlyList<string> Removed, string? Error);
 
     /// <summary>
-    /// Cleans a config from the community list or the Aimmy repository before it is saved to bin\configs. Settings
+    /// Cleans a config from the Aimmy repository before it is saved to bin\configs. Settings
     /// that belong to this PC (mouse device, board, port, capture method, display) are removed so loading a shared
     /// config can't switch off the user's mouse output, unknown keys are dropped, and every value gets the type the
     /// app expects (numbers for sliders, text for dropdowns). Text settings with their own format (exclusion zones,
     /// the custom path) are read and written back with the app's own code instead of being cut to length.
     /// </summary>
-    internal static class CommunityConfigImport
+    internal static class ConfigImport
     {
         public static readonly IReadOnlySet<string> DeviceKeys = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -87,7 +87,7 @@ namespace Whales2.Other
         {
             var removed = new List<string>();
             if (string.IsNullOrWhiteSpace(json)) return Fail("The config file is empty.");
-            if (json.Length > CommunityCatalog.MaxConfigBytes) return Fail("The config file is too big to be a Whales config.");
+            if (json.Length > DownloadRules.MaxConfigBytes) return Fail("The config file is too big to be a Whales config.");
 
             JObject source;
             try
@@ -170,7 +170,7 @@ namespace Whales2.Other
             if (text == null) return null;
             if (key == ExclusionZonesKey) return ZonesText(text);
             if (key == CustomPathKey) return CustomPathText(text);
-            text = CommunityCatalog.Clean(text, MaxTextLength);
+            text = DownloadRules.Clean(text, MaxTextLength);
 
             if (key == ImageSizeKey)
             {
