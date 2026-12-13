@@ -14,7 +14,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SignAssembly>False</SignAssembly>
     <RunPostBuildEvent>OnBuildSuccess</RunPostBuildEvent>
-  
+    <!-- The exe's icon in Explorer and the taskbar: readme_assets/whales_logo.svg rendered at 16-256 px -->
+    <ApplicationIcon>Graphics\whales.ico</ApplicationIcon>
+
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
