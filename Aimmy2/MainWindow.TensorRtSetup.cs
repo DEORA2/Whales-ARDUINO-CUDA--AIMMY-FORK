@@ -339,8 +339,8 @@ namespace Whales2
                 _trtCopying = false;
                 _trtCts?.Dispose();
                 _trtCts = null;
-                RefreshEngineRow();   // a cancelled or failed download can leave TensorRT not set up
                 if (Trt.IsOpen && !Trt.IsShown) Trt.Show();   // show the result even if it was hidden
+                RefreshEngineRow();   // a cancelled or failed download can leave TensorRT not set up
             }
         }
 
