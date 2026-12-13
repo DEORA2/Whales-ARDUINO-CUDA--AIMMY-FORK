@@ -264,7 +264,7 @@ namespace Whales2
             Trt.SetBadge("0%", TrtBadge.Progress);
             Trt.Title = "Setting up TensorRT";
             Trt.Text = $"Downloading NVIDIA's TensorRT {package.ShortVersion} runtime from Whales' GitHub and checking every file. " +
-                       "You can keep using Whales: hide this and it carries on. Set up TensorRT on the Models page brings it back.";
+                       "You can keep using Whales: hide this and it carries on. The TensorRT row on the Models page brings it back.";
             Trt.SetExtra(null);
             Trt.ClearRows();
             AddTrtDownloadRows(TensorRtDownloader.Missing(plan.Files).Sum(f => f.AssetSize));
@@ -339,6 +339,7 @@ namespace Whales2
                 _trtCopying = false;
                 _trtCts?.Dispose();
                 _trtCts = null;
+                RefreshEngineRow();   // a cancelled or failed download can leave TensorRT not set up
                 if (Trt.IsOpen && !Trt.IsShown) Trt.Show();   // show the result even if it was hidden
             }
         }
@@ -441,6 +442,7 @@ namespace Whales2
                 _trtCopying = false;
                 _trtCts?.Dispose();
                 _trtCts = null;
+                RefreshEngineRow();   // a cancelled or failed copy can leave TensorRT not set up
             }
         }
 
