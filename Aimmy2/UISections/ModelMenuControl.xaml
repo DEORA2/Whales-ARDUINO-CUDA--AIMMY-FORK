@@ -9,9 +9,11 @@
                   VerticalScrollBarVisibility="Disabled"
                   PanningMode="VerticalOnly">
         <Grid>
-            <TabControl HorizontalContentAlignment="Left"
+            <TabControl x:Name="LibraryTabs"
+                        HorizontalContentAlignment="Left"
                         Margin="10,0,10,0"
-                        Style="{StaticResource ModelsTabControl}">
+                        Style="{StaticResource ModelsTabControl}"
+                        SelectionChanged="LibraryTabs_SelectionChanged">
                 <TabItem Style="{StaticResource ModelsTabItem}"
                          Height="33">
                     <TabItem.Header>
@@ -168,21 +170,23 @@
                                 Tag="configs" />
                     </Grid>
                 </TabItem>
-                <TabItem Style="{StaticResource ModelsTabItem}"
+                <TabItem x:Name="AimmyModelsTab"
+                         Style="{StaticResource ModelsTabItem}"
                          Height="33"
-                         Width="132">
+                         Width="100">
                     <TabItem.Header>
-                        <TextBlock Text="Downloadable Models"
+                        <TextBlock Text="Aimmy Models"
                                    FontSize="11"
                                    Foreground="White"
-                                   FontFamily="{StaticResource UIFont}" />
+                                   FontFamily="{StaticResource UIFont}"
+                                   ToolTip="Models from the Aimmy repository on GitHub" />
                     </TabItem.Header>
                     <Grid>
                         <Label x:Name="LackOfModelsText"
                                Visibility="Collapsed"
                                HorizontalContentAlignment="Center"
                                VerticalContentAlignment="Center"
-                               Content="There is no downloadable models at the moment, please check again later."
+                               Content="No Aimmy models to download right now. Check again later."
                                Foreground="#DDFFFFFF" />
                         <ScrollViewer x:Name="ModelStoreMenu"
                                       VerticalScrollBarVisibility="Visible"
@@ -209,21 +213,23 @@
                         </ScrollViewer>
                     </Grid>
                 </TabItem>
-                <TabItem Style="{StaticResource ModelsTabItem}"
+                <TabItem x:Name="AimmyConfigsTab"
+                         Style="{StaticResource ModelsTabItem}"
                          Height="33"
-                         Width="132">
+                         Width="100">
                     <TabItem.Header>
-                        <TextBlock Text="Downloadable Configs"
+                        <TextBlock Text="Aimmy Configs"
                                    FontSize="11"
                                    Foreground="White"
-                                   FontFamily="{StaticResource UIFont}" />
+                                   FontFamily="{StaticResource UIFont}"
+                                   ToolTip="Configs from the Aimmy repository on GitHub" />
                     </TabItem.Header>
                     <Grid>
                         <Label x:Name="LackOfConfigsText"
                                Visibility="Collapsed"
                                HorizontalContentAlignment="Center"
                                VerticalContentAlignment="Center"
-                               Content="There is no downloadable configs at the moment, please check again later."
+                               Content="No Aimmy configs to download right now. Check again later."
                                Foreground="#DDFFFFFF" />
                         <ScrollViewer x:Name="ConfigStoreMenu"
                                       VerticalScrollBarVisibility="Visible"

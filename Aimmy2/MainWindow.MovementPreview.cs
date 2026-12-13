@@ -77,9 +77,15 @@ namespace Whales2
             _pathCaption = MakeSmall("");
             _pathCaption.Margin = new Thickness(2, 8, 2, 0);
 
+            // Live, the vertical error is in screen-height units and the move is then divided by the aspect ratio, so
+            // up/down corrections are about aspect² weaker than sideways ones; the preview divides by the aspect once.
+            var approximate = MakeSmall("The preview is approximate: in a game, up and down moves react more slowly than sideways ones, so the real route bends a little differently.", 11.5);
+            approximate.Margin = new Thickness(2, 6, 2, 0);
+
             var outer = new StackPanel { Margin = new Thickness(14, 2, 14, 10) };
             outer.Children.Add(frame);
             outer.Children.Add(_pathCaption);
+            outer.Children.Add(approximate);
 
             // ~30 ticks a second, one simulated frame per tick (slowed down so each step is visible)
             _pathTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };

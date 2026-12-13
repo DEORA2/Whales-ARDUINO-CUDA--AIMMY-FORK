@@ -17,8 +17,8 @@ namespace Whales2
 {
     /// <summary>
     /// The updater's animated window (the same card as the CUDA setup). Every update offer asks which build to
-    /// install, CUDA or DirectML, with the installed one picked; then it downloads, checks, unpacks and restarts.
-    /// The work itself is in Other/UpdateManager.cs.
+    /// install, CUDA or DirectML, with the installed one picked; then it downloads, checks, unpacks and restarts,
+    /// or keeps it to install when Whales closes (MainWindow.UpdateLater.cs). The work itself is in Other/UpdateManager.cs.
     /// </summary>
     public partial class MainWindow
     {
@@ -58,9 +58,11 @@ namespace Whales2
         /// </summary>
         private async Task StartCheckAsync(bool isSwitch, bool quiet)
         {
-            if (_updateInstalling)
+            if (_updateInstalling || _updateStaging)
             {
-                Upd.Show();
+                // A download for later carries on hidden: only someone asking brings it back
+                if (_updateInstalling || !quiet) Upd.Show();
+                RefreshUpdateChip();
                 return;
             }
             if (_updateChecking)
@@ -99,11 +101,12 @@ namespace Whales2
 
             if (result.Outcome == UpdateCheckOutcome.Failed)
                 LogManager.Log(LogManager.LogLevel.Warning, $"Couldn't check for updates: {result.Error}");
-            if (_updateInstalling) return;   // never replace an install that's under way
+            if (_updateInstalling || _updateStaging) return;   // never replace an install or a download that's under way
 
             if (_updateCheckQuiet)
             {
-                if (!_updateCheckIsSwitch && result.Outcome == UpdateCheckOutcome.Available && !Upd.IsOpen)
+                // An update that's already downloaded for later has its "Update ready" chip: no need to offer it again
+                if (!_updateCheckIsSwitch && result.Outcome == UpdateCheckOutcome.Available && !Upd.IsOpen && !StageHasUpdate(result))
                     RenderUpdateOffer(result, fromStart: _updateCheckFromStart);
                 return;
             }
@@ -116,7 +119,8 @@ namespace Whales2
             switch (result.Outcome)
             {
                 case UpdateCheckOutcome.Available:
-                    RenderUpdateOffer(result, fromStart: false);
+                    if (StageHasUpdate(result)) RenderUpdateReady();
+                    else RenderUpdateOffer(result, fromStart: false);
                     break;
                 case UpdateCheckOutcome.UpToDate:
                     RenderUpdateUpToDate(result);
@@ -151,7 +155,8 @@ namespace Whales2
                     $"The latest release ({result.LatestVersion}) doesn't have the {OtherBuild} build, so there's nothing to switch to yet.");
                 return;
             }
-            RenderSwitchBuild(result);
+            if (StageHasSwitch(result)) RenderUpdateReady();
+            else RenderSwitchBuild(result);
         }
 
         #region Screens
@@ -173,17 +178,14 @@ namespace Whales2
             Upd.Text = $"You have v{AppInfo.Version}, the {AppInfo.Build} build. {what} " +
                        "Your models and settings are kept, and Whales restarts on its own when it's done.";
             Upd.ClearRows();
-            Upd.SetExtra(BuildChoice(check, fromStart: false, lockInstalled: true));
+            Upd.SetExtra(WithWhatsNew(BuildChoice(check, fromStart: false, lockInstalled: true), latest));
             Upd.SetBar(null);
             RefreshUpdateChoice(check, fromStart: false);
 
-            var buttons = new List<(string, bool, Action)>
-            {
-                ($"Switch to {OtherBuild}", true, () => _ = RunUpdateAsync(check, OtherBuild, back: () => RenderSwitchBuild(check)))
-            };
-            if (check.ReleaseUrl is { } url) buttons.Add(("What's new", false, () => OpenUrl(url)));
-            buttons.Add(("Not now", false, CloseUpdateOverlay));
-            Upd.SetButtons(buttons.ToArray());
+            Upd.SetButtons(
+                ($"Switch to {OtherBuild}", true, () => _ = RunUpdateAsync(check, OtherBuild, back: () => RenderSwitchBuild(check))),
+                ("Install when I close Whales", false, () => _ = StageUpdateAsync(check, OtherBuild, back: () => RenderSwitchBuild(check))),
+                ("Not now", false, CloseUpdateOverlay));
         }
 
         private void RenderUpdateChecking(string? text = null)
@@ -213,7 +215,7 @@ namespace Whales2
             Upd.SetBar(null);
             Upd.Footer = "";
             var buttons = new List<(string, bool, Action)>();
-            if (check.ReleaseUrl is { } url) buttons.Add(("What's new", false, () => OpenUrl(url)));
+            buttons.Add(("What's new", false, () => OpenChangelogFromUpdater(AppInfo.Version, keepUpdate: false)));
             buttons.Add(("Close", true, CloseUpdateOverlay));
             Upd.SetButtons(buttons.ToArray());
         }
@@ -246,14 +248,14 @@ namespace Whales2
             Upd.Text = $"You have v{AppInfo.Version}, the {AppInfo.Build} build. Pick the build to install. " +
                        "Your models and settings are kept, and Whales restarts on its own when it's done.";
             Upd.ClearRows();
-            Upd.SetExtra(BuildChoice(check, fromStart));
+            Upd.SetExtra(WithWhatsNew(BuildChoice(check, fromStart), latest));
             Upd.SetBar(null);
             RefreshUpdateChoice(check, fromStart);
 
-            var buttons = new List<(string, bool, Action)> { ("Update", true, () => _ = RunUpdateAsync(check, _updateChoice)) };
-            if (check.ReleaseUrl is { } url) buttons.Add(("What's new", false, () => OpenUrl(url)));
-            buttons.Add(("Not now", false, CloseUpdateOverlay));
-            Upd.SetButtons(buttons.ToArray());
+            Upd.SetButtons(
+                ("Update", true, () => _ = RunUpdateAsync(check, _updateChoice)),
+                ("Install when I close Whales", false, () => _ = StageUpdateAsync(check, _updateChoice)),
+                ("Not now", false, CloseUpdateOverlay));
         }
 
         /// <summary>The two build cards side by side. <paramref name="lockInstalled"/>: the installed build can't be picked (Switch build).</summary>
@@ -417,6 +419,12 @@ namespace Whales2
         private void CloseUpdateOverlay()
         {
             if (_updateInstalling) return;   // nothing to close into while files are being swapped
+            if (_updateStaging)
+            {
+                // The download for later carries on: the header chip shows it and opens this again
+                HideUpdateWhileStaging();
+                return;
+            }
             if (_updateChecking) _updateCheckQuiet = true;   // closed while checking: only come back for an update
             Upd.Close();
         }
@@ -429,7 +437,7 @@ namespace Whales2
         /// <param name="back">Where "Back" goes after a cancel or a space problem (the update offer by default).</param>
         private async Task RunUpdateAsync(UpdateCheck check, string build, Action? back = null)
         {
-            if (_updateInstalling) return;
+            if (_updateInstalling || _updateStaging) return;
             back ??= () => RenderUpdateOffer(check, fromStart: false);
             var download = check.Builds.GetValueOrDefault(build);
             if (download == null) return;

@@ -10,12 +10,13 @@ namespace InputLogic
     internal static class PathShapes
     {
         public const string Classic = "Classic";
+        public const string Custom = "Custom";
 
         public static readonly string[] Names =
         {
             "Classic", "Linear", "Cubic Bezier", "Catmull-Rom", "Sine Wave", "Zigzag", "Perlin Noise",
             "Spiral", "Ease In-Out", "Smooth Step", "Exponential", "Overshoot", "Elastic", "Bounce",
-            "Reaction Delay", "Horizontal First", "Adaptive", "Human"
+            "Reaction Delay", "Horizontal First", "Adaptive", "Human", "Custom"
         };
 
         public static readonly Dictionary<string, string> Descriptions = new()
@@ -37,7 +38,8 @@ namespace InputLogic
             ["Reaction Delay"] = "Waits a moment like a human reacting, then moves quickly.",
             ["Horizontal First"] = "Moves sideways first, then up or down (an L-shape).",
             ["Adaptive"] = "Quick and straight for short moves, slower with a gentle curve for long ones.",
-            ["Human"] = "A fast, slightly curved flick that lands just short, then a slow correction. The curve changes each time."
+            ["Human"] = "A fast, slightly curved flick that lands just short, then a slow correction. The curve changes each time.",
+            ["Custom"] = "Your own route: drag the curve below to set how it speeds up and slows down, and how far it bows to the side."
         };
 
         public static bool IsRoutePath(string path) => path != Classic && Descriptions.ContainsKey(path);
@@ -56,7 +58,9 @@ namespace InputLogic
         };
 
         /// <summary>Offset from the starting crosshair position at progress <paramref name="p"/>, in screen pixels.</summary>
-        public static (double X, double Y) Offset(string path, double p, double startX, double startY, int side, int seed)
+        /// <param name="custom">The "Custom" curve to use; null uses <see cref="CustomPath.Current"/>.</param>
+        public static (double X, double Y) Offset(string path, double p, double startX, double startY, int side, int seed,
+            CustomPath? custom = null)
         {
             p = Math.Clamp(p, 0, 1);
 
@@ -67,7 +71,9 @@ namespace InputLogic
                         startY * EaseInOutSine(Math.Clamp((p - 0.45) / 0.55, 0, 1)));
             }
 
-            var (along, lateral) = Route(path, p, side, seed, Math.Sqrt(startX * startX + startY * startY));
+            var (along, lateral) = path == Custom
+                ? (custom ?? CustomPath.Current).Evaluate(p, side)
+                : Route(path, p, side, seed, Math.Sqrt(startX * startX + startY * startY));
 
             // Along = direction of the target; lateral = 90 degrees to the left of it
             return (startX * along - startY * lateral,
@@ -252,6 +258,7 @@ namespace InputLogic
         private double _progress, _duration;
         private double _startX, _startY;   // error when the route started
         private int _side = 1, _seed;
+        private CustomPath? _custom;       // the Custom curve as it was when the route started
         private double _lastErrorX, _lastErrorY;
         private double _steadySeconds;     // how long tracking has been calm (no big frame-to-frame changes)
 
@@ -395,7 +402,7 @@ namespace InputLogic
                 double lagSeconds = Math.Min((1 - routeGain) / routeGain * step, LeadCap * _duration);
                 double aimProgress = Math.Min(1, _progress + lagSeconds / _duration);
 
-                var (offsetX, offsetY) = PathShapes.Offset(path, aimProgress, _startX, _startY, _side, _seed);
+                var (offsetX, offsetY) = PathShapes.Offset(path, aimProgress, _startX, _startY, _side, _seed, _custom);
                 double aimErrorX = _startX - offsetX, aimErrorY = _startY - offsetY; // where the target should be, relative to the crosshair
                 moveX = (ex - aimErrorX) * routeGain;
                 moveY = (ey - aimErrorY) * routeGain;
@@ -420,7 +427,10 @@ namespace InputLogic
             _startX = ex;
             _startY = ey;
             _seed = _random.Next();
-            _side = path == "Human" ? (_random.Next(2) == 0 ? -1 : 1) : 1;
+            // Editing the curve mid-route must not bend a route already in flight
+            _custom = path == PathShapes.Custom ? CustomPath.Current : null;
+            bool randomSide = path == "Human" || _custom?.Mirror == true;
+            _side = randomSide ? (_random.Next(2) == 0 ? -1 : 1) : 1;
             // A braked (slowed) aim gets a proportionally longer route so it can still follow the shape
             _duration = BaseDuration(sensitivity) * PathShapes.DurationScale(path, distance) / _speedScale;
         }

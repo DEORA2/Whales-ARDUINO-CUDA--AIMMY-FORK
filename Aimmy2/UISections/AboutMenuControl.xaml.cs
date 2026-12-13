@@ -289,6 +289,12 @@ namespace Whales2.Controls
             catch { }
         }
 
+        private void ChangelogButton_Click(object sender, RoutedEventArgs e) =>
+            (_mainWindow ?? Application.Current.MainWindow as MainWindow)?.ShowChangelog();
+
+        private void ReportBugButton_Click(object sender, RoutedEventArgs e) =>
+            (_mainWindow ?? Application.Current.MainWindow as MainWindow)?.OpenBugReport();
+
         private void GitHubButton_Click(object sender, RoutedEventArgs e)
         {
             try

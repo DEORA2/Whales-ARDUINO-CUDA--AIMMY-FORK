@@ -26,7 +26,24 @@
                        VerticalContentAlignment="Center"
                        Padding="10,0,0,0"
                        FontSize="13"
-                       Margin="0,0,60,0" />
+                       Margin="0,0,110,0" />
+                <TextBlock x:Name="SizeText"
+                           Foreground="#8D99A3"
+                           FontFamily="{StaticResource UIFont}"
+                           FontSize="11.5"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Margin="0,0,44,0" />
+                <xrpb:RadialProgressBar x:Name="DownloadProgress"
+                                        Value="0"
+                                        Foreground="White"
+                                        ArcWidth="2"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Right"
+                                        Width="30"
+                                        Height="30"
+                                        Margin="0,0,5,0"
+                                        IsHitTestVisible="False" />
                 <Button x:Name="DownloadButton"
                         Tag="Theme:Background"
                         Content="&#xE896;"
@@ -42,15 +59,6 @@
                         FontSize="10"
                         materialDesign:ButtonAssist.CornerRadius="0"
                         Foreground="White" />
-                <xrpb:RadialProgressBar x:Name="DownloadProgress"
-                                        Value="0"
-                                        Foreground="White"
-                                        ArcWidth="2"
-                                        VerticalAlignment="Center"
-                                        HorizontalAlignment="Left"
-                                        Width="30"
-                                        Height="30"
-                                        Margin="468,0,0,0" />
             </Grid>
         </Border>
     </Grid>

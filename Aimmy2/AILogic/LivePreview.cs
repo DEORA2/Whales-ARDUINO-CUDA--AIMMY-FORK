@@ -9,7 +9,8 @@ namespace Whales2.AILogic
     /// </summary>
     internal static class LivePreview
     {
-        public readonly record struct Box(RectangleF Rect, float Confidence, string Label, bool IsTarget);
+        /// <param name="Excluded">Found, but inside an exclusion zone, so it is ignored.</param>
+        public readonly record struct Box(RectangleF Rect, float Confidence, string Label, bool IsTarget, bool Excluded = false);
 
         /// <summary>Set by the Home page while the live view is on screen. While true and the user isn't aiming,
         /// the AI loop still runs the model, but only to show what it sees: it never aims, clicks or saves images.</summary>
@@ -20,6 +21,7 @@ namespace Whales2.AILogic
         private static byte[] _front = Array.Empty<byte>();
         private static int _backSize, _frontSize;
         private static Box[] _boxes = Array.Empty<Box>();
+        private static RectangleF[] _zones = Array.Empty<RectangleF>();
         private static float _fovSize;
         private static long _frameId;
 
@@ -47,24 +49,21 @@ namespace Whales2.AILogic
         }
 
         /// <summary>Publishes the frame just captured together with what the model found in it.</summary>
-        public static void Publish(IReadOnlyList<Prediction> detections, Prediction? target, float fovSize)
+        /// <param name="excluded">Detections an exclusion zone hid, drawn greyed.</param>
+        /// <param name="zones">The exclusion zones in this frame's capture pixels.</param>
+        public static void Publish(IReadOnlyList<Prediction> detections, Prediction? target, float fovSize,
+            IReadOnlyList<Prediction>? excluded = null, RectangleF[]? zones = null)
         {
-            // The model returns several overlapping boxes per target (aiming just takes the closest), so for display
-            // keep only the most confident box of each overlapping group. The group containing the target stays the target.
-            var kept = new List<(Prediction P, bool Target)>();
-            foreach (var p in detections.OrderByDescending(d => d.Confidence))
-            {
-                int match = kept.FindIndex(k => IoU(k.P.Rectangle, p.Rectangle) > 0.45f);
-                bool isTarget = ReferenceEquals(p, target);
-                if (match < 0) kept.Add((p, isTarget));
-                else if (isTarget) kept[match] = (kept[match].P, true);
-            }
-
-            var boxes = new List<Box>(kept.Count + 1);
-            foreach (var (p, isTarget) in kept)
+            var boxes = new List<Box>();
+            foreach (var (p, isTarget) in Merge(detections, target))
                 boxes.Add(new Box(p.Rectangle, p.Confidence, p.ClassName, isTarget));
             if (target != null && target.IsPredicted)
                 boxes.Add(new Box(target.Rectangle, 0, "held", true)); // sticky aim holding a briefly lost target
+            if (excluded != null)
+            {
+                foreach (var (p, _) in Merge(excluded, null))
+                    boxes.Add(new Box(p.Rectangle, p.Confidence, p.ClassName, false, Excluded: true));
+            }
 
             lock (Lock)
             {
@@ -73,9 +72,27 @@ namespace Whales2.AILogic
                 _frontSize = _backSize;
                 _backSize = 0;
                 _boxes = boxes.ToArray();
+                _zones = zones ?? Array.Empty<RectangleF>();
                 _fovSize = fovSize;
                 _frameId++;
             }
+        }
+
+        /// <summary>
+        /// The model returns several overlapping boxes per target (aiming just takes the closest), so for display
+        /// keep only the most confident box of each overlapping group. The group containing the target stays the target.
+        /// </summary>
+        private static List<(Prediction P, bool Target)> Merge(IReadOnlyList<Prediction> detections, Prediction? target)
+        {
+            var kept = new List<(Prediction P, bool Target)>();
+            foreach (var p in detections.OrderByDescending(d => d.Confidence))
+            {
+                int match = kept.FindIndex(k => IoU(k.P.Rectangle, p.Rectangle) > 0.45f);
+                bool isTarget = ReferenceEquals(p, target);
+                if (match < 0) kept.Add((p, isTarget));
+                else if (isTarget) kept[match] = (kept[match].P, true);
+            }
+            return kept;
         }
 
         private static float IoU(RectangleF a, RectangleF b)
@@ -90,12 +107,14 @@ namespace Whales2.AILogic
         /// Copies the latest published frame into <paramref name="pixels"/> (resized if needed) when it is newer than
         /// <paramref name="lastFrameId"/>. Called on the UI thread.
         /// </summary>
-        public static bool TryCopy(ref long lastFrameId, ref byte[] pixels, out int size, out Box[] boxes, out float fovSize)
+        public static bool TryCopy(ref long lastFrameId, ref byte[] pixels, out int size, out Box[] boxes, out float fovSize,
+            out RectangleF[] zones)
         {
             lock (Lock)
             {
                 size = _frontSize;
                 boxes = _boxes;
+                zones = _zones;
                 fovSize = _fovSize;
                 if (_frameId == lastFrameId || size == 0) return false;
                 if (pixels.Length != _front.Length) pixels = new byte[_front.Length];
@@ -112,6 +131,7 @@ namespace Whales2.AILogic
             {
                 _frontSize = _backSize = 0;
                 _boxes = Array.Empty<Box>();
+                _zones = Array.Empty<RectangleF>();
                 _frameId++;
             }
         }

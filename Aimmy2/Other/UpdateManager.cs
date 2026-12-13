@@ -178,11 +178,26 @@ namespace Other
             return "SHA-256 matches";
         }
 
+        /// <summary>Like <see cref="VerifyAsync"/>, but always hashes the file, and returns its SHA-256 too (for a staged update).</summary>
+        public static async Task<(string Checked, string Sha256)> VerifyAndHashAsync(ReleaseAsset asset, string path, CancellationToken token)
+        {
+            string actual = await ReleaseBuilds.Sha256OfFileAsync(path, token);
+            string? expected = ReleaseBuilds.Sha256FromDigest(asset.Digest);
+            if (expected == null) return ("Size matches (GitHub gave no checksum)", actual);
+            if (actual != expected)
+                throw new InvalidDataException("The download doesn't match GitHub's SHA-256 checksum, so it wasn't kept. Try again.");
+            return ("SHA-256 matches", actual);
+        }
+
         /// <summary>
         /// Unpacks the zip and returns the folder in it that holds the exe. A full zip must be the build that was
         /// picked (its ONNX Runtime files say which).
         /// </summary>
-        public static Task<string> UnpackAsync(string zipPath, string extractPath, BuildDownload download) => Task.Run(() =>
+        public static Task<string> UnpackAsync(string zipPath, string extractPath, BuildDownload download) =>
+            Task.Run(() => Unpack(zipPath, extractPath, download));
+
+        /// <inheritdoc cref="UnpackAsync"/>
+        public static string Unpack(string zipPath, string extractPath, BuildDownload download)
         {
             if (Directory.Exists(extractPath)) Directory.Delete(extractPath, true);
             ZipFile.ExtractToDirectory(zipPath, extractPath, true);
@@ -201,7 +216,7 @@ namespace Other
                                                    (inZip == null ? "it has no ONNX Runtime files." : $"it's the {inZip} build."));
             }
             return sourceDir;
-        });
+        }
 
         /// <summary>Free space on the drive of a folder, or long.MaxValue when it can't be read.</summary>
         internal static long FreeSpace(string folder)
@@ -226,14 +241,74 @@ namespace Other
         /// cmd reads a .bat file in the console's OEM code page, so the script itself is ASCII only and every path
         /// goes in as an argument (%1..%5), which cmd gets as Unicode: folders like C:\Users\José work.
         /// </remarks>
-        public static void InstallAndRestart(string sourceDir, IReadOnlyList<string> staleFiles)
+        public static void InstallAndRestart(string sourceDir, IReadOnlyList<string> staleFiles) =>
+            InstallAndRestart(sourceDir, staleFiles, ZipPath, ExtractPath);
+
+        /// <summary>The same, for files somewhere else: the script deletes <paramref name="zipPath"/> and <paramref name="extractPath"/> when it's done.</summary>
+        public static void InstallAndRestart(string sourceDir, IReadOnlyList<string> staleFiles, string zipPath, string extractPath)
         {
+            StartInstallScript(sourceDir, staleFiles, zipPath, extractPath, restart: true);
+
+            // Close normally so settings are saved; the script waits for the process to exit.
+            Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
+        }
+
+        /// <summary>True once an install script was started: it's waiting for this Whales to close, so nothing may start another.</summary>
+        internal static bool InstallScriptStarted { get; private set; }
+
+        /// <summary>The install script's process (cmd), as it was started.</summary>
+        internal readonly record struct ScriptProcess(int ProcessId, DateTime StartedUtc);
+
+        /// <summary>
+        /// Writes update.bat into the app folder and starts it; it waits for this process to exit before copying.
+        /// <paramref name="restart"/>: start Whales again when it's done (false when installing as Whales closes).
+        /// <paramref name="staged"/>: the files are an update kept for later, and <paramref name="extractPath"/> is
+        /// its stage folder (see <see cref="StagedScriptLines"/>). Doesn't close Whales. Returns the script's process
+        /// when it can be read.
+        /// </summary>
+        public static ScriptProcess? StartInstallScript(string sourceDir, IReadOnlyList<string> staleFiles, string zipPath, string extractPath, bool restart,
+            bool staged = false)
+        {
+            if (InstallScriptStarted) throw new InvalidOperationException("An update is already being installed.");
             string mainAppPath = Environment.ProcessPath ?? throw new InvalidOperationException("Couldn't find the running exe.");
             string mainAppDir = Path.GetDirectoryName(mainAppPath) ?? throw new InvalidOperationException("Couldn't find the app folder.");
             string script = Path.Combine(mainAppDir, "update.bat");
 
+            File.WriteAllLines(script, InstallScriptLines(staleFiles, restart, staged), System.Text.Encoding.ASCII);
+
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = script,
+                Arguments = InstallScriptArguments(mainAppDir, mainAppPath, sourceDir, zipPath, extractPath, Environment.ProcessId),
+                WorkingDirectory = mainAppDir,
+                UseShellExecute = true
+            });
+            InstallScriptStarted = true;
+            return Describe(process);
+        }
+
+        private static ScriptProcess? Describe(Process? process)
+        {
+            if (process == null) return null;
+            try
+            {
+                DateTime started;
+                try { started = process.StartTime.ToUniversalTime(); }
+                catch { started = DateTime.UtcNow; }   // it already ended
+                return new ScriptProcess(process.Id, started);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        internal static List<string> InstallScriptLines(IReadOnlyList<string> staleFiles, bool restart, bool staged = false)
+        {
             // Stale names come from the two builds' own file lists; anything not plainly ASCII is skipped, not written
             var deletes = staleFiles.Where(f => f.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or '\\')).ToList();
+            if (staged) return StagedScriptLines(deletes, restart);
+            const string startWhales = "start \"\" /D \"%~1\" \"%~2\"";
 
             var lines = new List<string>
             {
@@ -249,9 +324,9 @@ namespace Other
                 "if errorlevel 1 goto failed",
             };
             lines.AddRange(deletes.Select(f => $"del /f /q \"%~1\\{f}\" >nul 2>&1"));
+            if (restart) lines.Add(startWhales);
             lines.AddRange(new[]
             {
-                "start \"\" /D \"%~1\" \"%~2\"",
                 "del /f /q \"%~4\" >nul 2>&1",
                 "rd /s /q \"%~5\" >nul 2>&1",
                 "(goto) 2>nul & del /f /q \"%~f0\"",
@@ -262,23 +337,67 @@ namespace Other
                 "pause",
                 "del /f /q \"%~4\" >nul 2>&1",
                 "rd /s /q \"%~5\" >nul 2>&1",
-                "start \"\" /D \"%~1\" \"%~2\"",
+            });
+            if (restart) lines.Add(startWhales);
+            lines.Add("(goto) 2>nul & del /f /q \"%~f0\"");
+            return lines;
+        }
+
+        /// <summary>
+        /// The script for an update kept for later (%5 is its stage folder). Unlike the one for an update straight
+        /// away, it tries xcopy again for a while when it fails (a Whales opened meanwhile holds its files until it
+        /// sees the install and closes, see StagedUpdateInstaller.InstallAtStartAsync), and it starts Whales only
+        /// after the stage folder is gone, so that Whales doesn't find the install still under way. Without
+        /// <paramref name="restart"/> it starts Whales only when a Whales opened meanwhile asked for it ("%~5.start").
+        /// </summary>
+        private static List<string> StagedScriptLines(List<string> deletes, bool restart)
+        {
+            string startWhales = restart
+                ? "del /f /q \"%~5.start\" >nul 2>&1 & start \"\" /D \"%~1\" \"%~2\""
+                : "if exist \"%~5.start\" (del /f /q \"%~5.start\" >nul 2>&1 & start \"\" /D \"%~1\" \"%~2\")";
+
+            var lines = new List<string>
+            {
+                "@echo off",
+                "rem Whales updater: %1 app folder, %2 exe, %3 new files, %4 downloaded zip, %5 kept update's folder, %6 Whales' process id",
+                "echo Updating Whales, please wait...",
+                "set /a tries=0",
+                ":wait",
+                "tasklist /FI \"PID eq %~6\" 2>nul | find \"%~6\" >nul",
+                "if not errorlevel 1 if %tries% lss 30 (set /a tries+=1 & timeout /t 1 /nobreak >nul & goto wait)",
+                "timeout /t 1 /nobreak >nul",
+                "set /a copies=0",
+                ":copy",
+                "xcopy \"%~3\" \"%~1\" /E /Y /I /Q >nul",
+                "if not errorlevel 1 goto copied",
+                "if %copies% lss 5 (set /a copies+=1 & timeout /t 2 /nobreak >nul & goto copy)",
+                "goto failed",
+                ":copied",
+            };
+            lines.AddRange(deletes.Select(f => $"del /f /q \"%~1\\{f}\" >nul 2>&1"));
+            lines.AddRange(new[]
+            {
+                "del /f /q \"%~4\" >nul 2>&1",
+                "rd /s /q \"%~5\" >nul 2>&1",
+                startWhales,
+                "(goto) 2>nul & del /f /q \"%~f0\"",
+                ":failed",
+                "echo.",
+                "echo The update couldn't copy all of its files (xcopy exit code %errorlevel%), so some may still be the old ones.",
+                "echo To fix it, download the full zip from GitHub and extract it over the Whales folder.",
+                "pause",
+                "del /f /q \"%~4\" >nul 2>&1",
+                "rd /s /q \"%~5\" >nul 2>&1",
+                startWhales,
                 "(goto) 2>nul & del /f /q \"%~f0\"",
             });
-            File.WriteAllLines(script, lines, System.Text.Encoding.ASCII);
+            return lines;
+        }
 
+        internal static string InstallScriptArguments(string appDir, string exePath, string sourceDir, string zipPath, string extractPath, int processId)
+        {
             string Quote(string path) => "\"" + path + "\"";
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = script,
-                Arguments = string.Join(" ", Quote(mainAppDir), Quote(mainAppPath), Quote(sourceDir), Quote(ZipPath), Quote(ExtractPath),
-                                        Environment.ProcessId.ToString()),
-                WorkingDirectory = mainAppDir,
-                UseShellExecute = true
-            });
-
-            // Close normally so settings are saved; the script waits for the process to exit.
-            Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
+            return string.Join(" ", Quote(appDir), Quote(exePath), Quote(sourceDir), Quote(zipPath), Quote(extractPath), processId.ToString());
         }
 
         public void Dispose()

@@ -24,17 +24,17 @@ namespace Whales2.Other
 
         public static string ReleaseUrl(string version) => $"{RepoUrl}/releases/tag/v{version.TrimStart('v', 'V')}";
 
-        // Downloadable Models / Configs come from Aimmy's repository. The list and the downloads both use this
+        // The Aimmy Models / Aimmy Configs tabs come from Aimmy's repository. The list and the downloads both use this
         // repository and branch, so they can't point at different places.
-        public const string CommunityRepo = "Babyhamsta/Aimmy";
-        public const string CommunityBranch = "Aimmy-V2";
+        public const string AimmyRepo = "Babyhamsta/Aimmy";
+        public const string AimmyBranch = "Aimmy-V2";
 
         /// <summary>GitHub contents API listing of a folder ("models" or "configs").</summary>
-        public static string CommunityListUrl(string folder) =>
-            $"https://api.github.com/repos/{CommunityRepo}/contents/{folder}?ref={CommunityBranch}";
+        public static string AimmyListUrl(string folder) =>
+            $"https://api.github.com/repos/{AimmyRepo}/contents/{folder}?ref={AimmyBranch}";
 
         /// <summary>Direct download of one file from that folder.</summary>
-        public static string CommunityFileUrl(string folder, string fileName) =>
-            $"https://raw.githubusercontent.com/{CommunityRepo}/{CommunityBranch}/{folder}/{Uri.EscapeDataString(fileName)}";
+        public static string AimmyFileUrl(string folder, string fileName) =>
+            $"https://raw.githubusercontent.com/{AimmyRepo}/{AimmyBranch}/{folder}/{Uri.EscapeDataString(fileName)}";
     }
 }

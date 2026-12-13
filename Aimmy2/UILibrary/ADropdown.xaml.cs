@@ -11,7 +11,8 @@ namespace UILibrary
     {
         private string main_dictionary_path { get; set; }
 
-        /// <summary>Key in Dictionary.dropdownState that this dropdown reads and writes.</summary>
+        /// <summary>Key in Dictionary.dropdownState that this dropdown reads and writes. Empty: the row stores its
+        /// choice itself (this PC's graphics card and engine, which must not end up in configs).</summary>
         public string DictionaryKey => main_dictionary_path;
 
         public ADropdown(string title, string dictionary_path, string? description = null)
@@ -25,7 +26,7 @@ namespace UILibrary
         private void DropdownBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             var selectedItemContent = ((ComboBoxItem)DropdownBox.SelectedItem)?.Content?.ToString();
-            if (selectedItemContent != null)
+            if (selectedItemContent != null && main_dictionary_path.Length > 0)
             {
                 Dictionary.dropdownState[main_dictionary_path] = selectedItemContent;
             }

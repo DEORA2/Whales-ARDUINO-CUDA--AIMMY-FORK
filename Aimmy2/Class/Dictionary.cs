@@ -39,7 +39,11 @@ namespace Whales2.Class
             { "AI Confidence Font Size", 20 },
             { "Corner Radius", 0 },
             { "Border Thickness", 1 },
-            { "Opacity", 1 }
+            { "Opacity", 1 },
+            // Strings, so they travel with configs: zones as "x,y,w,h;..." (0..1 of the display),
+            // the Custom movement path as "x1,y1,x2,y2,bow,random side"
+            { "Exclusion Zones", "" },
+            { "Custom Path", "0.25,0.1,0.25,1,0.12,0" }
         };
 
         // Make sure the Settings Name is the EXACT Same as the Toggle Name or I will smack you :joeangy:
@@ -83,7 +87,9 @@ namespace Whales2.Class
             // Simple layout: one column, only the main options, quieter header
             { "Simple Layout", false },
             // RP2350 setup: save the board's firmware before flashing
-            { "RP2350 Backup Firmware", true }
+            { "RP2350 Backup Firmware", true },
+            { "Exclusion Zones", false },
+            { "Reactive FOV Ring", true }
         };
 
         public static Dictionary<string, dynamic> minimizeState = new()
@@ -125,7 +131,9 @@ namespace Whales2.Class
         {
             { "FOV Color", "#FF8080FF"},
             { "Detected Player Color", "#FF00FFFF"},
-            { "Theme Color", "#FFD7264B" }
+            { "Theme Color", "#FFD7264B" },
+            { "FOV Tracking Color", "#FFFFB03B" },
+            { "FOV Locked Color", "#FF3DDC84" }
         };
 
         public static Dictionary<string, dynamic> filelocationState = new()

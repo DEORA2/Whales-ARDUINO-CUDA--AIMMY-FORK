@@ -127,13 +127,12 @@ namespace Whales2
 
                 if (Dictionary.toggleState["Check For Updates On Start"])
                     _ = CheckForUpdatesOnStartAsync();
+                _ = UpdaterOnStartAsync();   // the "Update ready" chip, and what's new after an update
 
                 // The Engine chip opens the CUDA setup (and shows its progress while it runs hidden); in the
                 // DirectML build it says what the model runs on
                 EngineChip.Cursor = Cursors.Hand;
-                EngineChip.ToolTip = AppInfo.IsDirectML
-                    ? "Engine running the loaded model (DirectML build). Click for details"
-                    : "Engine running the loaded model. Click to check the CUDA setup";
+                SetUpEngineChipTooltip();   // engine, graphics card and the live GPU readout
                 EngineChip.MouseLeftButtonDown += (_, e) => { e.Handled = true; OpenCudaSetup(); };
                 _ = CudaSetupOnStartAsync();
             }
@@ -605,9 +604,13 @@ namespace Whales2
 
             SaveAllConfigurations();
             FileManager.AIManager?.Dispose();
+            GpuMonitor.Stop();
 
             DisplayManager.DisplayChanged -= OnDisplayChanged;
             DisplayManager.Dispose();
+
+            // "Install when I close Whales": after the settings are saved, before Whales exits
+            InstallStagedUpdateOnExit();
 
             Application.Current.Shutdown();
         }
@@ -688,8 +691,13 @@ namespace Whales2
                 FpsText.Foreground = (Brush)FindResource("UI.TextDim");
 
             bool running = aiManager?.IsRunning == true;
+            // Only building a TensorRT engine is "Optimizing" (minutes, first load only); a saved engine just loads
             ProviderText.Text = _cudaSetupRunning ? $"Setup {Math.Floor(_cudaOverall * 100)}%"
-                : running ? Whales2.AILogic.AIManager.ExecutionProvider : "N/A";
+                : running ? Whales2.AILogic.AIManager.ExecutionProvider
+                : FileManager.CurrentlyLoadingModel && Whales2.AILogic.AIManager.LoadStage is { } loadStage
+                    ? (loadStage.StartsWith("Optimizing", StringComparison.Ordinal) ? "Optimizing" : "Loading")
+                    : "N/A";
+            UpdateEngineChipTooltip();
 
             var model = Dictionary.lastLoadedModel;
             bool hasModel = !string.IsNullOrEmpty(model) && model != "N/A";
@@ -704,7 +712,8 @@ namespace Whales2
             else if (!running)
             {
                 bool loading = FileManager.CurrentlyLoadingModel;
-                StatusText.Text = $"{(loading ? "Loading" : "Load failed")} · {modelName}";
+                string stage = _benchmarkRunning ? "Benchmarking" : Whales2.AILogic.AIManager.LoadStage ?? "Loading";
+                StatusText.Text = $"{(loading ? stage : "Load failed")} · {modelName}";
                 StatusDot.Fill = loading ? StatusReadyBrush : StatusIdleBrush;
             }
             else
@@ -719,6 +728,7 @@ namespace Whales2
 
             _sidebarAimSwitch?.Set(aimOn);
             UpdateHomePage(fps, running, hasModel, modelName, aimOn);
+            UpdateWhaleStatus(hasModel, running, aimOn);
         }
 
         #endregion
@@ -823,6 +833,9 @@ namespace Whales2
 
         private void HandleKeybindPressed(string bindingId)
         {
+            // The zone editor uses Delete and the mouse buttons, which are also default hotkeys
+            if (Whales2.AILogic.ExclusionZones.EditorOpen) return;
+
             switch (bindingId)
             {
                 case "Model Switch Keybind": HandleModelSwitch(); break;
@@ -899,6 +912,7 @@ namespace Whales2
         {
             SaveDictionary.LoadJSON(Dictionary.sliderSettings, path);
             SaveDictionary.LoadJSON(Dictionary.dropdownState, path);
+            LoadAimShapesFromSettings();
 
             if (!loading_from_configlist || !_pagesBuilt)
                 return;

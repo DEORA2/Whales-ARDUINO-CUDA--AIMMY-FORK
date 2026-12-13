@@ -4,6 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:theme="clr-namespace:Whales2.Theme"
+        xmlns:ui="clr-namespace:Whales2.UILibrary"
         theme:ThemeBehavior.AutoRegister="True"
         mc:Ignorable="d"
         Title="WOIRBGOWIBGW"
@@ -57,14 +58,10 @@
                         <!-- Brand -->
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,4,8,20">
                             <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource ThemeColorTransparent}">
-                                <!-- Logo (shapes in Visuality/Resources.xaml), in the theme colour -->
+                                <!-- Logo (shapes in Visuality/Resources.xaml), animated to show the status -->
                                 <Viewbox x:Name="WhalesLogo" Width="26" Height="26"
                                          HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Data="{StaticResource Logo.Lines}" Stroke="{DynamicResource ThemeColor}" StrokeThickness="1.8"
-                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        <Path Data="{StaticResource Logo.Tail}" Fill="{DynamicResource ThemeColor}" />
-                                    </Canvas>
+                                    <ui:WhaleStatusLogo x:Name="WhaleStatus" />
                                 </Viewbox>
                             </Border>
                             <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
@@ -110,6 +107,12 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Path Style="{StaticResource UI.NavIcon}" Data="M9,2 L9,7 M15,2 L15,7 M6,7 L18,7 L18,11 A6,6 0 0 1 6,11 Z M12,17 L12,22" />
                                     <TextBlock Text="Device" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Style="{StaticResource UI.NavButton}" GroupName="Nav" Tag="Performance" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource UI.NavIcon}" Data="M3,13 L7,13 L10,6 L14,19 L17,11 L21,11" />
+                                    <TextBlock Text="Performance" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton Style="{StaticResource UI.NavButton}" GroupName="Nav" Tag="Settings" Checked="Nav_Checked">
@@ -193,6 +196,23 @@
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <!-- An update downloaded for later (MainWindow.UpdateLater.cs) -->
+                                <Border x:Name="UpdateChip"
+                                        Style="{StaticResource UI.Chip}"
+                                        Cursor="Hand"
+                                        Visibility="Collapsed"
+                                        PreviewMouseLeftButtonDown="UpdateChip_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="8"
+                                                 Height="8"
+                                                 Fill="{DynamicResource ThemeColor}"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,8,0" />
+                                        <TextBlock x:Name="UpdateChipText"
+                                                   Style="{StaticResource UI.ChipValue}"
+                                                   Text="Update ready" />
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="AdvancedChip" Style="{StaticResource UI.Chip}" Padding="12,0,6,0" ToolTip="Show settings most people never need to change">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Style="{StaticResource UI.ChipLabel}" Foreground="{StaticResource UI.TextSoft}" FontSize="12" Text="Show advanced" Margin="0,0,10,0" />

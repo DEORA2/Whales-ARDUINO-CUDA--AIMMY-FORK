@@ -34,7 +34,7 @@ namespace Whales2
         private AboutMenuControl? _aboutMenu;
 
         private readonly Dictionary<string, FrameworkElement> _pages = new();
-        private static readonly string[] PageOrder = { "Home", "Aim", "Visuals", "Models", "Device", "Settings" };
+        private static readonly string[] PageOrder = { "Home", "Aim", "Visuals", "Models", "Device", "Performance", "Settings" };
         private static readonly Dictionary<string, string> PageSubtitles = new()
         {
             ["Home"] = "Status and quick setup",
@@ -42,6 +42,7 @@ namespace Whales2
             ["Visuals"] = "What gets drawn on your screen",
             ["Models"] = "Detection models, configs and detection settings",
             ["Device"] = "Mouse hardware and screen capture",
+            ["Performance"] = "Detection speed over time, and your graphics card",
             ["Settings"] = "Hotkeys, appearance and app options",
             ["Sketch builder"] = "Record your mouse, then generate a sketch for your Arduino",
             ["RP2350 setup"] = "In testing: build and flash pass-through firmware for an RP2350 board"
@@ -54,6 +55,7 @@ namespace Whales2
             ["Visuals"] = "What Whales draws on your screen",
             ["Models"] = "Pick the AI model that finds players",
             ["Device"] = "Connect the Arduino, Arduino (Raw HID) or RP2350 that moves your mouse",
+            ["Performance"] = "How fast detection runs, and how busy your graphics card is",
             ["Settings"] = "Keys, colour and app options",
             ["Sketch builder"] = "Make the Arduino sketch that moves your mouse",
             ["RP2350 setup"] = "In testing: put Whales firmware on your RP2350 board"
@@ -66,7 +68,8 @@ namespace Whales2
             "Prediction Method", "Kalman Lead Time", "WiseTheFox Lead Time", "Shalloe Lead Multiplier",
             "Dynamic FOV", "Dynamic FOV Keybind", "Dynamic FOV Size", "Tracer Position",
             "Screen Capture Method", "StreamGuard", "Refresh displays",
-            "Second Aim Keybind", "Model Switch Keybind"
+            "Second Aim Keybind", "Model Switch Keybind",
+            "Exclusion Zones", "Reactive FOV Ring", "FOV Tracking Color", "FOV Locked Color"
         };
 
         // Two-column page bodies; the Simple layout stacks them into one column
@@ -158,6 +161,7 @@ namespace Whales2
                 _pages["Settings"] = BuildSettingsPage();
                 _pages[SketchPage] = BuildSketchBuilderPage();
                 _pages[Rp2350Page] = BuildRp2350SetupPage();
+                _pages[PerformancePage] = BuildPerformancePage();
                 _pages["Home"] = BuildHomePage();
 
                 RestoreDropdowns(savedDropdowns);
@@ -226,6 +230,7 @@ namespace Whales2
 
             if (name == "Home") UpdateStatus();
             SetLiveViewVisible(name == "Home");
+            SetPerformanceVisible(name == PerformancePage);
         }
 
         private void CyclePage(int direction)
@@ -322,6 +327,7 @@ namespace Whales2
             DisposeSketchBuilder();
             DisposeRp2350Setup();
             SetLiveViewVisible(false);
+            SetPerformanceVisible(false);
         }
 
         #endregion
@@ -712,6 +718,24 @@ namespace Whales2
             }
         }
 
+        /// <summary>
+        /// The values each fixed-list dropdown offers, for checking downloaded configs. Target Class and Image Size
+        /// change with the loaded model, so they are left out.
+        /// </summary>
+        internal IReadOnlyDictionary<string, IReadOnlyCollection<string>> DropdownChoices()
+        {
+            var choices = new Dictionary<string, IReadOnlyCollection<string>>();
+            foreach (var (key, dropdown) in _dropdowns)
+            {
+                if (key is "Target Class" or "Image Size") continue;
+                choices[key] = dropdown.DropdownBox.Items.OfType<ComboBoxItem>()
+                    .Select(item => item.Content?.ToString() ?? "")
+                    .Where(value => value.Length > 0)
+                    .ToArray();
+            }
+            return choices;
+        }
+
         #endregion
 
         #region Home
@@ -977,8 +1001,10 @@ namespace Whales2
                     MovementPaths, d =>
                     {
                         uiManager.D_MovementPath = d;
-                        d.DropdownBox.SelectionChanged += (_, _) => SimulateMovementPath();
+                        // Also shows or hides the Custom path editor (and replays the preview)
+                        d.DropdownBox.SelectionChanged += (_, _) => RefreshConditionalRows();
                     })
+                .AddElement(BuildCustomPathEditor(), when: () => SelectedText(uiManager.D_MovementPath) == PathShapes.Custom)
                 .AddElement(BuildMovementPreview(), simpleKey: "Movement Preview");
             left.Children.Add(movement.Root);
 
@@ -1024,6 +1050,8 @@ namespace Whales2
                     "Switch to another target only when you put your crosshair this close to it. 0 = never switch while your target is visible",
                     s => uiManager.S_StickyAimThreshold = s,
                     when: () => IsOn("Sticky Aim"))
+                .AddToggle("Exclusion Zones", "Exclusion zones", "Ignore targets in parts of the screen, like the minimap, kill feed or your own weapon")
+                .AddElement(BuildZoneEditButton(), when: () => IsOn("Exclusion Zones"), simpleKey: "Exclusion Zones")
                 .AddToggle("Third Person Support", "Third-person games", "Adjusts the detection area for third-person cameras",
                     t => uiManager.T_ThirdPersonSupport = t, when: advanced)
                 .AddToggle("Y Axis Percentage Adjustment", "Vertical offset in %", "Use a percentage of the box height instead of pixels",
@@ -1101,6 +1129,11 @@ namespace Whales2
                     PropertyChanger.PostColor(color);
                     UpdateVisualPreview();
                 })
+                .AddToggle("Reactive FOV Ring", "Reactive FOV ring", "Changes colour while tracking and on target, with a short pulse when it locks on")
+                .AddColor("FOV Tracking Color", "Tracking colour", "While a target is being followed", _ => { },
+                    when: () => IsOn("Reactive FOV Ring"))
+                .AddColor("FOV Locked Color", "Locked colour", "While the crosshair is on the target", _ => { },
+                    when: () => IsOn("Reactive FOV Ring"))
                 .AddToggle("Dynamic FOV", "Dynamic FOV", "Use a different size while holding a key, e.g. when scoped in",
                     t => uiManager.T_DynamicFOV = t)
                 .AddKey("Dynamic FOV Keybind", "Dynamic FOV key", "Hold to switch to the size below", when: dynamicFov)
@@ -1428,8 +1461,13 @@ namespace Whales2
                     {
                         uiManager.D_ImageSize = d;
                         d.DropdownBox.SelectionChanged += ImageSize_SelectionChanged;
-                    });
+                    })
+                .AddElement(BuildGraphicsCardRow())
+                .AddElement(BuildEngineRow(), when: () => !AppInfo.IsDirectML)
+                .AddAction("Set up TensorRT", "Often faster on NVIDIA cards. You download it from NVIDIA, Whales sets it up",
+                    OpenTensorRtSetup, when: () => !AppInfo.IsDirectML);
             side.Children.Add(detection.Root);
+            side.Children.Add(BuildBenchmarkCard());
 
             var switching = new CardBuilder(this, "Model switching", "Cycle through your models with a hotkey")
                 .AddToggle("Enable Model Switch Keybind", "Model switch key", "Press the key below to load the next model",
@@ -1460,6 +1498,19 @@ namespace Whales2
                 return;
             }
 
+            // A load in progress (a TensorRT engine build takes minutes) can't be replaced halfway
+            if (FileManager.CurrentlyLoadingModel)
+            {
+                if (e.RemovedItems.Count > 0 && e.RemovedItems[0] is ComboBoxItem previous)
+                {
+                    _suppressDropdownSideEffects = true;
+                    try { dropdown.DropdownBox.SelectedItem = previous; }
+                    finally { _suppressDropdownSideEffects = false; }
+                }
+                LogManager.Log(LogLevel.Warning, "Wait until the model has finished loading, then change the image size.", true, 4000);
+                return;
+            }
+
             FileManager.CurrentlyLoadingModel = true;
             LogManager.Log(LogLevel.Info, $"Image size changing to {newSize}");
 
@@ -1477,13 +1528,11 @@ namespace Whales2
                 FileManager.AIManager = new AIManager(modelPath);
 
                 LogManager.Log(LogLevel.Info, $"Successfully changed image size to {newSize}x{newSize}", true, 2000);
+                // The new model clears CurrentlyLoadingModel itself once it has loaded
             }
             catch (Exception ex)
             {
                 LogManager.Log(LogLevel.Error, $"Error changing image size: {ex.Message}", true, 5000);
-            }
-            finally
-            {
                 FileManager.CurrentlyLoadingModel = false;
             }
         }
@@ -1806,6 +1855,8 @@ namespace Whales2
                     () => _ = SwitchBuildAsync())
                 .AddAction("Save config", "Save your current settings as a config you can load later",
                     () => new ConfigSaver().ShowDialog())
+                .AddAction("Changelog", "Every release of Whales and what changed in it", () => ShowChangelog())
+                .AddAction("Report a bug", "Opens a new GitHub issue with your Whales version and PC details filled in", OpenBugReport)
                 .AddToggle("Debug Mode", "Debug mode", "Log extra details for troubleshooting",
                     t => uiManager.T_DebugMode = t, when: () => ShowAdvanced);
             right.Children.Add(app.Root);

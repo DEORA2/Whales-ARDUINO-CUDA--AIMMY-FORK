@@ -21,6 +21,7 @@ namespace Whales2.AILogic
         [DllImport("cudart64_12.dll")] private static extern int cudaMemcpy(IntPtr dst, IntPtr src, nuint count, int kind);
         [DllImport("cudart64_12.dll")] private static extern int cudaMallocHost(out IntPtr ptr, nuint size);
         [DllImport("cudart64_12.dll")] private static extern int cudaFreeHost(IntPtr ptr);
+        [DllImport("cudart64_12.dll")] private static extern int cudaSetDevice(int device);
         private const int HostToDevice = 1, DeviceToHost = 2;
 
         public InferenceSession Session { get; }
@@ -41,20 +42,23 @@ namespace Whales2.AILogic
         private readonly int _inputLength;
         private readonly float[] _outputHost;
         private readonly GCHandle _outputHandle;
+        private readonly int _deviceId;
         private bool _disposed;
 
-        private CudaGraphRunner(InferenceSession session, int imageSize, Dictionary<string, long[]> outputShapes)
+        private CudaGraphRunner(InferenceSession session, int imageSize, Dictionary<string, long[]> outputShapes, int deviceId)
         {
             Session = session;
             InputName = session.InputNames[0];
             OutputName = session.OutputNames[0];
+            _deviceId = deviceId;
 
-            _gpuInfo = new OrtMemoryInfo("Cuda", OrtAllocatorType.DeviceAllocator, 0, OrtMemType.Default);
+            _gpuInfo = new OrtMemoryInfo("Cuda", OrtAllocatorType.DeviceAllocator, deviceId, OrtMemType.Default);
             _gpuAllocator = new OrtAllocator(session, _gpuInfo);
 
             long[] inputShape = { 1, 3, imageSize, imageSize };
             _inputLength = 3 * imageSize * imageSize;
             _inputGpu = OrtValue.CreateAllocatedTensorValue(_gpuAllocator, TensorElementType.Float, inputShape);
+            SelectDevice();
             Check(cudaMallocHost(out _inputHost, (nuint)(_inputLength * sizeof(float))), "cudaMallocHost");
             Input.Clear();
 
@@ -78,7 +82,7 @@ namespace Whales2.AILogic
         /// Returns null (with a reason) if the model or setup can't use CUDA graphs; use a normal session then.
         /// </summary>
         public static CudaGraphRunner? TryCreate(string modelPath, int imageSize, IDictionary<string, string> cudaOptions,
-            Func<SessionOptions> makeSessionOptions, out string? reason)
+            Func<SessionOptions> makeSessionOptions, out string? reason, int deviceId = 0)
         {
             reason = null;
             InferenceSession? session = null;
@@ -106,7 +110,7 @@ namespace Whales2.AILogic
                     return null;
                 }
 
-                runner = new CudaGraphRunner(session, imageSize, outputShapes);
+                runner = new CudaGraphRunner(session, imageSize, outputShapes, deviceId);
                 // Warm-up runs; ONNX Runtime records the graph during these
                 for (int i = 0; i < 3; i++) runner.Run();
                 return runner;
@@ -124,6 +128,7 @@ namespace Whales2.AILogic
         public void Run()
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            SelectDevice();
             Check(cudaMemcpy(DevicePointer(_inputGpu), _inputHost, (nuint)(_inputLength * sizeof(float)), HostToDevice), "copy to GPU");
             Session.RunWithBinding(_runOptions, _binding);
             Check(cudaMemcpy(_outputHandle.AddrOfPinnedObject(), DevicePointer(_outputsGpu[0]),
@@ -157,6 +162,15 @@ namespace Whales2.AILogic
                 using var results = meta.Run(new[] { NamedOnnxValue.CreateFromTensor(meta.InputNames[0], input) });
                 return results.ToDictionary(r => r.Name, r => r.AsTensor<float>().Dimensions.ToArray().Select(d => (long)d).ToArray());
             }
+        }
+
+        /// <summary>
+        /// The CUDA runtime's current device is per thread, and the AI loop continues on thread-pool threads after
+        /// each await: make the copies use this runner's GPU. Device 0 is CUDA's default, so it's left as it was.
+        /// </summary>
+        private void SelectDevice()
+        {
+            if (_deviceId != 0) Check(cudaSetDevice(_deviceId), "select GPU");
         }
 
         private static IntPtr DevicePointer(OrtValue value)
