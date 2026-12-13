@@ -20,6 +20,7 @@ namespace Whales2
     {
         private ADropdown? _gpuDropdown, _engineDropdown;
         private ComboBoxItem? _engineCudaItem, _engineTrtItem;
+        private Whales2.UILibrary.APButton? _trtSetupButton;
         private bool _engineRowsUpdating;
         private string _gpuListSignature = "";
         private TextBlock? _engineTipText;
@@ -188,12 +189,41 @@ namespace Whales2
             try
             {
                 _engineTrtItem.Content = trt.Ready ? $"TensorRT {trt.ShortVersionText} (FP16)" : "TensorRT (FP16), set it up first";
+                RefreshTrtSetupRow(trt);
                 _engineDropdown.DropdownBox.SelectedItem = EngineSettings.UseTensorRt ? _engineTrtItem : _engineCudaItem;
             }
             finally
             {
                 _engineRowsUpdating = false;
             }
+        }
+
+        /// <summary>The Models page row that opens the TensorRT screen.</summary>
+        private Whales2.UILibrary.APButton BuildTensorRtSetupRow()
+        {
+            _trtSetupButton = new Whales2.UILibrary.APButton("Set up TensorRT");
+            _trtSetupButton.Reader.Click += (_, _) => OpenTensorRtSetup();
+            if (!AppInfo.IsDirectML) RefreshTrtSetupRow(TensorRtSetup.Check());
+            return _trtSetupButton;
+        }
+
+        /// <summary>
+        /// "Set up TensorRT" until it's set up; after that the row says so, so it doesn't read as a new download. Whales'
+        /// own download can still lack the builder file for a card added since (the TensorRT screen offers it then).
+        /// </summary>
+        private void RefreshTrtSetupRow(TensorRtCheck trt)
+        {
+            if (_trtSetupButton == null) return;
+            var missing = trt.Ready && trt.OwnCopy && trt.FromPackage
+                ? TensorRtDownloader.Missing(TrtCardPlan().Files)
+                : new List<TensorRtPackageFile>();
+            bool done = trt.Ready && missing.Count == 0;
+            _trtSetupButton.ButtonTitle.Content = done ? "TensorRT" : "Set up TensorRT";
+            Whales2.UILibrary.RowText.SetDescription(_trtSetupButton.RowDescription,
+                done ? $"TensorRT {trt.ShortVersionText} is set up{(trt.OwnCopy ? "" : ", found on your PATH")}. Nothing to download again"
+                : trt.Ready ? $"TensorRT {trt.ShortVersionText} is set up, but your graphics card needs " +
+                              $"{(missing.Count == 1 ? "one more file" : $"{missing.Count} more files")} (about {CudaSetup.Mb(missing.Sum(f => f.AssetSize))})"
+                : "Often faster on NVIDIA cards. Whales downloads it and sets it up");
         }
 
         private async void Engine_SelectionChanged(object sender, SelectionChangedEventArgs e)
