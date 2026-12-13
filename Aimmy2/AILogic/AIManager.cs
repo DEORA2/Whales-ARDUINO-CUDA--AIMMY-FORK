@@ -952,138 +952,183 @@ namespace Whales2.AILogic
             AimState.Publish(state, _aimStateTracker.LockSerial, now);
         }
 
-        private async void AiLoop()
+        /// <summary>
+        /// The AI thread's loop. It stays on this one thread and never awaits onto the thread pool: ONNX Runtime keeps
+        /// TensorRT's (and CUDA's) working memory per thread that runs the model and doesn't give it back (measured with
+        /// TensorRT 10.16: about 21 MB of RAM and 20 MB of graphics memory per thread), so a loop that moved between
+        /// pool threads kept growing.
+        /// </summary>
+        private void AiLoop()
         {
             Stopwatch stopwatch = new();
             DetectedPlayerWindow? DetectedPlayerOverlay = Dictionary.DetectedPlayerOverlay;
             bool wasAiming = false;
+            int failuresInARow = 0;     // only a frame that ran the model all the way through resets this
+            long lastNotice = 0;
 
             while (_isAiLoopRunning)
             {
-                // Check for pending size changes at the start of each iteration
-                lock (_sizeLock)
+                try
                 {
-                    if (_sizeChangePending)
-                    {
-                        // Skip this iteration to allow clean shutdown
-                        continue;
-                    }
+                    if (AiLoopOnce(stopwatch, DetectedPlayerOverlay, ref wasAiming)) failuresInARow = 0;
                 }
-
-                stopwatch.Restart();
-
-                // Handle any pending display changes
-                _captureManager.HandlePendingDisplayChanges();
-
-                using (Benchmark("AILoopIteration"))
+                catch (ThreadInterruptedException)
                 {
-                    UpdateFOV();
-
-                    // The live view on Home also runs the model while you're not aiming, but only to show
-                    // what it sees: no aiming, clicking, overlay or training images in that case.
-                    // Nothing aims while the exclusion zone editor is open (its mouse buttons are the aim keys).
-                    bool aiming = ShouldProcess() && ShouldPredict() && !ExclusionZones.EditorOpen;
-                    bool aimEngaged = aiming && AimEngaged();
-                    bool previewOnly = !aiming && LivePreview.Active;
-
-                    // Only aiming frames update or hide the detected-player overlay: when aiming stops (the zone
-                    // editor opening while a target is on screen), clear the last box once or it stays frozen there
-                    if (wasAiming && !aiming) DisableOverlay(DetectedPlayerOverlay!);
-                    wasAiming = aiming;
-
-                    // Just watching the live view doesn't need every frame: cap it (aiming is never capped)
-                    if (previewOnly)
-                    {
-                        double waitMs = LivePreviewIntervalMs - Stopwatch.GetElapsedTime(_lastPreviewRun).TotalMilliseconds;
-                        if (waitMs > 0)
-                        {
-                            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(waitMs, LivePreviewIntervalMs)));
-                            continue;
-                        }
-                        _lastPreviewRun = Stopwatch.GetTimestamp();
-                    }
-
-                    if (aiming || previewOnly)
-                    {
-                        {
-                            _previewOnlyFrame = previewOnly;
-                            Prediction? closestPrediction;
-                            using (Benchmark("GetClosestPrediction"))
-                            {
-                                closestPrediction = await GetClosestPrediction();
-                            }
-
-                            // Same picture as last time (or nothing captured): don't count it, don't aim
-                            // again on stale data, and leave the overlay as it is
-                            if (_lastCaptureStatus != CaptureStatus.NewFrame)
-                            {
-                                // An unchanged screen means an unchanged aim state. A failed capture saw nothing,
-                                // so it must not keep a lock (or any target) alive.
-                                if (aimEngaged && _lastCaptureStatus == CaptureStatus.NoNewFrame)
-                                    AimState.Touch(Stopwatch.GetTimestamp());
-                                else
-                                    PublishAimState(aimEngaged, null);
-                                if (_lastCaptureStatus == CaptureStatus.Failed)
-                                    await Task.Delay(1);
-                                continue;
-                            }
-
-                            CountFrame();
-                            PublishAimState(aimEngaged, closestPrediction);
-
-                            if (previewOnly)
-                            {
-                                RecordFrame(stopwatch, previewOnly: true);
-                                continue;
-                            }
-
-                            if (closestPrediction == null)
-                            {
-                                RecordFrame(stopwatch, previewOnly: false);
-                                DisableOverlay(DetectedPlayerOverlay!);
-                                continue;
-                            }
-
-                            // Don't auto-fire at a sticky-aim stand-in for a target that isn't visible
-                            if (!closestPrediction.IsPredicted)
-                            {
-                                using (Benchmark("AutoTrigger"))
-                                {
-                                    await AutoTrigger();
-                                }
-                            }
-
-                            using (Benchmark("CalculateCoordinates"))
-                            {
-                                CalculateCoordinates(DetectedPlayerOverlay, closestPrediction, _scaleX, _scaleY);
-                            }
-
-                            // Never steer towards a guessed position: the guess can't account for how far the
-                            // camera has already turned, so aiming at it pushes the crosshair past the target.
-                            // Sticky aim only keeps the lock through the gap; aiming resumes when it's seen again.
-                            if (!closestPrediction.IsPredicted)
-                            {
-                                using (Benchmark("HandleAim"))
-                                {
-                                    HandleAim(closestPrediction);
-                                }
-                            }
-
-                            totalTime += stopwatch.ElapsedTicks;
-                            iterationCount++;
-                            RecordFrame(stopwatch, previewOnly: false);
-                        }
-                    }
-                    else
-                    {
-                        PublishAimState(false, null);
-                        // No work to do—sleep briefly to free up CPU
-                        await Task.Delay(1);
-                    }
+                    break;
                 }
-
-                stopwatch.Stop();
+                catch (Exception ex)
+                {
+                    // One bad frame mustn't end detection (or close Whales): say so, wait a moment, carry on.
+                    // Nothing in here may throw: an exception leaving this thread would close Whales.
+                    failuresInARow++;
+                    if (failuresInARow == 1)
+                    {
+                        // Don't leave the last target's box (or an aim lock) on screen while frames fail
+                        wasAiming = false;
+                        try { DisableOverlay(DetectedPlayerOverlay!); PublishAimState(false, null); } catch { }
+                    }
+                    if (lastNotice == 0 || Stopwatch.GetElapsedTime(lastNotice).TotalSeconds >= 10)
+                    {
+                        lastNotice = Stopwatch.GetTimestamp();
+                        try
+                        {
+                            Log(LogLevel.Error, $"Detection hit an error{(failuresInARow > 1 ? $" ({failuresInARow} frames in a row)" : "")}: {ex.Message}", true, 6000);
+                        }
+                        catch { }
+                    }
+                    try { Thread.Sleep(failuresInARow < 10 ? 10 : 200); }
+                    catch (ThreadInterruptedException) { break; }
+                }
             }
+        }
+
+        /// <summary>One pass of the AI loop. True when it ran the model on a new picture all the way through.</summary>
+        private bool AiLoopOnce(Stopwatch stopwatch, DetectedPlayerWindow? DetectedPlayerOverlay, ref bool wasAiming)
+        {
+            bool ranFrame = false;
+
+            // A size change or Dispose() is replacing this manager: wait for it (without spinning a core)
+            if (_sizeChangePending)
+            {
+                Thread.Sleep(1);
+                return ranFrame;
+            }
+
+            stopwatch.Restart();
+
+            // Handle any pending display changes
+            _captureManager.HandlePendingDisplayChanges();
+
+            using (Benchmark("AILoopIteration"))
+            {
+                UpdateFOV();
+
+                // The live view on Home also runs the model while you're not aiming, but only to show
+                // what it sees: no aiming, clicking, overlay or training images in that case.
+                // Nothing aims while the exclusion zone editor is open (its mouse buttons are the aim keys).
+                bool aiming = ShouldProcess() && ShouldPredict() && !ExclusionZones.EditorOpen;
+                bool aimEngaged = aiming && AimEngaged();
+                bool previewOnly = !aiming && LivePreview.Active;
+
+                // Only aiming frames update or hide the detected-player overlay: when aiming stops (the zone
+                // editor opening while a target is on screen), clear the last box once or it stays frozen there
+                if (wasAiming && !aiming) DisableOverlay(DetectedPlayerOverlay!);
+                wasAiming = aiming;
+
+                // Just watching the live view doesn't need every frame: cap it (aiming is never capped)
+                if (previewOnly)
+                {
+                    double waitMs = LivePreviewIntervalMs - Stopwatch.GetElapsedTime(_lastPreviewRun).TotalMilliseconds;
+                    if (waitMs > 0)
+                    {
+                        Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(waitMs, LivePreviewIntervalMs)));
+                        return ranFrame;
+                    }
+                    _lastPreviewRun = Stopwatch.GetTimestamp();
+                }
+
+                if (aiming || previewOnly)
+                {
+                    {
+                        _previewOnlyFrame = previewOnly;
+                        Prediction? closestPrediction;
+                        using (Benchmark("GetClosestPrediction"))
+                        {
+                            closestPrediction = GetClosestPrediction();
+                        }
+
+                        // Same picture as last time (or nothing captured): don't count it, don't aim
+                        // again on stale data, and leave the overlay as it is
+                        if (_lastCaptureStatus != CaptureStatus.NewFrame)
+                        {
+                            // An unchanged screen means an unchanged aim state. A failed capture saw nothing,
+                            // so it must not keep a lock (or any target) alive.
+                            if (aimEngaged && _lastCaptureStatus == CaptureStatus.NoNewFrame)
+                                AimState.Touch(Stopwatch.GetTimestamp());
+                            else
+                                PublishAimState(aimEngaged, null);
+                            if (_lastCaptureStatus == CaptureStatus.Failed)
+                                Thread.Sleep(1);
+                            return ranFrame;
+                        }
+
+                        CountFrame();
+                        ranFrame = true;
+                        PublishAimState(aimEngaged, closestPrediction);
+
+                        if (previewOnly)
+                        {
+                            RecordFrame(stopwatch, previewOnly: true);
+                            return ranFrame;
+                        }
+
+                        if (closestPrediction == null)
+                        {
+                            RecordFrame(stopwatch, previewOnly: false);
+                            DisableOverlay(DetectedPlayerOverlay!);
+                            return ranFrame;
+                        }
+
+                        // Don't auto-fire at a sticky-aim stand-in for a target that isn't visible
+                        if (!closestPrediction.IsPredicted)
+                        {
+                            using (Benchmark("AutoTrigger"))
+                            {
+                                AutoTrigger().GetAwaiter().GetResult();
+                            }
+                        }
+
+                        using (Benchmark("CalculateCoordinates"))
+                        {
+                            CalculateCoordinates(DetectedPlayerOverlay, closestPrediction, _scaleX, _scaleY);
+                        }
+
+                        // Never steer towards a guessed position: the guess can't account for how far the
+                        // camera has already turned, so aiming at it pushes the crosshair past the target.
+                        // Sticky aim only keeps the lock through the gap; aiming resumes when it's seen again.
+                        if (!closestPrediction.IsPredicted)
+                        {
+                            using (Benchmark("HandleAim"))
+                            {
+                                HandleAim(closestPrediction);
+                            }
+                        }
+
+                        totalTime += stopwatch.ElapsedTicks;
+                        iterationCount++;
+                        RecordFrame(stopwatch, previewOnly: false);
+                    }
+                }
+                else
+                {
+                    PublishAimState(false, null);
+                    // No work to do—sleep briefly to free up CPU
+                    Thread.Sleep(1);
+                }
+            }
+
+            stopwatch.Stop();
+            return ranFrame;
         }
 
         #region AI Loop Functions
@@ -1422,7 +1467,7 @@ namespace Whales2.AILogic
             }
         }
 
-        private async Task<Prediction?> GetClosestPrediction(bool useMousePosition = true)
+        private Prediction? GetClosestPrediction(bool useMousePosition = true)
         {
             //whats these variables for? - taylor 
             //int adjustedTargetX, adjustedTargetY;
@@ -1852,29 +1897,23 @@ namespace Whales2.AILogic
                 _sizeChangePending = true;
             }
 
-            // Stop the loop
+            // Stop the loop. It ends after the frame it's on; a short wait only, because that frame may be waiting for
+            // this (UI) thread to update an overlay. The model and the capture are freed under _inferenceLock below, so
+            // a frame still running can't use them halfway.
             _isAiLoopRunning = false;
             LivePreview.Clear(); // don't keep showing this model's last frame
-            if (_aiLoopThread != null && _aiLoopThread.IsAlive)
-            {
-                if (!_aiLoopThread.Join(TimeSpan.FromSeconds(1)))
-                {
-                    try { _aiLoopThread.Interrupt(); }
-                    catch { }
-                }
-            }
+            if (_aiLoopThread != null && _aiLoopThread != Thread.CurrentThread && _aiLoopThread.IsAlive)
+                _aiLoopThread.Join(TimeSpan.FromMilliseconds(250));
 
             // Print final benchmarks
             PrintBenchmarks();
-
-            // Dispose DXGI objects
-            _captureManager.Dispose();
 
             // Clean up other resources
             _reusableInputs = null;
             lock (_inferenceLock)
             {
                 _disposed = true;
+                _captureManager.Dispose();   // DXGI objects
                 if (_graphRunner != null)
                 {
                     _graphRunner.Dispose(); // also disposes its session (_onnxModel)
