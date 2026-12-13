@@ -308,6 +308,7 @@ function formatDate(iso) {
 
 // Short highlights for known versions (from the README); other releases show their GitHub title.
 const HIGHLIGHTS = {
+  "v2.6.8": "Set up TensorRT downloads and installs TensorRT for you, and RP2350 boards work on real hardware: a new RP2350 (Raw HID) device type, a board list, and firmware 1.1 that works with more mice.",
   "v2.6.7": "Pick the graphics card and engine (TensorRT FP16 in the CUDA build), benchmark your models on every engine, and a Performance page with live detection speed. Also a custom movement path, exclusion zones, a reactive FOV ring and Update later.",
   "v2.6.6": "Set it all up finds your board on any COM port, reads every interface of your mouse (receivers with a keyboard interface first work now), and ends with Raw HID. With no Arduino software, Whales sets up the full Arduino IDE.",
   "v2.6.5": "The Arduino sketch builder installs its libraries, and Arduino's tools if you have none, and Set it all up needs only one move of your mouse.",
