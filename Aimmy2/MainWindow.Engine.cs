@@ -51,6 +51,7 @@ namespace Whales2
             {
                 var cards = await Task.Run(ListGraphicsCards);
                 FillGraphicsCards(cards);
+                RefreshEngineRow();   // the TensorRT row can check the cards' files now that they're listed
             }
             catch (Exception ex)
             {
@@ -203,7 +204,9 @@ namespace Whales2
         {
             _trtSetupButton = new Whales2.UILibrary.APButton("Set up TensorRT");
             _trtSetupButton.Reader.Click += (_, _) => OpenTensorRtSetup();
-            if (!AppInfo.IsDirectML) RefreshTrtSetupRow(TensorRtSetup.Check());
+            // Not the cards yet: the first CUDA device list starts CUDA, which mustn't hold up the window (the list
+            // being read in the background refreshes this row when it's done)
+            if (!AppInfo.IsDirectML) RefreshTrtSetupRow(TensorRtSetup.Check(), checkCards: false);
             return _trtSetupButton;
         }
 
@@ -211,10 +214,10 @@ namespace Whales2
         /// "Set up TensorRT" until it's set up; after that the row says so, so it doesn't read as a new download. Whales'
         /// own download can still lack the builder file for a card added since (the TensorRT screen offers it then).
         /// </summary>
-        private void RefreshTrtSetupRow(TensorRtCheck trt)
+        private void RefreshTrtSetupRow(TensorRtCheck trt, bool checkCards = true)
         {
             if (_trtSetupButton == null) return;
-            var missing = trt.Ready && trt.OwnCopy && trt.FromPackage
+            var missing = checkCards && trt.Ready && trt.OwnCopy && trt.FromPackage
                 ? TensorRtDownloader.Missing(TrtCardPlan().Files)
                 : new List<TensorRtPackageFile>();
             bool done = trt.Ready && missing.Count == 0;

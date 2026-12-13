@@ -968,6 +968,7 @@ namespace Whales2.AILogic
 
             while (_isAiLoopRunning)
             {
+                DetectedPlayerOverlay = Dictionary.DetectedPlayerOverlay ?? DetectedPlayerOverlay;
                 try
                 {
                     if (AiLoopOnce(stopwatch, DetectedPlayerOverlay, ref wasAiming)) failuresInARow = 0;
@@ -980,6 +981,7 @@ namespace Whales2.AILogic
                 {
                     // One bad frame mustn't end detection (or close Whales): say so, wait a moment, carry on.
                     // Nothing in here may throw: an exception leaving this thread would close Whales.
+                    if (!_isAiLoopRunning) break;   // the manager is being replaced: that frame was cut off, not broken
                     failuresInARow++;
                     if (failuresInARow == 1)
                     {
@@ -1201,7 +1203,7 @@ namespace Whales2.AILogic
             }
         }
 
-        private async void UpdateFOV()
+        private void UpdateFOV()
         {
             if (Dictionary.dropdownState["Detection Area Type"] == "Closest to Mouse" && Dictionary.toggleState["FOV"])
             {
@@ -1218,32 +1220,32 @@ namespace Whales2.AILogic
                 var displayRelativeX = mousePosition.X - DisplayManager.ScreenLeft;
                 var displayRelativeY = mousePosition.Y - DisplayManager.ScreenTop;
 
-                await Application.Current.Dispatcher.BeginInvoke(() =>
+                Application.Current?.Dispatcher.BeginInvoke(() =>
                     Dictionary.FOVWindow.FOVStrictEnclosure.Margin = new Thickness(
                         Convert.ToInt16(displayRelativeX / WinAPICaller.scalingFactorX) - 320, // this is based off the window size, not the size of the model -whip
                         Convert.ToInt16(displayRelativeY / WinAPICaller.scalingFactorY) - 320, 0, 0));
             }
         }
 
-        private static void DisableOverlay(DetectedPlayerWindow DetectedPlayerOverlay)
+        private static void DisableOverlay(DetectedPlayerWindow? DetectedPlayerOverlay)
         {
-            if (Dictionary.toggleState["Show Detected Player"] && Dictionary.DetectedPlayerOverlay != null)
+            var overlay = DetectedPlayerOverlay ?? Dictionary.DetectedPlayerOverlay;
+            if (overlay == null || !Dictionary.toggleState["Show Detected Player"]) return;
+
+            Application.Current.Dispatcher.Invoke(() =>
             {
-                Application.Current.Dispatcher.Invoke(() =>
+                if (Dictionary.toggleState["Show AI Confidence"])
                 {
-                    if (Dictionary.toggleState["Show AI Confidence"])
-                    {
-                        DetectedPlayerOverlay!.DetectedPlayerConfidence.Opacity = 0;
-                    }
+                    overlay!.DetectedPlayerConfidence.Opacity = 0;
+                }
 
-                    if (Dictionary.toggleState["Show Tracers"])
-                    {
-                        DetectedPlayerOverlay!.DetectedTracers.Opacity = 0;
-                    }
+                if (Dictionary.toggleState["Show Tracers"])
+                {
+                    overlay!.DetectedTracers.Opacity = 0;
+                }
 
-                    DetectedPlayerOverlay!.DetectedPlayerFocus.Opacity = 0;
-                });
-            }
+                overlay!.DetectedPlayerFocus.Opacity = 0;
+            });
         }
 
         private void UpdateOverlay(DetectedPlayerWindow DetectedPlayerOverlay, Prediction closestPrediction)
