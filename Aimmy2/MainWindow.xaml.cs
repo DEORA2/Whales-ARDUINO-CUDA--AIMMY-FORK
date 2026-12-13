@@ -114,7 +114,7 @@ namespace Whales2
                 // Only nag about a missing HID board when it is the selected device
                 string? movementMethod = Dictionary.dropdownState["Mouse Movement Method"]?.ToString();
                 ConnectHidDevice(showMessageIfMissing: movementMethod == "RP2350");
-                if (movementMethod == "Arduino (Raw HID)")
+                if (movementMethod is "Arduino (Raw HID)" or "RP2350 (Raw HID)")
                     ConnectArduinoHidDevice(showMessageIfMissing: true);
                 UpdateHidStatus(); // the Device page was built before these connected
 
@@ -173,24 +173,44 @@ namespace Whales2
             return true;
         }
 
-        /// <summary>Tries to open an Arduino Leonardo running the mouse_bridge_rawhid firmware
-        /// (its Raw HID channel). Returns true when it is connected.</summary>
-        internal bool ConnectArduinoHidDevice(bool showMessageIfMissing)
+        /// <summary>Switches the device type without the dropdown's own connect: for callers that connect to the board
+        /// themselves right after (and want their own messages).</summary>
+        internal void SelectMouseMethodQuietly(string method)
         {
-            if (MouseManager.ArduinoHid?.IsConnected == true) return true;
+            if (uiManager.D_MouseMovementMethod == null) return;
+            bool was = _suppressDropdownSideEffects;
+            _suppressDropdownSideEffects = true;
+            try { SelectDropdownValue(uiManager.D_MouseMovementMethod, method); }
+            finally { _suppressDropdownSideEffects = was; }
+        }
+
+        /// <summary>Opens the Raw HID channel of a board running Whales' Raw HID firmware: an Arduino Leonardo for the
+        /// "Arduino (Raw HID)" device type, an RP2350 for "RP2350 (Raw HID)". board: which one (default: the one the
+        /// selected device type means). Returns true when it is connected.</summary>
+        internal bool ConnectArduinoHidDevice(bool showMessageIfMissing, RawHidBoard? board = null)
+        {
+            RawHidBoard wanted = board ?? RawHidBoardForMethod ?? RawHidBoard.Leonardo;
+            string method = wanted == RawHidBoard.Rp2350 ? "RP2350 (Raw HID)" : "Arduino (Raw HID)";
+            var current = MouseManager.ArduinoHid;
+            if (current?.IsConnected == true && current.Board == wanted) return true;
 
             var device = new ArduinoHidDevice();
-            if (!device.Connect(showNotices: false))
+            if (!device.Connect(showNotices: false, prefer: wanted, only: true))
             {
+                // A connection to the other board must not keep taking this device type's moves
+                if (current != null && current.Board != wanted)
+                {
+                    current.Dispose();
+                    MouseManager.ArduinoHid = null;
+                }
                 if (showMessageIfMissing)
                     MessageBox.Show(
-                        (device.LastError ?? "Arduino (Raw HID) not found.") + "\n\n" +
-                        "Once the mouse_bridge_rawhid firmware is flashed and the board is plugged in, " +
-                        "press Reconnect on the Device page.",
-                        "Arduino (Raw HID)");
+                        (device.LastError ?? $"{method} not found.") + "\n\n" +
+                        "Once the Raw HID firmware is on the board and it's plugged in, press Reconnect on the Device page.",
+                        method);
                 return false;
             }
-            new NoticeBar("Arduino (Raw HID) connected.", 4000).Show();
+            new NoticeBar($"{method} connected.", 4000).Show();
 
             MouseManager.ArduinoHid?.Dispose();
             MouseManager.ArduinoHid = device;
@@ -492,12 +512,11 @@ namespace Whales2
             if (PortChipValue == null || PortDot == null) return;
 
             // HID boards don't use a COM port: show the selected board's status instead
-            if (_pagesBuilt && (UsesArduinoHid || UsesRp2350))
+            if (_pagesBuilt && (UsesRawHid || UsesRp2350))
             {
-                bool hidConnected = UsesArduinoHid
-                    ? MouseManager.ArduinoHid?.IsConnected == true
-                    : MouseManager.HidDevice?.IsConnected == true;
-                PortChipValue.Text = (UsesArduinoHid ? "Raw HID" : "RP2350") + (hidConnected ? "" : " not found");
+                bool hidConnected = DeviceConnected;
+                string chip = UsesRp2350 ? "RP2350" : RawHidBoardForMethod == RawHidBoard.Rp2350 ? "RP2350 Raw HID" : "Raw HID";
+                PortChipValue.Text = chip + (hidConnected ? "" : " not found");
                 PortChipValue.SetResourceReference(TextBlock.ForegroundProperty, hidConnected ? "ThemeColor" : "UI.Text");
                 PortDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, hidConnected ? "ThemeColor" : "UI.TextDim");
                 return;
@@ -525,7 +544,7 @@ namespace Whales2
             e.Handled = true;
 
             // HID boards are managed on the Device page (no COM port list)
-            if (_pagesBuilt && (UsesArduinoHid || UsesRp2350))
+            if (_pagesBuilt && (UsesRawHid || UsesRp2350))
             {
                 if (PortPopup != null) PortPopup.IsOpen = false;
                 ShowPage("Device");

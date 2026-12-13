@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -9,9 +10,9 @@ using Visuality;
 namespace Whales2.MouseMovementLibraries.HidDeviceSupport
 {
     /// <summary>
-    /// Talks to an Arduino Leonardo + USB Host Shield running the mouse_bridge_rawhid
-    /// firmware over its Raw-HID endpoint. Same role as <see cref="HidMouseDevice"/>
-    /// but for the Leonardo instead of the RP2350 — different VID/PID, 64-byte reports
+    /// Talks to a board running one of Whales' Raw HID firmwares over its Raw-HID endpoint: an Arduino Leonardo +
+    /// USB Host Shield (sketch builder), or an RP2350 with a USB-A port (RP2350 setup page). Same role as
+    /// <see cref="HidMouseDevice"/> (the Logitech-ID RP2350 firmware) — different VID/PID, 64-byte reports
     /// without an explicit report ID, different command set.
     ///
     /// A board only counts as connected after it answers PING: other firmware can also expose
@@ -24,6 +25,9 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
     ///   0x03 CLICK      uint8 button idx (0..4), uint8 hold ms (0 = firmware default)
     ///   0x05 RESET      releases all buttons
     /// </summary>
+    /// <summary>Which kind of board answers on the Raw HID channel.</summary>
+    public enum RawHidBoard { Leonardo, Rp2350 }
+
     public class ArduinoHidDevice : IDisposable
     {
         // Accepted VID/PID pairs for the board.
@@ -32,12 +36,15 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
         //                     flash the generated sketch without changing the core's USB IDs)
         // In both cases we only accept the HID collection that actually exposes an output
         // report — the plain mouse HID won't, so we won't try to write to it by accident.
-        private static readonly (int vid, int pid)[] AcceptedIds =
+        private static readonly (int vid, int pid, RawHidBoard board)[] AcceptedIds =
         {
-            (0xCAFE, 0x4002),
-            (0x2341, 0x8036),
-            (0x2341, 0x0036),  // Leonardo in bootloader mode — skipped at runtime by the output-report check
-            (0x2E8A, -1),      // RP2350 running Whales' Raw HID firmware (Raspberry Pi VID, any PID)
+            (0xCAFE, 0x4002, RawHidBoard.Leonardo),
+            (0x2341, 0x8036, RawHidBoard.Leonardo),
+            (0x2341, 0x0036, RawHidBoard.Leonardo),  // Leonardo in bootloader mode — skipped at runtime by the output-report check
+            // RP2350 running Whales' Raw HID firmware: arduino-pico's Adafruit TinyUSB stack keeps TinyUSB's own
+            // default IDs (239A:CAFE); a build with the Pico SDK stack would use the Raspberry Pi VID
+            (0x239A, 0xCAFE, RawHidBoard.Rp2350),
+            (0x2E8A, -1, RawHidBoard.Rp2350),
         };
 
         private const byte CMD_MOVE = 0x01;
@@ -72,6 +79,14 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
 
         /// <summary>Firmware version reported by PING, e.g. "2.0".</summary>
         public string? FirmwareVersion { get; private set; }
+
+        /// <summary>The kind of board this is connected to.</summary>
+        public RawHidBoard? Board { get; private set; }
+
+        public static string BoardName(RawHidBoard board) => board == RawHidBoard.Rp2350 ? "RP2350" : "Leonardo";
+
+        /// <summary>The Whales device type for a board: "Arduino (Raw HID)" or "RP2350 (Raw HID)".</summary>
+        public static string MethodName(RawHidBoard? board) => board == RawHidBoard.Rp2350 ? "RP2350 (Raw HID)" : "Arduino (Raw HID)";
 
         // ─── P/Invoke ───────────────────────────────────────────────────
 
@@ -129,16 +144,30 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
         // ─── Public API ─────────────────────────────────────────────────
 
         /// <param name="showNotices">Show connected / failed notices. Startup passes false unless this device is selected.</param>
-        public bool Connect(bool showNotices = true)
+        /// <param name="prefer">With a Leonardo and an RP2350 both plugged in, try this kind of board first.</param>
+        /// <param name="only">Connect to the preferred kind of board only.</param>
+        public bool Connect(bool showNotices = true, RawHidBoard? prefer = null, bool only = false)
         {
             if (_isConnected) return true;
             LastError = null;
             try
             {
                 var candidates = FindCandidates(AcceptedIds);
+                if (prefer is RawHidBoard wanted)
+                {
+                    candidates = only
+                        ? candidates.FindAll(c => c.board == wanted)
+                        : candidates.OrderBy(c => c.board == wanted ? 0 : 1).ToList();   // stable: keeps Windows' order otherwise
+                }
+                string what = only && prefer is RawHidBoard named ? $"An {BoardName(named)} with Raw HID firmware" : "A Raw HID board";
                 if (candidates.Count == 0)
                 {
-                    LastError = "Arduino (Raw HID) not found. Flash the mouse_bridge_rawhid firmware to your Leonardo and plug it in.";
+                    LastError = only && prefer == RawHidBoard.Rp2350
+                        ? "No RP2350 running Whales' Raw HID firmware found. Flash it on the RP2350 setup page and plug the board in."
+                        : only && prefer == RawHidBoard.Leonardo
+                            ? "No Leonardo with a Raw HID sketch found. Upload one with the sketch builder and plug the board in."
+                            : "Arduino (Raw HID) not found. Upload a Raw HID sketch to your Leonardo (sketch builder) or flash the " +
+                              "Raw HID firmware to your RP2350 (RP2350 setup), then plug it in.";
                     if (showNotices) new NoticeBar(LastError, 5000).Show();
                     return false;
                 }
@@ -149,19 +178,20 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
                     if (TryOpen(candidate))
                     {
                         _isConnected = true;
-                        if (showNotices) new NoticeBar($"Arduino (Raw HID) connected (firmware {FirmwareVersion}).", 4000).Show();
+                        Board = candidate.board;
+                        if (showNotices) new NoticeBar($"{MethodName(candidate.board)} connected, firmware {FirmwareVersion}.", 4000).Show();
                         return true;
                     }
                 }
 
-                LastError = "Found an Arduino Leonardo, but it didn't answer the Raw HID handshake, so it isn't running " +
-                            "the mouse_bridge_rawhid firmware. Flash that firmware, or pick \"Arduino\" (COM port) instead.";
+                LastError = $"{what} was found, but it didn't answer the Raw HID handshake, so it isn't running Whales' Raw HID " +
+                            "firmware. Flash it again, or pick \"Arduino\" (COM port) instead.";
                 if (showNotices) new NoticeBar(LastError, 6000).Show();
                 return false;
             }
             catch (Exception ex)
             {
-                LastError = $"Arduino (Raw HID) connection failed: {ex.Message}";
+                LastError = $"{MethodName(prefer)} connection failed: {ex.Message}";
                 if (showNotices) new NoticeBar(LastError, 5000).Show();
                 return false;
             }
@@ -298,17 +328,17 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
                         _isConnected = false;
                         // Writes come from the AI thread; windows must be created on the UI thread
                         System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                            new NoticeBar("Arduino (Raw HID) disconnected (write error).", 5000).Show());
+                            new NoticeBar($"{MethodName(Board)} disconnected (write error).", 5000).Show());
                     }
                 }
             }
         }
 
-        private readonly record struct Found(string path, int outputReportBytes, int inputReportBytes);
+        private readonly record struct Found(string path, int outputReportBytes, int inputReportBytes, RawHidBoard board);
 
         /// <summary>Every HID interface with an accepted VID/PID that looks like a Raw HID channel
         /// (vendor-defined usage page with an output report). Connect() then checks each with PING.</summary>
-        private static List<Found> FindCandidates((int vid, int pid)[] accepted)
+        private static List<Found> FindCandidates((int vid, int pid, RawHidBoard board)[] accepted)
         {
             var found = new List<Found>();
             HidD_GetHidGuid(out Guid hidGuid);
@@ -333,10 +363,10 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
                     {
                         HIDD_ATTRIBUTES attrs = new(); attrs.Size = Marshal.SizeOf(attrs);
                         if (!HidD_GetAttributes(handle, ref attrs)) continue;
-                        bool match = false;
-                        foreach (var (v, p) in accepted)
-                            if (attrs.VendorID == v && (p < 0 || attrs.ProductID == p)) { match = true; break; }
-                        if (!match) continue;
+                        RawHidBoard? board = null;
+                        foreach (var (v, p, b) in accepted)
+                            if (attrs.VendorID == v && (p < 0 || attrs.ProductID == p)) { board = b; break; }
+                        if (board == null) continue;
 
                         if (!HidD_GetPreparsedData(handle, out IntPtr preparsed)) continue;
                         try
@@ -349,7 +379,7 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
                             // report. A keyboard collection also has an output report (its
                             // LEDs), so the output report alone isn't enough.
                             if (caps.UsagePage >= 0xFF00 && caps.OutputReportByteLength > 1)
-                                found.Add(new Found(path, caps.OutputReportByteLength, caps.InputReportByteLength));
+                                found.Add(new Found(path, caps.OutputReportByteLength, caps.InputReportByteLength, board.Value));
                         }
                         finally { HidD_FreePreparsedData(preparsed); }
                     }

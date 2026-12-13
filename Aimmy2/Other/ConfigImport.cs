@@ -35,6 +35,7 @@ namespace Whales2.Other
             "Sketch Board Port",
             "Sketch Control",
             "RP2350 Control",
+            "RP2350 Board",
             "RP2350 Host Pin",
             "Screen Capture Method",
             // Added to the slider settings at run time by the display picker

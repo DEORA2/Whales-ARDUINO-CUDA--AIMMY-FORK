@@ -1,6 +1,7 @@
 using Whales2.AILogic;
 using Whales2.Class;
 using Whales2.Controls;
+using Whales2.MouseMovementLibraries.HidDeviceSupport;
 using Whales2.Other;
 using Whales2.UILibrary;
 using Class;
@@ -54,7 +55,7 @@ namespace Whales2
             ["Aim"] = "Turn aim on, pick your aim key and how fast it moves",
             ["Visuals"] = "What Whales draws on your screen",
             ["Models"] = "Pick the AI model that finds players",
-            ["Device"] = "Connect the Arduino, Arduino (Raw HID) or RP2350 that moves your mouse",
+            ["Device"] = "Connect the Arduino or RP2350 board that moves your mouse",
             ["Performance"] = "How fast detection runs, and how busy your graphics card is",
             ["Settings"] = "Keys, colour and app options",
             ["Sketch builder"] = "Make the Arduino sketch that moves your mouse",
@@ -125,15 +126,26 @@ namespace Whales2
             ?? "";
 
         private bool UsesRp2350       => SelectedMovementMethod == "RP2350";
-        private bool UsesArduinoHid   => SelectedMovementMethod == "Arduino (Raw HID)";
-        private bool UsesArduinoSerial => !UsesRp2350 && !UsesArduinoHid;
+        // "Arduino (Raw HID)" (a Leonardo) and "RP2350 (Raw HID)" both speak Whales' Raw HID protocol (MouseManager.ArduinoHid)
+        private bool UsesRawHid       => RawHidBoardForMethod != null;
+        private bool UsesArduinoSerial => !UsesRp2350 && !UsesRawHid;
+        // "RP2350" or "RP2350 (Raw HID)": only these show RP2350 rows; the Arduino options show Arduino rows only
+        private bool UsesAnyRp2350 => UsesRp2350 || RawHidBoardForMethod == RawHidBoard.Rp2350;
+
+        /// <summary>The board the selected Raw HID device type means, or null for the other device types.</summary>
+        private RawHidBoard? RawHidBoardForMethod => SelectedMovementMethod switch
+        {
+            "Arduino (Raw HID)" => RawHidBoard.Leonardo,
+            "RP2350 (Raw HID)" => RawHidBoard.Rp2350,
+            _ => null
+        };
 
         private static bool HasModel =>
             !string.IsNullOrEmpty(Dictionary.lastLoadedModel) && Dictionary.lastLoadedModel != "N/A";
 
         private bool DeviceConnected =>
             UsesRp2350     ? MouseManager.HidDevice?.IsConnected == true :
-            UsesArduinoHid ? MouseManager.ArduinoHid?.IsConnected == true :
+            UsesRawHid     ? MouseManager.ArduinoHid?.IsConnected == true && MouseManager.ArduinoHid.Board == RawHidBoardForMethod :
                              connectedPort != null;
 
         private static string KeyName(string bindingKey) =>
@@ -901,13 +913,14 @@ namespace Whales2
                     _homeDevice.Text = MouseManager.HidDevice != null ? "RP2350" : "Not found";
                     _homeDeviceSub.Text = "RP2350 HID mouse";
                 }
-                else if (UsesArduinoHid)
+                else if (UsesRawHid)
                 {
-                    bool rawHidConnected = MouseManager.ArduinoHid?.IsConnected == true;
-                    _homeDevice.Text = rawHidConnected ? "Raw HID" : "Not found";
-                    _homeDeviceSub.Text = rawHidConnected
-                        ? "Arduino Leonardo  ·  Raw HID"
-                        : "Arduino Leonardo  ·  flash mouse_bridge_rawhid.ino";
+                    bool rp2350 = RawHidBoardForMethod == RawHidBoard.Rp2350;
+                    bool rawHidConnected = DeviceConnected;
+                    _homeDevice.Text = rawHidConnected ? (rp2350 ? "RP2350" : "Raw HID") : "Not found";
+                    _homeDeviceSub.Text = rp2350
+                        ? (rawHidConnected ? "RP2350  ·  Raw HID" : "RP2350  ·  flash its Raw HID firmware")
+                        : (rawHidConnected ? "Arduino Leonardo  ·  Raw HID" : "Arduino Leonardo  ·  upload a Raw HID sketch");
                 }
                 else
                 {
@@ -1637,7 +1650,7 @@ namespace Whales2
             Grid.SetColumn(reconnect, 1);
             hidPanel.Children.Add(reconnect);
 
-            // Arduino (Raw HID): HID status with a reconnect button — parallel to the RP2350 one
+            // Arduino (Raw HID) / RP2350 (Raw HID): HID status with a reconnect button — parallel to the RP2350 one
             var arduinoHidPanel = new Grid { Margin = new Thickness(14, 6, 14, 8) };
             arduinoHidPanel.ColumnDefinitions.Add(new ColumnDefinition());
             arduinoHidPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1661,7 +1674,7 @@ namespace Whales2
 
             var output = new CardBuilder(this, "Mouse output", "The device that moves your mouse")
                 .AddDropdown("Mouse Movement Method", "Device type", "What sends the mouse movement",
-                    new[] { "Arduino", "Arduino (Raw HID)", "RP2350" }, d =>
+                    new[] { "Arduino", "Arduino (Raw HID)", "RP2350", "RP2350 (Raw HID)" }, d =>
                     {
                         uiManager.D_MouseMovementMethod = d;
                         d.DropdownBox.SelectionChanged += (_, _) =>
@@ -1669,7 +1682,7 @@ namespace Whales2
                             // Picking a HID board connects to it straight away (quietly; its row shows the status)
                             if (!_suppressDropdownSideEffects)
                             {
-                                if (UsesArduinoHid) ConnectArduinoHidDevice(showMessageIfMissing: false);
+                                if (UsesRawHid) ConnectArduinoHidDevice(showMessageIfMissing: false);
                                 else if (UsesRp2350 && MouseManager.HidDevice?.IsConnected != true) ConnectHidDevice(showMessageIfMissing: false);
                             }
                             RefreshConditionalRows();
@@ -1678,14 +1691,14 @@ namespace Whales2
                         };
                     })
                 .AddElement(arduinoPanel, when: () => UsesArduinoSerial)
-                .AddElement(arduinoHidPanel, when: () => UsesArduinoHid)
+                .AddElement(arduinoHidPanel, when: () => UsesRawHid)
                 .AddElement(hidPanel, when: () => UsesRp2350)
                 .AddAction("Send test move", "Nudges your cursor right and back to check the device works",
                     () => _ = MouseManager.SendTestMoveAsync())
                 .AddAction("Make a sketch for your board", "Step by step: record your mouse, then generate and upload a COM or Raw HID sketch",
-                    () => ShowPage(SketchPage), when: () => !UsesRp2350)
+                    () => ShowPage(SketchPage), when: () => !UsesAnyRp2350)
                 .AddAction("Set up an RP2350 board (in testing)", "Builds and flashes pass-through firmware for an RP2350 with a USB-A port, controlled over COM or Raw HID",
-                    () => ShowPage(Rp2350Page));
+                    () => ShowPage(Rp2350Page), when: () => UsesAnyRp2350);
             left.Children.Add(output.Root);
 
             // Screen capture
@@ -1724,14 +1737,18 @@ namespace Whales2
                 _hidStatusText.Text = MouseManager.HidDevice != null
                     ? "RP2350 connected"
                     : "RP2350 not found. Plug it in, then press Reconnect. (This option is for the Logitech-ID RP2350 firmware; " +
-                      "with the firmware from \"Set up an RP2350 board (in testing)\", pick Arduino or Arduino (Raw HID).)";
+                      "with the firmware from \"Set up an RP2350 board (in testing)\", pick RP2350 (Raw HID), or Arduino for its COM build.)";
             }
 
             if (_arduinoHidStatusText != null)
             {
-                _arduinoHidStatusText.Text = MouseManager.ArduinoHid?.IsConnected == true
-                    ? "Arduino (Raw HID) connected"
-                    : "Not found. Flash a Raw HID sketch (sketch builder) to your Leonardo, or Raw HID firmware to your RP2350, plug it in, then press Reconnect.";
+                var hid = MouseManager.ArduinoHid;
+                bool rp2350 = RawHidBoardForMethod == RawHidBoard.Rp2350;
+                _arduinoHidStatusText.Text = DeviceConnected
+                    ? $"{(rp2350 ? "RP2350" : "Arduino")} (Raw HID) connected, firmware {hid!.FirmwareVersion}"
+                    : rp2350
+                        ? "RP2350 not found. Flash its Raw HID firmware with \"Set up an RP2350 board\" below, plug it in, then press Reconnect."
+                        : "Leonardo not found. Upload a Raw HID sketch with \"Make a sketch for your board\" below, plug it in, then press Reconnect.";
             }
         }
 

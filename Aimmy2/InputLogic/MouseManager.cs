@@ -63,15 +63,26 @@ namespace InputLogic
             }
         }
 
+        /// <summary>The Raw HID connection, if it's the board the device type means: an Arduino Leonardo for "Arduino
+        /// (Raw HID)", an RP2350 for "RP2350 (Raw HID)". Null otherwise, so moves never go to the other board.</summary>
+        private static ArduinoHidDevice? RawHidFor(string? method) => method switch
+        {
+            "Arduino (Raw HID)" when ArduinoHid?.Board == RawHidBoard.Leonardo => ArduinoHid,
+            "RP2350 (Raw HID)" when ArduinoHid?.Board == RawHidBoard.Rp2350 => ArduinoHid,
+            _ => null
+        };
+
         private static void SendRawMove(int x, int y)
         {
-            switch (Dictionary.dropdownState["Mouse Movement Method"]?.ToString())
+            string? method = Dictionary.dropdownState["Mouse Movement Method"]?.ToString();
+            switch (method)
             {
                 case "RP2350":
                     HidDevice?.SendMove(x, y);
                     break;
                 case "Arduino (Raw HID)":
-                    ArduinoHid?.SendMove(x, y);
+                case "RP2350 (Raw HID)":
+                    RawHidFor(method)?.SendMove(x, y);
                     break;
                 default:
                     arduinoInput?.SendMouseMove(x, y);
@@ -97,8 +108,9 @@ namespace InputLogic
                     mouseUpAction   = () => HidDevice?.SendClick(0x01, 0);
                     break;
                 case "Arduino (Raw HID)":
-                    mouseDownAction = () => ArduinoHid?.SendButtons(ArduinoHidDevice.BTN_LEFT);
-                    mouseUpAction   = () => ArduinoHid?.SendButtons(0);
+                case "RP2350 (Raw HID)":
+                    mouseDownAction = () => RawHidFor(mouseMovementMethod)?.SendButtons(ArduinoHidDevice.BTN_LEFT);
+                    mouseUpAction   = () => RawHidFor(mouseMovementMethod)?.SendButtons(0);
                     break;
                 default:
                     mouseDownAction = () => arduinoInput?.SendMouseCommand(0, 0, 1);
@@ -314,14 +326,16 @@ namespace InputLogic
 
             if (sendX != 0 || sendY != 0)
             {
-                switch (Dictionary.dropdownState["Mouse Movement Method"])
+                string? method = Dictionary.dropdownState["Mouse Movement Method"]?.ToString();
+                switch (method)
                 {
                     case "RP2350":
                         HidDevice?.SendMove(sendX, sendY);
                         break;
 
                     case "Arduino (Raw HID)":
-                        ArduinoHid?.SendMove(sendX, sendY);
+                    case "RP2350 (Raw HID)":
+                        RawHidFor(method)?.SendMove(sendX, sendY);
                         break;
 
                     case "Arduino":
