@@ -122,6 +122,7 @@
       <div class="marquee-track">
         <ul class="marquee-group">
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>NVIDIA CUDA + CUDA graphs</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>TensorRT (FP16), set up for you</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-monitor"/></svg>DirectML build for AMD and Intel</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg>YOLOv5 to v12</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg>Arduino over COM or Raw HID</li>
@@ -134,6 +135,7 @@
         </ul>
         <ul class="marquee-group" aria-hidden="true">
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>NVIDIA CUDA + CUDA graphs</li>
+          <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg>TensorRT (FP16), set up for you</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-monitor"/></svg>DirectML build for AMD and Intel</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-box"/></svg>YOLOv5 to v12</li>
           <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-usb"/></svg>Arduino over COM or Raw HID</li>
@@ -238,7 +240,7 @@
         <div class="section-head">
           <span class="eyebrow">What this fork adds</span>
           <h2 id="features-title">Built on Aimmy 2.5.0, <span class="accent-text">rebuilt for speed and hardware</span></h2>
-          <p>Whales keeps Aimmy's idea and credits its makers. On top of it come a CUDA engine, hardware mouse output, a new interface
+          <p>Whales keeps Aimmy's idea and credits its makers. On top of it come CUDA and TensorRT engines, hardware mouse output, a new interface
             and reworked aiming. Aimmy's software mouse methods are replaced by hardware devices, and every release comes as a
             CUDA build and a DirectML build.</p>
         </div>
@@ -246,10 +248,12 @@
         <div class="features">
           <article class="card feature wide reveal">
             <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-zap"/></svg></div>
-            <h3>CUDA engine, or DirectML</h3>
+            <h3>CUDA, TensorRT or DirectML</h3>
             <p>Runs the model on NVIDIA CUDA through ONNX Runtime GPU, with CUDA graphs when the model supports them: about 40%
-              faster per frame in the developer's testing. A separate <a href="#directml">DirectML build</a> runs it on any
-              DirectX 12 graphics card instead. Both fall back to the CPU if the GPU can't be used.</p>
+              faster per frame in the developer's testing. <strong>TensorRT (FP16)</strong> is supported too, and Whales downloads
+              and sets it up for you: on an RTX 4080 it ran <code>6403.onnx</code> at 2.11 ms per frame, against 3.69 ms with CUDA.
+              A separate <a href="#directml">DirectML build</a> runs it on any DirectX 12 graphics card instead. Both fall back to
+              the CPU if the GPU can't be used.</p>
           </article>
           <article class="card feature wide reveal reveal-delay-1">
             <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg#i-mouse"/></svg></div>
@@ -321,8 +325,8 @@
           <div>
             <span class="tag tag-accent">Two builds</span>
             <h3>CUDA or DirectML, <span class="accent-text">your pick on every update</span></h3>
-            <p>Every release now comes as two builds. The <strong>CUDA build</strong> is for NVIDIA cards: it uses CUDA graphs, and
-              Whales <a href="#cuda-setup">sets up CUDA 12 and cuDNN 9</a> for you. The <strong>DirectML build</strong> runs the model
+            <p>Every release now comes as two builds. The <strong>CUDA build</strong> is for NVIDIA cards: it uses CUDA graphs and
+              TensorRT, and Whales <a href="#cuda-setup">sets up CUDA 12 and cuDNN 9</a> and TensorRT for you. The <strong>DirectML build</strong> runs the model
               on any DirectX 12 graphics card, NVIDIA, AMD or Intel, with nothing extra to install, on the card Windows calls
               high-performance. From v2.6.3 on, the update window asks which build to install, with yours picked already, and
               from v2.6.4 <strong>Settings → Switch build</strong> changes it any time. Updating from a version before v2.6.3
@@ -557,7 +561,7 @@
             </div>
             <div class="device-head">
               <h3>RP2350 with USB-A</h3>
-              <span class="tag tag-warn">In testing</span>
+              <span class="tag">COM port or Raw HID</span>
             </div>
             <p>An RP2350 board with a USB-A port, such as the Waveshare RP2350-USB-A. Pick <strong>RP2350 (Raw HID)</strong> on the Device page, and <strong>Set up an RP2350 board</strong> builds and flashes the pass-through firmware for you.
               Then press <strong>Use it in Whales</strong>, or pick <strong>Arduino</strong> for the COM-port firmware.</p>
@@ -567,7 +571,7 @@
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>A board list, or any RP2350 board with the D+ pin you choose</li>
               <li><svg aria-hidden="true"><use href="assets/img/icons.svg#i-check"/></svg>Can back up the current firmware to a .uf2 first</li>
             </ul>
-            <p class="device-foot">Works on the Waveshare RP2350-USB-A with a Razer Basilisk V4. Not tried on many other boards and mice yet, so keep the firmware backup on.</p>
+            <p class="device-foot">Tested on the Waveshare RP2350-USB-A with a Razer Basilisk V4.</p>
           </article>
         </div>
 

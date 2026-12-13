@@ -82,8 +82,7 @@
         <span class="eyebrow">Docs</span>
         <h1>Every option, <span class="accent-text">in plain words</span></h1>
         <p>What each page of Whales is for, what every switch and slider does, and what to do when something doesn't work.
-          Options marked <span class="tag">advanced</span> only show when <strong>Show advanced</strong> is on in the header;
-          <span class="tag tag-warn">in testing</span> means it's new and hasn't been tried on many setups yet.
+          Options marked <span class="tag">advanced</span> only show when <strong>Show advanced</strong> is on in the header.
           Written for Whales <span data-version>v2.6.8</span>.</p>
       </header>
 
@@ -392,7 +391,7 @@
         </div>
         <div class="opt-group">
           <h3>Set up an RP2350 board</h3>
-          <p class="opt-intro"><strong>In testing:</strong> it works on the Waveshare RP2350-USB-A with a Razer Basilisk V4, but hasn't been tried on many boards and mice yet, so keep <strong>Back up the current firmware first</strong> on. Firmware is the program that runs on the board. To see <strong>Set up an RP2350 board</strong> on the Device page, pick <strong>RP2350 (Raw HID)</strong> or <strong>RP2350</strong> as the device type.</p>
+          <p class="opt-intro">Tested on the Waveshare RP2350-USB-A with a Razer Basilisk V4. Leave <strong>Back up the current firmware first</strong> on so you can put the board's old firmware back. Firmware is the program that runs on the board. To see <strong>Set up an RP2350 board</strong> on the Device page, pick <strong>RP2350 (Raw HID)</strong> or <strong>RP2350</strong> as the device type.</p>
           <ol class="doc-steps">
             <li><div><strong class="step-title">Check your board</strong><p>You need an RP2350 board with a USB-A port (such as the Waveshare RP2350-USB-A). Your mouse plugs into that port and passes through to the PC.</p><p class="opt-more">The firmware reads your mouse's HID report descriptor (how your mouse describes its data) by itself, so there is nothing to record. Firmware 1.1 (from v2.6.8) passes through buttons 1 to 5, the wheel and horizontal scroll. It works with report descriptors over 256 bytes and with mice that have several mouse interfaces, and it ignores absolute pointers such as tablets and touch panels instead of treating them as movement. With the Basilisk, pass-through measured about 1000 reports a second, and each Raw HID move takes about 1 ms.</p></div></li>
             <li><div><strong class="step-title">Choose control and board</strong><p>Pick how Whales controls the board: <strong>COM port</strong> (Whales' Arduino device type) or <strong>Raw HID</strong> (RP2350 (Raw HID), no COM port needed). Then pick your <strong>Board</strong>.</p><p class="opt-more">The list has the <strong>Waveshare RP2350-USB-A</strong> (tested), the <strong>Cytron Motion 2350 Pro</strong>, the <strong>Adafruit Metro RP2350</strong> and the <strong>Adafruit Fruit Jam</strong> (these three untested). The Metro and the Fruit Jam use the bigger RP2350B chip, and Whales switches their USB-A port's 5 V on. Not in the list? Pick <strong>Other board</strong> and choose its <strong>USB-A D+ pin</strong> (GPIO 0 to 46; D- is the next pin). GPIO 30 and up only exist on the RP2350B, so Whales builds for the RP2350B when it needs them. Builds use a 2 MB flash layout, so they fit every RP2350 board.</p></div></li>
