@@ -18,42 +18,50 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.6.6
+## Current release: v2.6.7
 
-**[v2.6.6: Set it all up finds your board on any COM port, reads every interface of your mouse and ends with Raw HID](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.6)**, released 11 December 2026.
+**[v2.6.7: choose your graphics card, TensorRT, a model benchmark and a Performance page](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.7)**, released 13 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.6.6-Debug-x64.zip` (about 210 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.6-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.6-app-only-ort1.23.20251021.3.zip` (about 6 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.6.6-DirectML-app-only-ort1.23.20250926.7.zip` (about 6 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.6.7-Debug-x64.zip` (about 210 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.7-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.7-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.6.7-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. From v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. **Settings → Switch build** changes the build any time.
 
-**New in v2.6.6**
+**New in v2.6.7**
 
-- **Finds your board on any COM port:** Set it all up picks the Arduino Leonardo (or a board that runs Leonardo sketches, such as a Micro or a 5 V Pro Micro, or a clone with its own USB id) by itself, whatever COM number Windows gave it, even when a sketch has renamed the board. It never guesses COM1 or a Bluetooth port. Whales builds every sketch for the 16 MHz Leonardo, so 8 MHz / 3.3 V boards (a 3.3 V Pro Micro, LilyPad USB) won't work. The Leonardo gets a different COM number for each kind of sketch, so after every upload Whales follows the board to the port it comes back on.
-- **Reads every interface of the mouse:** the report logger and your sketch now read all of them. Mice and receivers whose first interface is a keyboard were never read before. Your sketch passes on only the mouse's own reports, so side buttons bound to keys can't click or scroll by accident. Layout detection no longer trips over a tiny movement at rest or a 16-bit mouse moved in an arc, and a button you press during the countdown and keep holding counts.
-- **Ends with Raw HID:** Set it all up still records over the COM port, then uploads the Raw HID pass-through sketch and connects as **Arduino (Raw HID)**, with no COM port to hold open. Step 5 can still make a COM port sketch.
-- **Sets up the full Arduino IDE:** on a PC without Arduino software, the setup window installs the latest Arduino IDE from Arduino's GitHub (2.3.11 now: about 200 MB to download, about 530 MB unpacked, checked against GitHub's SHA-256) into `%LOCALAPPDATA%\Programs\Arduino IDE` with a Start menu shortcut, then the AVR boards and libraries (about 75 MB more to download, about 330 MB on disk). Keep about 1 GB free. No installer and no admin rights. An arduino-cli that v2.6.5 set up keeps working.
-- **Clearer when something goes wrong:** a failed upload says why (port in use, board didn't switch to upload mode) and keeps the full output in `last_upload.log`. If Whales was connected to the board before, it connects again to the sketch that's still on it. "All set" only shows once Whales is really connected, and no message boxes pop up while your mouse is in the shield.
+- **Choose the graphics card:** Models → Detection → **Graphics card** picks the card that runs the model, or leaves it on automatic (the fastest card). The choice stays on this PC (`%LOCALAPPDATA%\Whales\engine.json`), not in configs you share.
+- **TensorRT (FP16)** in the CUDA build: Models → Detection → **Engine**. It's often faster on NVIDIA cards; each model's first load with it takes a few minutes while TensorRT optimizes it for your card. **Set up TensorRT** walks you through it: download TensorRT 10 for Windows and CUDA 12 from NVIDIA (10.9 or a newer 10.x), unzip it anywhere and pick the folder; Whales checks the files, copies them and loads TensorRT once. TensorRT is new in Whales: if a model doesn't load with it, set the engine back to CUDA.
+- **Benchmark models** (Models): times every model on every engine this build has (CUDA, CUDA graphs and TensorRT, or DirectML, and the CPU) on your graphics card. When a model can't run on an engine, it says why in plain words. Results are kept in `bin\benchmarks.json`, without your PC's name.
+- **A Performance page:** your graphics card's load, memory (and Whales' own use), temperature and power where the card reports them, and **Detection speed**: frames per second and model time per frame over the last 1, 5 or 15 minutes, with min, average and p95. The lines are smooth and scroll steadily, a band shows where the middle half of the frames fall, pauses leave a gap, and dashed lines mark model loads and engine changes. Point at a graph for exact values. **Export CSV** saves the frames.
+- **Custom movement path:** Aim → Movement path → **Custom** shows a curve editor. Drag its two handles to shape the route; **Bow** curves it to the side and **Random side** bows left or right at random on each new target.
+- **Exclusion zones** (Aim): ignore targets in parts of the screen, like the minimap, kill feed or your own weapon. Draw them right on your screen; Whales hides while you do.
+- **Reactive FOV ring** (Visuals): changes colour while tracking and on target, with a short pulse when it locks on.
+- **The whale logo shows what's going on:** whether a model is loaded, whether your mouse board is connected, and when aim assist is on.
+- **Update later:** the update window can download an update now and install it when you close Whales. An **Update ready** chip at the top lets you restart and install it at once, or remove it.
+- **Changelog** and **Report a bug** in Settings → About. The changelog shows every release and what changed in it. Report a bug opens a new GitHub issue with your Whales version and PC details filled in, without your name, PC name or folder paths.
+- **Aimmy Models / Aimmy Configs** (were Downloadable Models / Configs): downloads come only from GitHub and are checked against GitHub's size, and a downloaded config can't change your mouse device, board, port, capture method or display.
+- **The Whales logo** on the exe, in Explorer, the taskbar and shortcuts.
+- **Fix:** a config edited by hand with text where a number belongs (`"FOV Size": "640"`) no longer stops aiming.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.6.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.7) | **Graphics card** choice, **TensorRT (FP16)**, a **model benchmark**, a **Performance page** with live detection speed, custom path, exclusion zones |
 | [v2.6.6](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.6) | Set it all up **finds the Leonardo** on any COM port, **reads every interface** of the mouse, ends with **Raw HID**; sets up the **Arduino IDE** |
 | [v2.6.5](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.5) | Sketch builder **installs the libraries and Arduino tools** itself, **one mouse move** for Set it all up |
 | [v2.6.4](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.4) | **Switch build** in Settings, animated start-up with a water splash |
 | [v2.6.3](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.3) | **DirectML build** for any DirectX 12 GPU, and the updater asks **CUDA or DirectML** |
-| [v2.6.2](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.2) | **CUDA setup** on launch (finds CUDA / cuDNN or installs them), community downloads fixed |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.6.6](#current-release-v266)
+- [Current release: v2.6.7](#current-release-v267)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
@@ -67,6 +75,7 @@ Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-
   - [Visuals](#visuals)
   - [Models](#models)
   - [Device](#device)
+  - [Performance](#performance)
   - [Settings](#settings)
 - [Supported models](#supported-models)
 - [Files and folders](#files-and-folders)
@@ -145,10 +154,12 @@ Options marked **(advanced)** only appear when **Show advanced** is switched on 
 | Item | What it does |
 |---|---|
 | **Sidebar pages** | Switch between pages. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through them. |
+| **Whale logo** (top of the sidebar) | Shows what's going on at a glance: whether a model is loaded, whether your mouse board is connected, and when aim assist is on. |
 | **Aim assist switch** (bottom of the sidebar) | The master switch, also shown on Home and Aim. Below it you see the model status, your aim key and your aim assist toggle key. |
 | **Show advanced** | Shows or hides the advanced settings on every page. |
 | **FPS** | How many new screen frames the model checked in the last second. The model only runs when the screen has changed, so this can't go above your monitor's refresh rate (or your game's frame rate, if that's lower). It reads 0 while you aren't aiming. |
 | **Engine** | What is running the model: **CUDA** (CUDA build), **DirectML** (DirectML build) or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. In the DirectML build, a click shows which build you have and which graphics card the model runs on, with a **Switch to CUDA** button. |
+| **Update ready** | Shown when an update was downloaded with **Update later**. It installs when you close Whales; click it to restart and install it now, or to remove it. |
 | **Port chip** | Shows whether your mouse device is connected. With **Arduino** (COM port), click it to pick a port and connect or disconnect. With **Arduino (Raw HID)** or **RP2350**, it shows that board's status and clicking it opens the Device page. |
 
 ### Home
@@ -206,6 +217,7 @@ Options marked **(advanced)** only appear when **Show advanced** is switched on 
 | **Vertical offset** (advanced) | Moves the aim point up (negative) or down (positive), in pixels (-150 to 150) or as a % of the box height. |
 | **Horizontal offset in %** (advanced) | Uses a percentage of the box width for the horizontal offset, instead of pixels. |
 | **Horizontal offset** (advanced) | Moves the aim point left (negative) or right (positive), in pixels or as a % of the box width. |
+| **Exclusion zones** | Ignores targets in parts of the screen, like the minimap, kill feed or your own weapon. **Edit exclusion zones** lets you draw them right on your screen; Whales hides while you do. |
 
 **Prediction**
 
@@ -240,6 +252,7 @@ How the crosshair travels to a newly picked target. After it arrives, all paths 
 | **Horizontal First** | Moves sideways first, then up or down (an L-shape). |
 | **Adaptive** | Quick and straight for short moves, slower with a gentle curve for long ones. |
 | **Human** | A fast, slightly curved flick that lands just short, then a slow correction. The curve changes each time. |
+| **Custom** | Your own curve: drag the two handles in the curve editor that appears to shape the route. **Bow** curves it to the side (below 0 the other way), and **Random side** bows left or right at random on each new target, so the route doesn't repeat. |
 
 Every path's speed follows your **Sensitivity**. If the aim keeps swinging past targets, it slows itself down automatically and recovers over the next few seconds.
 
@@ -252,6 +265,7 @@ Every path's speed follows your **Sensitivity**. If the aim keeps swinging past 
 | Option | What it does |
 |---|---|
 | **Show FOV** | Draws the search area around your crosshair on screen. |
+| **Reactive FOV ring** | Changes the FOV ring's colour while tracking and on target, with a short pulse when it locks on. |
 | **FOV size** | The size of the area searched for targets, in pixels (up to the model's image size). Smaller is more precise and ignores targets far from your crosshair; larger covers more of the screen. |
 | **Shape** | **Circle** or **Rectangle**. |
 | **Colour** | Colour of the FOV outline. |
@@ -283,7 +297,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 |---|---|
 | **Local Models** | Your `.onnx` models. Click one to load it. Drag `.onnx` files onto the list to add them. |
 | **Local Configs** | Your saved `.cfg` setting files. Click one to load it. |
-| **Downloadable Models / Configs** | Models and configs from the Aimmy repository, ready to download. |
+| **Aimmy Models / Configs** | Models and configs from the Aimmy repository, ready to download (called Downloadable Models / Configs up to v2.6.6). Downloads come only from GitHub and are checked against GitHub's size, and a downloaded config can't change your mouse device, board, port, capture method or display. |
 
 **Detection**
 
@@ -292,6 +306,15 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Minimum confidence** | How sure the model must be (in %) before something counts as a target. Higher gives fewer false hits but may miss targets. Above 95% it may detect nothing; below 35% it may aim at things that aren't players. |
 | **Target class** | For models with several classes (e.g. head and body): which class to aim at, or **Best Confidence** to take whichever is most certain. |
 | **Image size** | The resolution the model sees, from 160 to 1024 px. **Smaller is faster, larger is more accurate.** Use the size your model was trained at; it also sets the largest FOV size. |
+| **Graphics card** | Which graphics card runs the model, or automatic (the fastest card). The choice stays on this PC (`%LOCALAPPDATA%\Whales\engine.json`), not in configs you share. |
+| **Engine** (CUDA build) | **CUDA** or **TensorRT (FP16)**. TensorRT is often faster on NVIDIA cards; each model's first load with it takes a few minutes while it's optimized for your card. If a model doesn't load with it, set this back to CUDA. |
+| **Set up TensorRT** (CUDA build) | Walks you through getting TensorRT: download TensorRT 10 for Windows and CUDA 12 from NVIDIA (10.9 or a newer 10.x), unzip it anywhere and pick the folder. Whales checks the files, copies them and loads TensorRT once. |
+
+**Benchmark**
+
+| Option | What it does |
+|---|---|
+| **Benchmark models** | Times every model on every engine this build has (CUDA, CUDA graphs and TensorRT, or DirectML, and the CPU) on your graphics card, and shows the fastest. When a model can't run on an engine, it says why in plain words. Results are kept in `bin\benchmarks.json`. |
 
 **Model switching**
 
@@ -316,6 +339,14 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Capture method** | **DirectX** is faster; **GDI+** works on more systems. Try GDI+ if you get a black screen or no detections. |
 | **Hide from recordings** | Hides this window and the overlays from screen recordings and streams. |
 
+### Performance
+
+| Item | What it does |
+|---|---|
+| **Graphics card tiles** | Your graphics card and what runs the model, its load, graphics memory (and Whales' own use), temperature and power, where the card reports them. |
+| **Detection speed** | Two graphs over the last **1**, **5** or **15 minutes**: frames per second and model time per frame, with min, average and p95. Only frames the model checked while aiming count (not Home's live view), and pauses leave a gap. The lines are smoothed and scroll steadily; model time shows the typical value with a band where the middle half of the frames fall. Dashed lines mark model loads and engine changes. Point at a graph for exact values. |
+| **Export CSV** | Saves every frame of the chosen range as a CSV file. |
+
 ### Settings
 
 | Option | What it does |
@@ -330,6 +361,8 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Switch build** | Installs the other build of the latest release in place of yours: the **DirectML** build if you have CUDA, the **CUDA** build if you have DirectML. It opens the update window with the other build picked; **Switch to DirectML** / **Switch to CUDA** downloads its whole zip, checks it, installs it and restarts Whales. Your models and settings are kept. |
 | **Check CUDA and cuDNN** | CUDA build only. Shows where CUDA and cuDNN were found, sets them up if they're missing, switches a model that's still on the CPU to CUDA, or installs Whales' own copy. |
 | **Check for updates on start** | On by default. A few seconds after Whales opens, it checks this repository for a newer release. If there is one, it opens the update window: pick the **CUDA** or **DirectML** build (yours is picked already), then **Update** downloads it, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales. Your models and settings are kept. If there's no update it stays silent. |
+| **Changelog** | Every release of Whales and what changed in it. |
+| **Report a bug** | Opens a new GitHub issue with your Whales version and PC details filled in, without your name, PC name or folder paths. |
 | **Save config** | Saves all your current settings as a `.cfg` file you can load later from the Models page. |
 | **Debug mode** (advanced) | Logs extra details, for troubleshooting. |
 | **About** | Version (click it to open its release page), **Check for Updates** (the same update window, or "You're up to date"), a link to this repository, and the credits. |
@@ -342,13 +375,15 @@ To train your own model, collect images with **Save training images** and **Auto
 
 ## Files and folders
 
-Everything is stored in a `bin` folder next to the exe:
+Everything is stored in a `bin` folder next to the exe, except your graphics card and engine choice:
 
 | Folder | Contents |
 |---|---|
 | `bin\models` | Your `.onnx` models. |
 | `bin\configs` | Saved `.cfg` setting files. |
 | `bin\images`, `bin\labels` | Training images and labels, if you collect them. |
+| `bin\benchmarks.json` | The results of **Benchmark models**. |
+| `%LOCALAPPDATA%\Whales\engine.json` | Your **Graphics card** and **Engine** choice (kept on this PC, not in configs). |
 
 ## Troubleshooting
 
