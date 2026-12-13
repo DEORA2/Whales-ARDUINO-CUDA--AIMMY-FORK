@@ -117,8 +117,9 @@ namespace Whales2.Class
             // Sketch builder (Device page): the board's COM port and how the sketch is controlled
             { "Sketch Board Port", "" },
             { "Sketch Control", "COM port" },
-            // RP2350 setup (Device page): firmware control and the USB-A port's D+ pin
+            // RP2350 setup (Device page): firmware control, the board, and the USB-A port's D+ pin for "Other board"
             { "RP2350 Control", "COM port" },
+            { "RP2350 Board", "Waveshare RP2350-USB-A" },
             { "RP2350 Host Pin", "GPIO 12 (Waveshare)" },
             { "Tracer Position", "Bottom" },
             { "Movement Path", "Cubic Bezier" },

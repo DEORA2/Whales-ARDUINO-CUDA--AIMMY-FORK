@@ -165,8 +165,10 @@ namespace Whales2.MouseMovementLibraries.SketchBuilder
             if (vid is "2341" or "2A03") return PortKind.Other;
             if (Regex.IsMatch(device.Name, @"Leonardo|Arduino Micro|Pro Micro|ATmega32U4", RegexOptions.IgnoreCase)) return PortKind.Board;
             // A native USB serial port (Windows' usbser driver) on an unknown id: maybe a clone. Not a Raspberry Pi
-            // RP2040 / RP2350 (those have their own setup); USB-to-serial chips and Bluetooth ports use other drivers.
-            if (device.Service.Equals("usbser", StringComparison.OrdinalIgnoreCase) && vid != "2E8A") return PortKind.UsbSerial;
+            // RP2040 / RP2350, nor Whales' RP2350 firmware (239A:CAFE, Adafruit TinyUSB's default ids): those have their own
+            // setup, and a Leonardo upload's 1200-baud reset would drop them into BOOT mode. USB-to-serial chips and
+            // Bluetooth ports use other drivers.
+            if (device.Service.Equals("usbser", StringComparison.OrdinalIgnoreCase) && vid != "2E8A" && usb != "239A:CAFE") return PortKind.UsbSerial;
             return PortKind.Other;
         }
 

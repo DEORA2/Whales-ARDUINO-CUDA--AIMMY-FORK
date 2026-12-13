@@ -1,4 +1,5 @@
 using Whales2.Class;
+using Whales2.MouseMovementLibraries.HidDeviceSupport;
 using Whales2.MouseMovementLibraries.SketchBuilder;
 using Other;
 using Whales2.UILibrary;
@@ -396,14 +397,15 @@ namespace Whales2
             {
                 // How Whales was connected to the board, to connect again if the upload fails (the old sketch stays on it)
                 string? previousCom = connectedPort;
-                bool previousRawHid = MouseManager.ArduinoHid?.IsConnected == true;
+                bool previousRawHid = MouseManager.ArduinoHid?.IsConnected == true && MouseManager.ArduinoHid.Board != RawHidBoard.Rp2350;
                 var portsBefore = SerialPort.GetPortNames();
 
                 // The port must be free: stop reading the mouse, and disconnect Whales' own connections to the board
                 bool hadPortOpen = _capture != null || connectedPort == port;
                 StopReading();
                 if (connectedPort == port) DisconnectPort();
-                if (MouseManager.ArduinoHid != null) { MouseManager.ArduinoHid.Dispose(); MouseManager.ArduinoHid = null; UpdateHidStatus(); }
+                // (a Raw HID connection to an RP2350 doesn't hold the Leonardo, so it stays)
+                if (MouseManager.ArduinoHid != null && MouseManager.ArduinoHid.Board != RawHidBoard.Rp2350) { MouseManager.ArduinoHid.Dispose(); MouseManager.ArduinoHid = null; UpdateHidStatus(); }
                 if (await PortInUseAsync(port, hadPortOpen) is string busy)
                 {
                     status.Text = busy;
@@ -492,7 +494,7 @@ namespace Whales2
             var until = DateTime.UtcNow.AddSeconds(12);
             while (DateTime.UtcNow < until)
             {
-                if (previousRawHid && ConnectArduinoHidDevice(showMessageIfMissing: false)) break;
+                if (previousRawHid && ConnectArduinoHidDevice(showMessageIfMissing: false, RawHidBoard.Leonardo)) break;
                 if (previousCom != null && SerialPort.GetPortNames().Contains(previousCom))
                 {
                     ConnectPort(previousCom, quiet: true);
@@ -1034,11 +1036,10 @@ namespace Whales2
         private void UseSketchInWhales(bool navigate = true)
         {
             string method = SketchUsesRawHid ? "Arduino (Raw HID)" : "Arduino";
-            if (uiManager.D_MouseMovementMethod != null)
-                SelectDropdownValue(uiManager.D_MouseMovementMethod, method);
+            SelectMouseMethodQuietly(method);
 
             if (SketchUsesRawHid)
-                ConnectArduinoHidDevice(showMessageIfMissing: true); // the board may still be restarting; Reconnect retries
+                ConnectArduinoHidDevice(showMessageIfMissing: true, RawHidBoard.Leonardo); // the board may still be restarting; Reconnect retries
             else if (SketchPort is string port)
                 ConnectPort(port);
             UpdateHidStatus();
@@ -1244,8 +1245,7 @@ namespace Whales2
         private async Task<bool> ConnectAfterUploadAsync()
         {
             bool rawHid = SketchUsesRawHid;
-            if (uiManager.D_MouseMovementMethod != null)
-                SelectDropdownValue(uiManager.D_MouseMovementMethod, rawHid ? "Arduino (Raw HID)" : "Arduino");
+            SelectMouseMethodQuietly(rawHid ? "Arduino (Raw HID)" : "Arduino");
             await Task.Delay(1500);   // let the sketch start
             var until = DateTime.UtcNow.AddSeconds(20);
             bool connected = false;
@@ -1253,7 +1253,7 @@ namespace Whales2
             {
                 if (rawHid)
                 {
-                    connected = ConnectArduinoHidDevice(showMessageIfMissing: false);
+                    connected = ConnectArduinoHidDevice(showMessageIfMissing: false, RawHidBoard.Leonardo);
                 }
                 else
                 {
