@@ -159,7 +159,9 @@ namespace Whales2.MouseMovementLibraries.HidDeviceSupport
                         ? candidates.FindAll(c => c.board == wanted)
                         : candidates.OrderBy(c => c.board == wanted ? 0 : 1).ToList();   // stable: keeps Windows' order otherwise
                 }
-                string what = only && prefer is RawHidBoard named ? $"An {BoardName(named)} with Raw HID firmware" : "A Raw HID board";
+                string what = only && prefer is RawHidBoard named
+                    ? (named == RawHidBoard.Rp2350 ? "An RP2350" : "A Leonardo") + " with Raw HID firmware"
+                    : "A Raw HID board";
                 if (candidates.Count == 0)
                 {
                     LastError = only && prefer == RawHidBoard.Rp2350
