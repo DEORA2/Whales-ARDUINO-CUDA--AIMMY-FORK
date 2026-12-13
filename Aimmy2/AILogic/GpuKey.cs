@@ -9,8 +9,18 @@ namespace Whales2.AILogic
         public bool IsNvidia => VendorId == 0x10DE;
     }
 
-    /// <summary>A CUDA device as the NVIDIA driver lists it. <see cref="Ordinal"/> is the device id ONNX Runtime takes.</summary>
-    internal sealed record CudaDeviceInfo(int Ordinal, string Name, string? Uuid, string? PciBusId, ulong TotalMemory, long? Luid);
+    /// <summary>
+    /// A CUDA device as the NVIDIA driver lists it. <see cref="Ordinal"/> is the device id ONNX Runtime takes.
+    /// <see cref="Compute"/> is null when the driver didn't say.
+    /// </summary>
+    internal sealed record CudaDeviceInfo(int Ordinal, string Name, string? Uuid, string? PciBusId, ulong TotalMemory, long? Luid,
+        ComputeCapability? Compute = null);
+
+    /// <summary>A CUDA compute capability, e.g. 8.9 for an RTX 40 series card.</summary>
+    internal readonly record struct ComputeCapability(int Major, int Minor)
+    {
+        public override string ToString() => $"{Major}.{Minor}";
+    }
 
     /// <summary>The graphics card a model runs on, with every id the readouts can match it by (NVML, DXGI, counters).</summary>
     internal sealed record GpuTarget(string Name, long? Luid, string? CudaUuid, string? PciBusId, bool Nvidia, ulong TotalMemory)

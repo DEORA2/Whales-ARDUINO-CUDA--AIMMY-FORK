@@ -13,6 +13,8 @@ namespace Whales2.AILogic
     {
         // Signatures from cuda.h (CUresult is an int enum, CUdevice an int, CUDAAPI is __stdcall = the x64 convention).
         // cuDeviceTotalMem and cuDeviceGetUuid are macros for the _v2 exports in CUDA 12 headers.
+        // CUdevice_attribute values: CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR = 75, _MINOR = 76.
+        private const int AttributeComputeMajor = 75, AttributeComputeMinor = 76;
         private static readonly object Gate = new();
         private static IReadOnlyList<CudaDeviceInfo>? _cached;
         private static string? _cachedError;
@@ -71,6 +73,7 @@ namespace Whales2.AILogic
                 var getPci = (delegate* unmanaged[Stdcall]<byte*, int, int, int>)Export("cuDeviceGetPCIBusId");
                 var totalMem = (delegate* unmanaged[Stdcall]<nuint*, int, int>)Export("cuDeviceTotalMem_v2");
                 var getLuid = (delegate* unmanaged[Stdcall]<byte*, uint*, int, int>)Export("cuDeviceGetLuid");
+                var getAttribute = (delegate* unmanaged[Stdcall]<int*, int, int, int>)Export("cuDeviceGetAttribute");
 
                 int status = cuInit(0);
                 if (status != 0)
@@ -120,7 +123,13 @@ namespace Whales2.AILogic
                     if (getLuid != null && getLuid(luidBytes, &nodeMask, device) == 0)
                         luid = *(long*)luidBytes;   // LUID { DWORD LowPart; LONG HighPart; }
 
-                    list.Add(new CudaDeviceInfo(ordinal, deviceName, uuid, pci, memory, luid));
+                    ComputeCapability? compute = null;
+                    int major = 0, minor = 0;
+                    if (getAttribute != null && getAttribute(&major, AttributeComputeMajor, device) == 0 &&
+                        getAttribute(&minor, AttributeComputeMinor, device) == 0 && major > 0 && minor >= 0)
+                        compute = new ComputeCapability(major, minor);
+
+                    list.Add(new CudaDeviceInfo(ordinal, deviceName, uuid, pci, memory, luid, compute));
                 }
                 if (list.Count == 0) error = "CUDA doesn't see an NVIDIA GPU.";
             }

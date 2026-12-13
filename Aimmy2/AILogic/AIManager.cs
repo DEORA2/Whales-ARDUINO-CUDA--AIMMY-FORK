@@ -462,7 +462,7 @@ namespace Whales2.AILogic
                 int size = dims.Length == 4 && dims[2] > 0 ? dims[2] : IMAGE_SIZE;
                 var file = new FileInfo(modelPath);
                 string cache = Path.Combine(Whales2.Other.TensorRtSetup.CacheRoot, SessionFactory.EngineCacheFolderName(
-                    file.Name, file.Length, file.LastWriteTimeUtc, size, device?.Name ?? $"cuda{ordinal}", trt.VersionText, ModelBenchmark.OrtVersion() ?? ""));
+                    file.Name, file.Length, file.LastWriteTimeUtc, size, device?.Name ?? $"cuda{ordinal}", trt.CacheId, ModelBenchmark.OrtVersion() ?? ""));
                 Directory.CreateDirectory(cache);
                 bool cached = Whales2.Other.TensorRtSetup.HasEngine(cache);
                 LoadStage = cached ? "Loading TensorRT" : "Optimizing for TensorRT (first load only)";

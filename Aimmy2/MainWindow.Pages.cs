@@ -1464,7 +1464,7 @@ namespace Whales2
                     })
                 .AddElement(BuildGraphicsCardRow())
                 .AddElement(BuildEngineRow(), when: () => !AppInfo.IsDirectML)
-                .AddAction("Set up TensorRT", "Often faster on NVIDIA cards. You download it from NVIDIA, Whales sets it up",
+                .AddAction("Set up TensorRT", "Often faster on NVIDIA cards. Whales downloads it and sets it up",
                     OpenTensorRtSetup, when: () => !AppInfo.IsDirectML);
             side.Children.Add(detection.Root);
             side.Children.Add(BuildBenchmarkCard());

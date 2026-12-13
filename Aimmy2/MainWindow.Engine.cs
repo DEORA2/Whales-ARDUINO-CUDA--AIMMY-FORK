@@ -179,7 +179,7 @@ namespace Whales2
             return _engineDropdown;
         }
 
-        /// <summary>TensorRT can only be picked once it's set up (found in Whales' folder or on PATH).</summary>
+        /// <summary>The TensorRT item says whether it's set up (found in Whales' folder or on PATH); picking it before that opens its setup.</summary>
         internal void RefreshEngineRow()
         {
             if (_engineDropdown == null || _engineTrtItem == null || _engineCudaItem == null || AppInfo.IsDirectML) return;
@@ -187,8 +187,7 @@ namespace Whales2
             _engineRowsUpdating = true;
             try
             {
-                _engineTrtItem.IsEnabled = trt.Ready;
-                _engineTrtItem.Content = trt.Ready ? $"TensorRT {trt.Version?.ToString(2)} (FP16)" : "TensorRT (FP16), set it up first";
+                _engineTrtItem.Content = trt.Ready ? $"TensorRT {trt.ShortVersionText} (FP16)" : "TensorRT (FP16), set it up first";
                 _engineDropdown.DropdownBox.SelectedItem = EngineSettings.UseTensorRt ? _engineTrtItem : _engineCudaItem;
             }
             finally
@@ -202,6 +201,13 @@ namespace Whales2
             if (_engineRowsUpdating || _suppressDropdownSideEffects) return;
             if (e.AddedItems.Count == 0 || e.AddedItems[0] is not ComboBoxItem { Tag: string engine }) return;
             if (engine == EngineSettings.Engine) return;
+
+            if (engine == EngineSettings.EngineTensorRt && !TensorRtSetup.Check().Ready)
+            {
+                RevertSelection(_engineDropdown!, e);
+                OpenTensorRtSetup();
+                return;
+            }
 
             if (!CanChangeEngineNow())
             {
