@@ -350,14 +350,14 @@ namespace Whales2.AILogic
         {
             var file = new FileInfo(modelPath);
             string folder = Path.Combine(TensorRtSetup.CacheRoot, SessionFactory.EngineCacheFolderName(file.Name, file.Length, file.LastWriteTimeUtc,
-                size, _settings.GpuName ?? $"cuda{_settings.DeviceId}", trt.VersionText, OrtVersion() ?? ""));
+                size, _settings.GpuName ?? $"cuda{_settings.DeviceId}", trt.CacheId, OrtVersion() ?? ""));
             Directory.CreateDirectory(folder);
             return folder;
         }
 
         internal static string TimingCacheFolder(TensorRtCheck trt)
         {
-            string folder = Path.Combine(TensorRtSetup.CacheRoot, "timing-" + trt.VersionText);
+            string folder = Path.Combine(TensorRtSetup.CacheRoot, "timing-" + trt.CacheId);
             Directory.CreateDirectory(folder);
             return folder;
         }

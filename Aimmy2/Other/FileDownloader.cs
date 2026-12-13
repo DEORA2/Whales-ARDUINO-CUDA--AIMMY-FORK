@@ -24,34 +24,23 @@ namespace Whales2.Other
     internal sealed record FileDownloadResult(DownloadStatus Status, string Message, string? Path = null);
 
     /// <summary>
-    /// Downloads for the Aimmy tabs. Every request and every redirect must go to an allowed GitHub host over https; a
-    /// file is streamed to "&lt;name&gt;.part", its size checked, cleaned if it is a config, and only then renamed into
-    /// place, so the folder watchers never list a half-written or unchecked file. Nothing here throws: every problem
-    /// comes back as a result with a message.
+    /// Downloads for the Aimmy tabs. Every request and every redirect must go to an allowed GitHub host over https
+    /// (<see cref="GitHubDownloadClient"/>); a file is streamed to "&lt;name&gt;.part", its size checked, cleaned if it
+    /// is a config, and only then renamed into place, so the folder watchers never list a half-written or unchecked
+    /// file. Nothing here throws: every problem comes back as a result with a message.
     /// </summary>
     internal sealed class FileDownloader : IDisposable
     {
-        private static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(45);
-        private const int MaxRedirects = 5;
-
-        private readonly HttpClient client;
-        // How long one read of a response body may wait for data before the transfer counts as stopped
-        private readonly TimeSpan stallTimeout;
+        private readonly GitHubDownloadClient http;
 
         /// <param name="handler">For tests; it must not follow redirects itself.</param>
         /// <param name="stallTimeout">For tests; 30 seconds when not given.</param>
         public FileDownloader(HttpMessageHandler? handler = null, TimeSpan? stallTimeout = null)
         {
-            this.stallTimeout = stallTimeout ?? TimeSpan.FromSeconds(30);
-            // Redirects are followed by hand so each hop's host is checked
-            client = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false }, disposeHandler: true)
-            {
-                Timeout = Timeout.InfiniteTimeSpan
-            };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Whales2");
+            http = new GitHubDownloadClient(handler, stallTimeout);
         }
 
-        public void Dispose() => client.Dispose();
+        public void Dispose() => http.Dispose();
 
         public async Task<FileDownloadResult> DownloadAsync(FileDownload request, IProgress<double>? progress, CancellationToken token)
         {
@@ -79,7 +68,7 @@ namespace Whales2.Other
                 Directory.CreateDirectory(folder);
                 part = target + ".part";
 
-                using var response = await GetAsync(request.Url, token);
+                using var response = await http.GetAsync(request.Url, token);
                 if (response.StatusCode == HttpStatusCode.NotFound)
                     return Failed($"{name} isn't on GitHub anymore.");
                 if (!response.IsSuccessStatusCode)
@@ -102,22 +91,18 @@ namespace Whales2.Other
                     while (true)
                     {
                         int read;
-                        using (var stall = CancellationTokenSource.CreateLinkedTokenSource(token))
+                        try
                         {
-                            stall.CancelAfter(stallTimeout);
-                            try
-                            {
-                                read = await stream.ReadAsync(buffer, stall.Token);
-                            }
-                            catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                            {
-                                return Failed($"The download of {name} stopped for {stallTimeout.TotalSeconds:0} seconds.");
-                            }
-                            // A connection reset or a body that ends early (HttpIOException is an IOException too)
-                            catch (IOException) when (!token.IsCancellationRequested)
-                            {
-                                return Failed($"The download of {name} was cut off. Check your internet connection and try again.");
-                            }
+                            read = await http.ReadAsync(stream, buffer, token);
+                        }
+                        catch (TimeoutException) when (!token.IsCancellationRequested)
+                        {
+                            return Failed($"The download of {name} stopped for {http.StallTimeout.TotalSeconds:0} seconds.");
+                        }
+                        // A connection reset or a body that ends early (HttpIOException is an IOException too)
+                        catch (IOException) when (!token.IsCancellationRequested)
+                        {
+                            return Failed($"The download of {name} was cut off. Check your internet connection and try again.");
                         }
                         if (read == 0) break;
 
@@ -167,40 +152,6 @@ namespace Whales2.Other
             }
 
             static FileDownloadResult Failed(string message) => new(DownloadStatus.Failed, message);
-        }
-
-        /// <summary>GET that follows up to <see cref="MaxRedirects"/> redirects, each to an allowed host.</summary>
-        private async Task<HttpResponseMessage> GetAsync(Uri url, CancellationToken token)
-        {
-            for (int hop = 0; ; hop++)
-            {
-                if (!DownloadRules.IsAllowedUrl(url))
-                    throw new InvalidOperationException($"GitHub sent the download to {url.Host}, which Whales doesn't download from.");
-
-                HttpResponseMessage response;
-                using (var headers = CancellationTokenSource.CreateLinkedTokenSource(token))
-                {
-                    headers.CancelAfter(HeaderTimeout);
-                    try
-                    {
-                        response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headers.Token);
-                    }
-                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                    {
-                        throw new TimeoutException($"GitHub didn't answer within {HeaderTimeout.TotalSeconds:0} seconds.");
-                    }
-                }
-
-                int status = (int)response.StatusCode;
-                if (status is >= 300 and < 400 && response.Headers.Location is { } location)
-                {
-                    response.Dispose();
-                    if (hop >= MaxRedirects) throw new InvalidOperationException("GitHub redirected the download too many times.");
-                    url = location.IsAbsoluteUri ? location : new Uri(url, location);
-                    continue;
-                }
-                return response;
-            }
         }
 
         private static void TryDelete(string path)
