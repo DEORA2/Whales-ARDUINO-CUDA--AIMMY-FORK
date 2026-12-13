@@ -18,49 +18,42 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.6.8
+## Current release: v2.6.9
 
-**[v2.6.8: TensorRT sets itself up, and RP2350 boards work](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.8)**, released 13 December 2026.
+**[v2.6.9: Detection stays on one thread, and keeps running after an error](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9)**, released 13 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.6.8-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.8-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.8-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.6.8-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.6.9-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.9-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.6.9-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.6.9-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. From v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. **Settings → Switch build** changes the build any time.
 
-**New in v2.6.8**
+**New in v2.6.9**
 
-- **Set up TensorRT does it all** (CUDA build): Models → Detection → **Set up TensorRT** downloads NVIDIA's TensorRT 10.16.1 runtime from this repository's GitHub (the `tensorrt-10.16.1.11` pre-release) and installs it in `%LOCALAPPDATA%\Whales\tensorrt`. It only downloads the core DLLs and the builder file for your card's generation (its compute capability): 404 MB for an RTX 4080 instead of 2.2 GB for every generation. Every file is checked against a size and SHA-256 built into Whales. The setup links NVIDIA's licence for TensorRT. **Use a folder I downloaded** still sets it up from NVIDIA's own zip. Cards older than compute capability 7.5 can't use TensorRT, and the setup tells you so.
-- **Picking TensorRT before it's set up** in the **Engine** list opens the setup.
-- **How fast it is:** the first time a model loads with TensorRT, TensorRT optimizes it for your card (about 3 minutes for `6403.onnx` on an RTX 4080). After that it's cached in `%LOCALAPPDATA%\Whales\trt-cache`. On that card, **Benchmark models** measured `6403.onnx` at 2.11 ms per frame with TensorRT (FP16), against 3.69 ms with CUDA.
-- **Fix:** v2.6.7 rejected TensorRT 10.16's DLLs ("has no version information"). Whales now gets the version from its own setup record, from `NvInferVersion.h` or from the folder name.
-- **RP2350 boards work on real hardware:** tested on a Waveshare RP2350-USB-A with a Razer Basilisk V4 plugged into it. v2.6.7 never found a flashed board, because it looked for the wrong USB ID.
-- **A new device type, RP2350 (Raw HID),** for the RP2350's Raw HID firmware. **Arduino (Raw HID)** is now for the Arduino Leonardo only, and the RP2350's COM-port firmware still uses **Arduino**. The Device page shows **Set up an RP2350 board** only when an RP2350 device type is picked, and **Make a sketch for your board** only for the Arduino ones. The port chip at the top says **RP2350 Raw HID**.
-- **A board list** on the RP2350 setup page: Waveshare RP2350-USB-A (tested), Cytron Motion 2350 Pro, Adafruit Metro RP2350 and Adafruit Fruit Jam (these three untested), or **Other board** with the D+ pin you choose (GPIO 0 to 46). Builds use a 2 MB flash layout, so they fit every RP2350 board.
-- **Finds every RP2350 that's plugged in:** one in BOOT mode, one running Whales firmware (it checks with the board, then reboots it into BOOT mode by itself) and other boards that may be an RP2350 (it asks before rebooting them). It recognises an RP2040 and doesn't flash it. A board with no COM port still needs its BOOT button held while you plug it in.
-- **Safer flashing:** it asks "Flash …?" before it touches the board. Backup and flashing use picotool and pick the board by its serial number, so no drive letter is needed (copying to the BOOT drive is the fallback). Backups go to `%LOCALAPPDATA%\Whales\sketches\rp2350_backups`. If the backup fails and you choose not to flash, the board restarts into its old firmware.
-- **Firmware 1.1 works with more mice:** mice whose report descriptor is over 256 bytes, and mice with several mouse interfaces. Absolute pointers (tablets, touch panels) are ignored instead of being treated as movement, and a failed USB transfer no longer lets go of held buttons. Buttons 1 to 5, the wheel and horizontal scroll pass through. With the Basilisk, pass-through measured about 1000 reports a second, and each Raw HID move takes about 1 ms. **Check board** now says why a plugged-in USB device can't be used as a mouse.
-- **The sketch builder no longer offers the RP2350's COM port** as a Leonardo.
-- **Fix:** with some Windows regional formats (Swedish, Finnish and others), the RP2350 firmware failed to build.
+- **Detection runs on one thread.** The detection loop used to move between Windows thread-pool threads. ONNX Runtime keeps separate working memory for every thread that runs the model and doesn't free it: in a test with TensorRT 10.16 that was about 21 MB of RAM and 20 MB of graphics memory per thread (about 67 MB and 64 MB with CUDA). Now one thread runs the model, so that memory can't pile up, and the loop's raised thread priority now really applies.
+- **An error in one frame no longer closes Whales.** It shows as a notice and detection carries on.
+- **Changing the image size no longer keeps a CPU core busy** while the model reloads.
+- **The Models page says when TensorRT is set up:** once it's installed, the row reads "TensorRT 10.16 is set up. Nothing to download again" instead of offering the download again.
+- **About memory:** with TensorRT, Whales uses about 1.1 GB. Most of that is NVIDIA's libraries (TensorRT, cuBLAS, cuDNN), loaded once. In a 6-minute TensorRT test it stayed flat.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.6.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9) | Detection runs on **one thread** (TensorRT and CUDA memory no longer piles up per thread), an error in a frame **no longer closes Whales**, the TensorRT row says when it's set up |
 | [v2.6.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.8) | **Set up TensorRT** downloads and installs TensorRT itself, **RP2350 boards work** on real hardware, a new **RP2350 (Raw HID)** device type, a board list and firmware 1.1 |
 | [v2.6.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.7) | **Graphics card** choice, **TensorRT (FP16)**, a **model benchmark**, a **Performance page** with live detection speed, custom path, exclusion zones |
 | [v2.6.6](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.6) | Set it all up **finds the Leonardo** on any COM port, **reads every interface** of the mouse, ends with **Raw HID**; sets up the **Arduino IDE** |
 | [v2.6.5](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.5) | Sketch builder **installs the libraries and Arduino tools** itself, **one mouse move** for Set it all up |
-| [v2.6.4](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.4) | **Switch build** in Settings, animated start-up with a water splash |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.6.8](#current-release-v268)
+- [Current release: v2.6.9](#current-release-v269)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
@@ -307,7 +300,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Image size** | The resolution the model sees, from 160 to 1024 px. **Smaller is faster, larger is more accurate.** Use the size your model was trained at; it also sets the largest FOV size. |
 | **Graphics card** | Which graphics card runs the model, or automatic (the fastest card). The choice stays on this PC (`%LOCALAPPDATA%\Whales\engine.json`), not in configs you share. |
 | **Engine** (CUDA build) | **CUDA** or **TensorRT (FP16)**. TensorRT is often faster on NVIDIA cards: on an RTX 4080, **Benchmark models** measured `6403.onnx` at 2.11 ms per frame with TensorRT against 3.69 ms with CUDA. Until TensorRT is set up, its item reads **TensorRT (FP16), set it up first**, and picking it opens **Set up TensorRT**; once it's set up, the item shows its version (such as **TensorRT 10.16 (FP16)**). The first time a model loads with TensorRT, TensorRT optimizes it for your card, which takes a few minutes (about 3 minutes for `6403.onnx` on an RTX 4080). After that it's cached in `%LOCALAPPDATA%\Whales\trt-cache` and loads quickly. If a model doesn't load with TensorRT, set this back to CUDA. |
-| **Set up TensorRT** (CUDA build) | Downloads and installs TensorRT for you (from v2.6.8). It downloads NVIDIA's TensorRT 10.16.1 runtime DLLs from this repository's GitHub (the `tensorrt-10.16.1.11` pre-release), checks every file against a size and SHA-256 built into Whales, and installs them in `%LOCALAPPDATA%\Whales\tensorrt`. It only downloads the core DLLs and the builder file for your card's generation (its compute capability): 404 MB for an RTX 4080 instead of 2.2 GB for every generation. Then it loads TensorRT once to check it works. The setup links NVIDIA's licence for TensorRT. **Use a folder I downloaded** sets it up from NVIDIA's own zip instead (TensorRT 10 for Windows and CUDA 12, 10.9 or a newer 10.x): unzip it anywhere and pick the folder, and Whales checks the files and copies the ones it needs. TensorRT needs CUDA 12 and cuDNN 9 set up first, and a card with compute capability 7.5 or newer (the GTX 16 and RTX 20 series and newer); on an older card the setup says so. |
+| **Set up TensorRT** (CUDA build) | Downloads and installs TensorRT for you (from v2.6.8). It downloads NVIDIA's TensorRT 10.16.1 runtime DLLs from this repository's GitHub (the `tensorrt-10.16.1.11` pre-release), checks every file against a size and SHA-256 built into Whales, and installs them in `%LOCALAPPDATA%\Whales\tensorrt`. It only downloads the core DLLs and the builder file for your card's generation (its compute capability): 404 MB for an RTX 4080 instead of 2.2 GB for every generation. Then it loads TensorRT once to check it works. The setup links NVIDIA's licence for TensorRT. **Use a folder I downloaded** sets it up from NVIDIA's own zip instead (TensorRT 10 for Windows and CUDA 12, 10.9 or a newer 10.x): unzip it anywhere and pick the folder, and Whales checks the files and copies the ones it needs. TensorRT needs CUDA 12 and cuDNN 9 set up first, and a card with compute capability 7.5 or newer (the GTX 16 and RTX 20 series and newer); on an older card the setup says so. From v2.6.9, once TensorRT is set up the row reads **TensorRT** and says which version is installed, so there is nothing to download again. |
 
 **Benchmark**
 
