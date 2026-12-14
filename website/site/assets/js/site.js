@@ -26,7 +26,7 @@ function initHeader() {
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     const use = $("use", toggle);
-    if (use) use.setAttribute("href", `assets/img/icons.svg#${open ? "i-close" : "i-menu"}`);
+    if (use) use.setAttribute("href", `assets/img/icons.svg?v=270#${open ? "i-close" : "i-menu"}`);
     if (open) header.style.setProperty("--menu-links-h", `${links.offsetHeight}px`);
   };
 
@@ -203,7 +203,7 @@ function initCopy() {
       const source = $("[data-copy-text]", btn.parentElement);
       if (!source) return;
       clearTimeout(timer);
-      if (use) use.setAttribute("href", "assets/img/icons.svg#i-copy");
+      if (use) use.setAttribute("href", "assets/img/icons.svg?v=270#i-copy");
       const text = source.textContent.trim();
       let ok = false;
       try {
@@ -219,11 +219,11 @@ function initCopy() {
       }
       btn.classList.toggle("copied", ok);
       btn.setAttribute("aria-label", ok ? "Copied" : "Selected, press Ctrl+C to copy");
-      if (ok && use) use.setAttribute("href", "assets/img/icons.svg#i-check");
+      if (ok && use) use.setAttribute("href", "assets/img/icons.svg?v=270#i-check");
       timer = setTimeout(() => {
         btn.classList.remove("copied");
         btn.setAttribute("aria-label", label);
-        if (use) use.setAttribute("href", "assets/img/icons.svg#i-copy");
+        if (use) use.setAttribute("href", "assets/img/icons.svg?v=270#i-copy");
       }, 1800);
     });
   }
@@ -505,7 +505,7 @@ function initMotionToggle() {
       const text = $("span", btn);
       if (text) text.textContent = paused ? "Play animations" : "Pause animations";
       const use = $("use", btn);
-      if (use) use.setAttribute("href", `assets/img/icons.svg#${paused ? "i-play" : "i-pause"}`);
+      if (use) use.setAttribute("href", `assets/img/icons.svg?v=270#${paused ? "i-play" : "i-pause"}`);
     }
     document.dispatchEvent(new CustomEvent("whales:motion", { detail: { paused } }));
   };

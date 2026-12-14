@@ -111,6 +111,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.12; letter-spacing: -0.02em; font-wei
 p { margin: 0; }
 code, kbd { font-family: var(--mono); font-size: 0.88em; }
 code { background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 6px; padding: 0.08em 0.4em; }
+code.nowrap { white-space: nowrap; }
 kbd {
   display: inline-block;
   background: var(--surface-3);
