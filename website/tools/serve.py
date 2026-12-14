@@ -11,11 +11,14 @@ import argparse
 import functools
 import http.server
 import re
+import secrets
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 HEADERS_CONF = ROOT / "nginx" / "whales-site.conf"
+# nginx variables the add_header lines may use. $request_id is 16 random bytes in hex, new for every request.
+NGINX_VARIABLES = {"$request_id"}
 
 
 def load_headers() -> list[tuple[str, str]]:
@@ -25,6 +28,9 @@ def load_headers() -> list[tuple[str, str]]:
     for line in HEADERS_CONF.read_text(encoding="utf-8").splitlines():
         m = pattern.match(line)
         if m:
+            unknown = set(re.findall(r"\$\w+", m.group(2))) - NGINX_VARIABLES
+            if unknown:
+                raise SystemExit(f"{HEADERS_CONF}: add_header {m.group(1)} uses {', '.join(sorted(unknown))}, which serve.py can't fill in")
             headers.append((m.group(1), m.group(2)))
     if not headers:
         raise SystemExit(f"No add_header lines found in {HEADERS_CONF}")
@@ -41,8 +47,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     }
 
     def end_headers(self) -> None:
+        request_id = secrets.token_hex(16)
         for name, value in self.extra_headers:
-            self.send_header(name, value)
+            self.send_header(name, value.replace("$request_id", request_id))
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
