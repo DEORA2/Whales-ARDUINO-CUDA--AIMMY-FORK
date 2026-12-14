@@ -114,10 +114,8 @@ namespace Whales2
             double width = DisplayManager.ScreenWidth, height = DisplayManager.ScreenHeight;
             if (width <= 0 || height <= 0) return default;
 
-            int imageSize = FileManager.AIManager?.IMAGE_SIZE ?? 0;
-            if (imageSize <= 0 && !int.TryParse(Dictionary.dropdownState["Image Size"]?.ToString(), out imageSize))
-                imageSize = 640;
-            double fov = Math.Min(Convert.ToDouble(Dictionary.sliderSettings["FOV Size"]), imageSize);
+            // The FOV can't be bigger than the square that's scanned around the crosshair
+            double fov = Math.Min(Convert.ToDouble(Dictionary.sliderSettings["FOV Size"]), EffectiveScanSize(null));
 
             return new ZoneRect(0.5 - fov / width / 2, 0.5 - fov / height / 2, fov / width, fov / height);
         }

@@ -106,6 +106,8 @@ namespace Whales2
 
         // Every multiple of 32 from 1024 down to 160 (YOLO stride)
         private static readonly string[] ImageSizes = Enumerable.Range(0, 28).Select(i => (1024 - i * 32).ToString()).ToArray();
+        internal const string SameAsModel = ConfigImport.SameAsModel;
+        private static readonly string[] ScanSizes = new[] { SameAsModel }.Concat(ImageSizes).ToArray();
 
         private static bool IsOn(string key) =>
             Dictionary.toggleState.TryGetValue(key, out var value) && value is bool on && on;
@@ -192,6 +194,7 @@ namespace Whales2
                 UpdateTargetClassDropdown(uiManager.D_TargetClass, null);
 
             _pagesBuilt = true;
+            ApplyScanSize();
             RefreshConditionalRows();
             UpdateKeyHints();
         }
@@ -593,7 +596,8 @@ namespace Whales2
 
             slider.Slider.Value = Dictionary.sliderSettings.TryGetValue(key, out var value) ? Convert.ToDouble(value) : min;
             slider.RefreshValueText();
-            slider.Slider.ValueChanged += (_, _) => Dictionary.sliderSettings[key] = slider.Slider.Value;
+            // Not while the FOV sliders are only being capped to the scan square: the stored FOV is kept
+            slider.Slider.ValueChanged += (_, _) => { if (!_cappingFovSliders) Dictionary.sliderSettings[key] = slider.Slider.Value; };
 
             _sliders[key] = slider;
             return slider;
@@ -800,6 +804,9 @@ namespace Whales2
             profile.AddElement(profileGrid);
             var profileButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 8, 14, 6) };
             profileButtons.Children.Add(MakeButton("Save config", () => new ConfigSaver().ShowDialog(), primary: true));
+            var shareButton = MakeButton("Config codes", OpenShareConfig);
+            shareButton.Margin = new Thickness(8, 0, 0, 0);
+            profileButtons.Children.Add(shareButton);
             var modelsButton = MakeButton("Change model or config", () => ShowPage("Models"));
             modelsButton.Margin = new Thickness(8, 0, 0, 0);
             profileButtons.Children.Add(modelsButton);
@@ -1050,8 +1057,8 @@ namespace Whales2
                             if (!_windowsReady) return;
                             await Task.Delay(100);
                             FOVWindow.FOVStrictEnclosure.Margin = new Thickness(
-                                Convert.ToInt16((WinAPICaller.ScreenWidth / 2) / WinAPICaller.scalingFactorX) - 320,
-                                Convert.ToInt16((WinAPICaller.ScreenHeight / 2) / WinAPICaller.scalingFactorY) - 320,
+                                Convert.ToInt16((WinAPICaller.ScreenWidth / 2) / WinAPICaller.scalingFactorX) - 512,
+                                Convert.ToInt16((WinAPICaller.ScreenHeight / 2) / WinAPICaller.scalingFactorY) - 512,
                                 0, 0);
                         };
                     })
@@ -1475,6 +1482,14 @@ namespace Whales2
                         uiManager.D_ImageSize = d;
                         d.DropdownBox.SelectionChanged += ImageSize_SelectionChanged;
                     })
+                .AddDropdown("Scan Size", "Scan size",
+                    "The square around your crosshair the model looks at, resized to the model's own size. Smaller zooms in " +
+                    "(far targets look bigger), larger covers more of the screen (targets look smaller). Works with any model",
+                    ScanSizes, d =>
+                    {
+                        uiManager.D_ScanSize = d;
+                        d.DropdownBox.SelectionChanged += ScanSize_SelectionChanged;
+                    })
                 .AddElement(BuildGraphicsCardRow())
                 .AddElement(BuildEngineRow(), when: () => !AppInfo.IsDirectML)
                 .AddElement(BuildTensorRtSetupRow(), when: () => !AppInfo.IsDirectML, simpleKey: "Set up TensorRT");
@@ -1551,19 +1566,95 @@ namespace Whales2
 
         private void OnImageSizeChanged(int imageSize)
         {
-            Dispatcher.Invoke(() =>
-            {
-                UpdateFovSizeSlider(uiManager.S_FOVSize, imageSize);
-                UpdateFovSizeSlider(uiManager.S_DynamicFOVSize, imageSize);
-            });
+            // The FOV can't be bigger than the square that's scanned (the model's size unless a scan size is set)
+            Dispatcher.Invoke(() => CapFovSliders(EffectiveScanSize(imageSize)));
         }
 
-        private static void UpdateFovSizeSlider(ASlider? slider, int imageSize)
+        private void ScanSize_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressDropdownSideEffects || e.AddedItems.Count == 0) return;
+            ApplyScanSize();
+            int scan = EffectiveScanSize(null);
+            int model = FileManager.AIManager?.IMAGE_SIZE ?? 0;
+            if (model > 0)
+                LogManager.Log(LogLevel.Info, scan == model
+                    ? $"Scan size {scan}: the model's own size, nothing is resized."
+                    : $"Scan size {scan}: the model sees {scan}×{scan} around your crosshair, resized to its {model}×{model}.", true, 3500);
+        }
+
+        /// <summary>
+        /// Gives the scan size setting to the running model (it takes it from the next frame, no reload) and limits the
+        /// FOV sliders to it. Also called when a config is loaded and once the pages are built.
+        /// </summary>
+        internal void ApplyScanSize()
+        {
+            // A value the list doesn't have (a config edited by hand) means the model's own size, shown as such
+            if (ScanSizeSetting()?.ToString() is not { } text || !ScanSizes.Contains(text))
+            {
+                Dictionary.dropdownState["Scan Size"] = SameAsModel;
+                if (uiManager.D_ScanSize != null)
+                {
+                    _suppressDropdownSideEffects = true;
+                    try { SelectDropdownValue(uiManager.D_ScanSize, SameAsModel); }
+                    finally { _suppressDropdownSideEffects = false; }
+                }
+            }
+            FileManager.AIManager?.SetScanSize(AIManager.ParseScanSize(ScanSizeSetting()));
+            CapFovSliders(EffectiveScanSize(null));
+        }
+
+        // Set while CapFovSliders moves the sliders, so their stored values aren't overwritten
+        private bool _cappingFovSliders;
+
+        /// <summary>
+        /// The FOV sliders can't go past the scanned square. Only what they show is capped: the stored FOV is kept
+        /// (the model never searches past the square anyway), so it comes back when the square gets bigger again.
+        /// </summary>
+        private void CapFovSliders(int max)
+        {
+            CapFovSlider("FOV Size", uiManager.S_FOVSize, max);
+            CapFovSlider("Dynamic FOV Size", uiManager.S_DynamicFOVSize, max);
+        }
+
+        private void CapFovSlider(string key, ASlider? slider, int max)
         {
             if (slider?.Slider == null) return;
-            if (imageSize < slider.Slider.Value)
-                slider.Slider.Value = imageSize;
-            slider.Slider.Maximum = imageSize;
+            double stored = Dictionary.sliderSettings.TryGetValue(key, out var value) ? Convert.ToDouble(value) : slider.Slider.Value;
+            // A stored value no square could hold (a config from elsewhere) is put back in range for good
+            double sane = double.IsFinite(stored) ? Math.Clamp(stored, slider.Slider.Minimum, AIManager.MaxScanSize) : slider.Slider.Minimum;
+            if (sane != stored) Dictionary.sliderSettings[key] = sane;
+            _cappingFovSliders = true;
+            try
+            {
+                slider.Slider.Maximum = Math.Max(slider.Slider.Minimum, max);
+                slider.Slider.Value = Math.Min(sane, slider.Slider.Maximum);
+            }
+            finally
+            {
+                _cappingFovSliders = false;
+            }
+        }
+
+        private static object? ScanSizeSetting() =>
+            Dictionary.dropdownState.TryGetValue("Scan Size", out var value) ? (object?)value : null;
+
+        /// <summary>
+        /// The square scanned around the crosshair, in screen pixels: the scan size setting, else the model's size
+        /// (<paramref name="modelSize"/>, or the loaded model's, or the Image size setting), never bigger than the display.
+        /// </summary>
+        internal static int EffectiveScanSize(int? modelSize)
+        {
+            int model = modelSize ?? FileManager.AIManager?.IMAGE_SIZE
+                ?? (int.TryParse(Dictionary.dropdownState["Image Size"]?.ToString(), out int size) ? size : 640);
+            int setting = AIManager.ParseScanSize(ScanSizeSetting());
+            int scan = setting > 0 ? setting : model;
+            // Only once the display is known (before that its size would be the primary screen's, in DIPs)
+            if (DisplayManager.CurrentDisplay != null)
+            {
+                int fit = Math.Min(DisplayManager.ScreenWidth, DisplayManager.ScreenHeight);
+                if (fit >= AIManager.MinScanSize && scan > fit) scan = fit;
+            }
+            return scan;
         }
 
         private void OnClassesChanged(Dictionary<int, string> classes)
@@ -1838,7 +1929,11 @@ namespace Whales2
                 .AddKey("Second Aim Keybind", "Second aim", "Another key that also aims")
                 .AddKey("Emergency Stop Keybind", "Aim assist toggle", "Turns aim assist on or off each time you press it")
                 .AddKey("Dynamic FOV Keybind", "Dynamic FOV", "Hold to use the dynamic FOV size")
-                .AddKey("Model Switch Keybind", "Next model", "Loads the next model when model switching is on");
+                .AddKey("Model Switch Keybind", "Next model", "Loads the next model when model switching is on")
+                .AddToggle("Show Hotkey Notice", "Show on screen",
+                    "The aim assist toggle and next model keys show a small label at the top of the screen. The model never sees it")
+                .AddToggle("Hotkey Sound", "Play a sound",
+                    "A rising tone when aim assist turns on, a falling one when it turns off, two blips for the next model. Works in exclusive fullscreen too");
             left.Children.Add(hotkeys.Root);
 
             var training = new CardBuilder(this, "Training data", "Collect screenshots to train your own models")
@@ -1871,6 +1966,10 @@ namespace Whales2
                     () => _ = SwitchBuildAsync())
                 .AddAction("Save config", "Save your current settings as a config you can load later",
                     () => new ConfigSaver().ShowDialog())
+                .AddAction("Create config share code", "Upload one of your configs and get a short code anyone with Whales can use",
+                    OpenShareConfig)
+                .AddAction("Use a config code", "Enter a code someone shared: Whales gets that config, saves it and loads it",
+                    OpenUseConfigCode)
                 .AddAction("Changelog", "Every release of Whales and what changed in it", () => ShowChangelog())
                 .AddAction("Report a bug", "Opens a new GitHub issue with your Whales version and PC details filled in", OpenBugReport)
                 .AddToggle("Debug Mode", "Debug mode", "Log extra details for troubleshooting",

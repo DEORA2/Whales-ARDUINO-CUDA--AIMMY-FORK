@@ -243,6 +243,8 @@ namespace Whales2
 
             // Initialize DisplayManager FIRST before anything else that depends on display info
             DisplayManager.Initialize();
+            // The scan square is capped to the display: now that it's known, cap the FOV sliders with its real size
+            if (_pagesBuilt) ApplyScanSize();
 
             // Now that DisplayManager is initialized, we can create windows
             InitializeWindows();
@@ -267,6 +269,7 @@ namespace Whales2
             Dispatcher.BeginInvoke(() =>
             {
                 Dictionary.sliderSettings["SelectedDisplay"] = e.DisplayIndex;
+                if (_pagesBuilt) ApplyScanSize();   // a smaller or bigger display changes how big the scan square can be
                 LogManager.Log(LogManager.LogLevel.Info, $"AI focus switched to Display {e.DisplayIndex + 1} ({e.Bounds.Width}x{e.Bounds.Height})", true);
             });
         }
@@ -615,6 +618,7 @@ namespace Whales2
 
             DisableAllFeatures();
             CloseWindows();
+            HotkeyIndicator.CloseIndicator();
             DisposePages();
 
             // Release any held button and close the HID boards
@@ -879,6 +883,20 @@ namespace Whales2
                 modelListBox.SelectedIndex < modelListBox.Items.Count - 1)
                 ? modelListBox.SelectedIndex + 1
                 : 0;
+
+            if (modelListBox.SelectedItem?.ToString() is { Length: > 0 } model)
+                AnnounceHotkey("Model", System.IO.Path.GetFileNameWithoutExtension(model), ThemeManager.ThemeColor, HotkeyTone.Neutral);
+        }
+
+        /// <summary>The in-game label and tone for a hotkey, as set under Settings → Hotkeys. False when the label is off.</summary>
+        private static bool AnnounceHotkey(string label, string value, Color accent, HotkeyTone tone)
+        {
+            if (IsOn("Hotkey Sound"))
+                HotkeySound.Play(tone);
+            if (!IsOn("Show Hotkey Notice"))
+                return false;
+            HotkeyIndicator.Flash(label, value, accent);
+            return true;
         }
 
         private void ApplyDynamicFOV(bool apply)
@@ -917,10 +935,15 @@ namespace Whales2
                 UpdateToggleUI(uiManager.T_AimAligner, newState);
             UpdateStatus();
 
-            new NoticeBar(
-                $"Aim assist {(newState ? "on" : "off")}. Press {KeyName("Emergency Stop Keybind")} to turn it {(newState ? "off" : "on")} again.",
-                4000
-            ).Show();
+            // The label at the top of the screen replaces the notice card (which the model could see) when it's on
+            if (!AnnounceHotkey("Aim assist", newState ? "ON" : "OFF",
+                    newState ? HotkeyIndicator.OnColor : HotkeyIndicator.OffColor, newState ? HotkeyTone.On : HotkeyTone.Off))
+            {
+                new NoticeBar(
+                    $"Aim assist {(newState ? "on" : "off")}. Press {KeyName("Emergency Stop Keybind")} to turn it {(newState ? "off" : "on")} again.",
+                    4000
+                ).Show();
+            }
         }
 
         #endregion
@@ -964,10 +987,19 @@ namespace Whales2
         /// <summary>Pushes the values from a freshly loaded config into every slider and dropdown.</summary>
         private void ApplyConfigToControls()
         {
+            // The config's scan size first: it sets how far the FOV sliders go (and shows them, capped to the scan
+            // square, keeping the config's FOV)
+            ApplyScanSize();
             foreach (var (key, slider) in _sliders)
             {
+                if (key is "FOV Size" or "Dynamic FOV Size") continue;
                 if (Dictionary.sliderSettings.TryGetValue(key, out var value))
+                {
                     slider.Slider.Value = Convert.ToDouble(value);
+                    // Keep what the slider took: a config (shared, downloaded or edited by hand) can hold a number
+                    // outside the slider's range, which the overlay and the aim code would otherwise use as it is
+                    Dictionary.sliderSettings[key] = slider.Slider.Value;
+                }
             }
 
             RestoreDropdowns();

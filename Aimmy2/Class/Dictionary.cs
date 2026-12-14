@@ -89,7 +89,10 @@ namespace Whales2.Class
             // RP2350 setup: save the board's firmware before flashing
             { "RP2350 Backup Firmware", true },
             { "Exclusion Zones", false },
-            { "Reactive FOV Ring", true }
+            { "Reactive FOV Ring", true },
+            // Aim assist toggle / next model keys: a label at the top of the screen and a tone
+            { "Show Hotkey Notice", true },
+            { "Hotkey Sound", true }
         };
 
         public static Dictionary<string, dynamic> minimizeState = new()
@@ -124,6 +127,8 @@ namespace Whales2.Class
             { "Tracer Position", "Bottom" },
             { "Movement Path", "Cubic Bezier" },
             { "Image Size", "640" },
+            // The square captured around the crosshair, resized to the model's size ("Same as the model" or 160-1024)
+            { "Scan Size", "Same as the model" },
             { "Target Class", "Best Confidence" },
             { "FOV Style", "Circle" }
         };

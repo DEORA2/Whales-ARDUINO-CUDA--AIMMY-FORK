@@ -132,6 +132,13 @@ namespace Whales2
                 LogManager.Log(LogLevel.Warning, "Wait until the model has finished loading, then start the benchmark.", true, 4000);
                 return;
             }
+            if (AIManager.TensorRtBuildRunning)
+            {
+                // A build can't be stopped halfway, and it would slow every engine the benchmark times
+                Bench.SetNote("TensorRT is still optimizing a model in the background (the Engine chip shows for how long). Start the benchmark when it's done.", StepOverlay.Amber);
+                LogManager.Log(LogLevel.Warning, "Wait until TensorRT has finished optimizing the model, then start the benchmark.", true, 4000);
+                return;
+            }
 
             _benchmarkRunning = true;
             _benchCts = new CancellationTokenSource();
