@@ -18,42 +18,42 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.6.9
+## Current release: v2.7.0
 
-**[v2.6.9: Detection stays on one thread, and keeps running after an error](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9)**, released 13 December 2026.
+**[v2.7.0: Scan size for any model, config share codes, TensorRT in the background](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.7.0)**, released 14 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.6.9-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.9-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.6.9-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.6.9-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.7.0-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.7.0-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.7.0-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.7.0-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. From v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. **Settings → Switch build** changes the build any time.
 
-**New in v2.6.9**
+**New in v2.7.0**
 
-- **Detection runs on one thread.** The detection loop used to move between Windows thread-pool threads. ONNX Runtime keeps separate working memory for every thread that runs the model and doesn't free it: in a test with TensorRT 10.16 that was about 21 MB of RAM and 20 MB of graphics memory per thread (about 67 MB and 64 MB with CUDA). Now one thread runs the model, so that memory can't pile up, and the loop's raised thread priority now really applies.
-- **An error in one frame no longer closes Whales.** It shows as a notice and detection carries on.
-- **Changing the image size no longer keeps a CPU core busy** while the model reloads.
-- **The Models page says when TensorRT is set up:** once it's installed, the row reads "TensorRT 10.16 is set up. Nothing to download again" instead of offering the download again.
-- **About memory:** with TensorRT, Whales uses about 1.1 GB. Most of that is NVIDIA's libraries (TensorRT, cuBLAS, cuDNN), loaded once. In a 6-minute TensorRT test it stayed flat.
+- **Scan size, for any model.** On the Models page: Whales captures the square you choose (160 to 1024 px) around your crosshair and resizes it to the model's own size, so fixed-size models (most models are) can look at a smaller or bigger area too. Smaller zooms in (far targets look bigger), larger covers more of the screen. It applies without reloading the model and doesn't change how strongly it aims. The original Aimmy's **Image size** only works for models with a dynamic input size; it's still there for those.
+- **Config share codes.** **Create config share code** (Settings, or **Config codes** on Home) uploads one of your configs and gives you a short code such as `GWN3-D7FE`. **Use a config code** gets it back, saves it as a new config and loads it. Your mouse device, board, COM port, capture method and display are never included.
+- **TensorRT optimizes new models in the background.** A model without a saved TensorRT engine now starts on CUDA straight away and switches to TensorRT by itself when its engine is ready, instead of making you wait a few minutes. Afterwards it uses about as much memory as any TensorRT load: 2.5 GB measured, against 4.3 GB after a first-time optimization in v2.6.9.
+- **Hotkey label and sound.** The aim assist toggle and next model keys show a small label at the top of the screen ("Aim assist ON") that the model never sees, and play a tone. Both can be turned off under Settings → Hotkeys.
+- **Fixes:** with **Closest to Mouse**, the part of the scanned square past the screen edge is black instead of an older picture (or the next monitor); the FOV ring is no longer cut off above 640 px; a config from elsewhere can't put a slider outside its range.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.7.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.7.0) | **Scan size** for any model (fixed-size ones too), **config share codes**, TensorRT optimizes new models **in the background**, a **hotkey label and sound** |
 | [v2.6.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9) | Detection runs on **one thread** (TensorRT and CUDA memory no longer piles up per thread), an error in a frame **no longer closes Whales**, the TensorRT row says when it's set up |
 | [v2.6.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.8) | **Set up TensorRT** downloads and installs TensorRT itself, **RP2350 boards work** on real hardware, a new **RP2350 (Raw HID)** device type, a board list and firmware 1.1 |
 | [v2.6.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.7) | **Graphics card** choice, **TensorRT (FP16)**, a **model benchmark**, a **Performance page** with live detection speed, custom path, exclusion zones |
 | [v2.6.6](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.6) | Set it all up **finds the Leonardo** on any COM port, **reads every interface** of the mouse, ends with **Raw HID**; sets up the **Arduino IDE** |
-| [v2.6.5](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.5) | Sketch builder **installs the libraries and Arduino tools** itself, **one mouse move** for Set it all up |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.6.9](#current-release-v269)
+- [Current release: v2.7.0](#current-release-v270)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
@@ -161,7 +161,7 @@ Options marked **(advanced)** only appear when **Show advanced** is switched on 
 | **Aim assist** | Big on/off switch, with a line telling you what is still missing (e.g. no model loaded). |
 | **Detection speed / Engine / Mouse device** | Live status: frames per second, what's running the model, and whether your device is connected. |
 | **Live view** | What the model sees: the square around your crosshair, live, with a box and confidence label on everything it detects. The target it would aim at is highlighted in your theme colour, overlapping boxes are merged, and the FOV is outlined when it is smaller than the view. While Home is open and Whales is the focused window, the model keeps running about 15 times a second so the view stays live, but only to show what it sees: it never aims, clicks or saves training images unless you are actually aiming. **Pause** stops it, and it stops by itself when you leave Home, switch to another window (e.g. your game) or minimise Whales. If the Whales window covers the middle of your screen, the model sees the preview too. |
-| **Current setup** | The config and model that are loaded. **Save config** saves your settings, **Change model or config** opens the Models page. |
+| **Current setup** | The config and model that are loaded. **Save config** saves your settings, **Config codes** makes or uses a config share code (see [Settings](#settings)), **Change model or config** opens the Models page. |
 | **Quick tune** | Sensitivity, FOV size and minimum confidence. These are the same settings as on the other pages, placed here because they're changed the most. |
 
 ### Aim
@@ -297,9 +297,10 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 |---|---|
 | **Minimum confidence** | How sure the model must be (in %) before something counts as a target. Higher gives fewer false hits but may miss targets. Above 95% it may detect nothing; below 35% it may aim at things that aren't players. |
 | **Target class** | For models with several classes (e.g. head and body): which class to aim at, or **Best Confidence** to take whichever is most certain. |
-| **Image size** | The resolution the model sees, from 160 to 1024 px. **Smaller is faster, larger is more accurate.** Use the size your model was trained at; it also sets the largest FOV size. |
+| **Image size** | The resolution the model sees, from 160 to 1024 px. **Smaller is faster, larger is more accurate.** Use the size your model was trained at. Only shown for models with a dynamic input size: a fixed-size model always runs at its own size. |
+| **Scan size** | From v2.7.0, for **any model**, fixed-size ones included. The square around your crosshair the model looks at, from 160 to 1024 px: Whales captures that square and resizes it to the model's own size. **Smaller zooms in** (far targets look bigger, less of the screen is searched), **larger covers more of the screen** (targets look smaller). The model's speed doesn't change, and resizing costs about 1 ms per frame on an i7-14650HX. **Same as the model** (the default) captures exactly the model's size, as before. It applies at once, without reloading the model, and doesn't change how strongly it aims. It's never bigger than your display, and it sets the largest FOV size: lowering it caps the FOV slider, and your FOV comes back when you raise it again. |
 | **Graphics card** | Which graphics card runs the model, or automatic (the fastest card). The choice stays on this PC (`%LOCALAPPDATA%\Whales\engine.json`), not in configs you share. |
-| **Engine** (CUDA build) | **CUDA** or **TensorRT (FP16)**. TensorRT is often faster on NVIDIA cards: on an RTX 4080, **Benchmark models** measured `6403.onnx` at 2.11 ms per frame with TensorRT against 3.69 ms with CUDA. Until TensorRT is set up, its item reads **TensorRT (FP16), set it up first**, and picking it opens **Set up TensorRT**; once it's set up, the item shows its version (such as **TensorRT 10.16 (FP16)**). The first time a model loads with TensorRT, TensorRT optimizes it for your card, which takes a few minutes (about 3 minutes for `6403.onnx` on an RTX 4080). After that it's cached in `%LOCALAPPDATA%\Whales\trt-cache` and loads quickly. If a model doesn't load with TensorRT, set this back to CUDA. |
+| **Engine** (CUDA build) | **CUDA** or **TensorRT (FP16)**. TensorRT is often faster on NVIDIA cards: on an RTX 4080, **Benchmark models** measured `6403.onnx` at 2.11 ms per frame with TensorRT against 3.69 ms with CUDA. Until TensorRT is set up, its item reads **TensorRT (FP16), set it up first**, and picking it opens **Set up TensorRT**; once it's set up, the item shows its version (such as **TensorRT 10.16 (FP16)**). The first time a model loads with TensorRT, TensorRT optimizes it for your card, which takes a few minutes (about 3 minutes for `6403.onnx` on an RTX 4080). From v2.7.0 that happens in the background: the model starts on CUDA straight away, the Engine chip's tooltip shows how long the optimizing has taken, and Whales switches to TensorRT by itself when it's ready. After that it's cached in `%LOCALAPPDATA%\Whales\trt-cache` and loads quickly. If a model doesn't load with TensorRT, set this back to CUDA. |
 | **Set up TensorRT** (CUDA build) | Downloads and installs TensorRT for you (from v2.6.8). It downloads NVIDIA's TensorRT 10.16.1 runtime DLLs from this repository's GitHub (the `tensorrt-10.16.1.11` pre-release), checks every file against a size and SHA-256 built into Whales, and installs them in `%LOCALAPPDATA%\Whales\tensorrt`. It only downloads the core DLLs and the builder file for your card's generation (its compute capability): 404 MB for an RTX 4080 instead of 2.2 GB for every generation. Then it loads TensorRT once to check it works. The setup links NVIDIA's licence for TensorRT. **Use a folder I downloaded** sets it up from NVIDIA's own zip instead (TensorRT 10 for Windows and CUDA 12, 10.9 or a newer 10.x): unzip it anywhere and pick the folder, and Whales checks the files and copies the ones it needs. TensorRT needs CUDA 12 and cuDNN 9 set up first, and a card with compute capability 7.5 or newer (the GTX 16 and RTX 20 series and newer); on an older card the setup says so. From v2.6.9, once TensorRT is set up the row reads **TensorRT** and says which version is installed, so there is nothing to download again. |
 
 **Benchmark**
@@ -344,7 +345,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | Option | What it does |
 |---|---|
 | **Simple layout** | Shows only the main options on each page, in one centred column, with a quieter header and plainer page descriptions. Hidden in this layout: smoothing, the movement preview, prediction method and lead, Dynamic FOV, tracer start, overlay styling, capture method, Hide from recordings, the extra hotkeys, model switching and training data. Your values for hidden options still apply. Home has a one-click button to switch either way. |
-| **Hotkeys** | All keys in one place: **Aim**, **Second aim**, **Aim assist toggle** (default Delete: turns aim assist on or off each time you press it), **Dynamic FOV** and **Next model**. Click a key, then press the new key or mouse button. |
+| **Hotkeys** | All keys in one place: **Aim**, **Second aim**, **Aim assist toggle** (default Delete: turns aim assist on or off each time you press it), **Dynamic FOV** and **Next model**. Click a key, then press the new key or mouse button. From v2.7.0, **Show on screen** puts a small label at the top of the screen when you press the aim assist toggle or next model key ("Aim assist ON", "Model 6403"): it never takes focus from your game and is left out of screen capture, so the model never sees it (like every overlay it shows over borderless and windowed games, not exclusive fullscreen). **Play a sound** plays a rising tone for on, a falling one for off and two blips for the next model; it works in exclusive fullscreen too. Both are on by default. |
 | **Save training images** | Saves screenshots of detections while you play, to `bin\images`, for training your own models. |
 | **Auto-label images** | Also writes the detection boxes as YOLO label files to `bin\labels`. |
 | **Appearance** | The accent colour used across the app, including the logo. |
@@ -356,6 +357,8 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Changelog** | Every release of Whales and what changed in it. |
 | **Report a bug** | Opens a new GitHub issue with your Whales version and PC details filled in, without your name, PC name or folder paths. |
 | **Save config** | Saves all your current settings as a `.cfg` file you can load later from the Models page. |
+| **Create config share code** | From v2.7.0. Pick one of your configs (or your current settings); Whales uploads it to its config storage at `whales.raggy.cc` and shows a short code such as `GWN3-D7FE` to copy and share. Your mouse device, board, COM port, capture method and display are never uploaded. Codes don't expire. Like config files, codes don't hold on/off switches such as sticky aim or predictions. |
+| **Use a config code** | Enter a code someone shared (a pasted link works too). Whales gets that config, cleans it like a downloaded config, saves it as a new file in `bin\configs` (it never replaces one you have) and loads it. Your mouse device, board, COM port, capture method and display don't change. |
 | **Debug mode** (advanced) | Logs extra details, for troubleshooting. |
 | **About** | Version (click it to open its release page), **Check for Updates** (the same update window, or "You're up to date"), a link to this repository, and the credits. |
 
