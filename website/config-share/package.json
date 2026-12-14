@@ -1,0 +1,14 @@
+{
+  "name": "whales-config-share",
+  "private": true,
+  "description": "Stores Whales config share codes: a Cloudflare Worker with a D1 database",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

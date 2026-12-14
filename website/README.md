@@ -129,3 +129,36 @@ counts are only shown when they come from GitHub.
 - **Hero Live view** (`hero.js`): an illustration. The figures, boxes and confidence numbers are made up; the
   crosshair is moved by the ported `AimPathController`. The page labels it as an illustration.
 - Both respect "reduce motion" and stop animating when scrolled out of view.
+
+## Config share codes (`config-share/`)
+
+Whales' **Create config share code** uploads a config here and gets a short code (`ABCD-EFGH`); **Use a config
+code** gets it back. It's a Cloudflare Worker with a D1 database on the free plan, routed at
+`whales.raggy.cc/api/configs*` in front of the site (the rest of the site still comes through the tunnel).
+Limits: 10 codes an hour and 30 a day per uploader (an IPv6 /64 counts as one), 2,000 codes and 4 MB a day in
+all, and new codes stop at 400 MB stored (codes made before keep working). Uploaders' IPs are only kept as a
+keyed hash. Codes don't expire, and there's no delete yet: remove one by hand with
+`npx wrangler d1 execute whales-config-share --remote --command "DELETE FROM configs WHERE code = 'ABCDEFGH'"`.
+
+First setup, from `website\config-share` (Node.js 18 or newer):
+
+```powershell
+npm install
+npx wrangler login
+npx wrangler d1 create whales-config-share
+```
+
+Put the `database_id` it prints into `wrangler.toml`, then:
+
+```powershell
+npx wrangler d1 execute whales-config-share --remote --file=schema.sql
+npx wrangler secret put IP_SALT
+npx wrangler deploy
+```
+
+For `IP_SALT`, paste a long random string (for example `python -c "import secrets; print(secrets.token_hex(32))"`).
+Recommended in the Cloudflare dashboard: a rate limiting rule (Security → WAF) for `whales.raggy.cc/api/configs*`,
+so a flood of requests is stopped before it counts against the free plan's 100,000 Worker requests a day.
+
+Test locally with `npx wrangler d1 execute whales-config-share --local --file=schema.sql`, `npx wrangler dev`, and
+start a Whales test copy with `WHALES_CONFIG_SHARE_URL=http://127.0.0.1:8787/api/configs` in its environment.

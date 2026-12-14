@@ -1,0 +1,18 @@
+# Whales config share codes: https://whales.raggy.cc/api/configs (see src/index.js)
+name = "whales-config-share"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# In front of the Whales site (which comes through the Cloudflare Tunnel): only /api/configs reaches the Worker
+[[routes]]
+pattern = "whales.raggy.cc/api/configs*"
+zone_name = "raggy.cc"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "whales-config-share"
+# From `npx wrangler d1 create whales-config-share` (2026-12-14, region WEUR)
+database_id = "c1f2ac93-260a-46e5-9861-bd30598d768f"
+
+# Secret (not in this file): IP_SALT, set with `npx wrangler secret put IP_SALT`; locally from .dev.vars
