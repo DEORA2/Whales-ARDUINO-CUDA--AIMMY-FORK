@@ -36,6 +36,22 @@ namespace Whales2.AILogic
 
         // Dynamic properties instead of constants
         public int IMAGE_SIZE => _currentImageSize;
+
+        public const int MinScanSize = 160, MaxScanSize = 1024;
+        // Scan size: the square captured around the crosshair, resized to the model's input (IMAGE_SIZE). 0 = the
+        // model's own size. Set from the UI thread; each frame reads it once, into _frameScan.
+        private volatile int _scanSetting;
+        // This frame's scan size (only the AI thread uses it): boxes are in these capture pixels, 1:1 with the screen
+        private int _frameScan;
+
+        /// <summary>The scan size to use from the next frame on (0: the model's own size). No reload is needed.</summary>
+        public void SetScanSize(int size) => _scanSetting = size is >= MinScanSize and <= MaxScanSize ? size : 0;
+
+        /// <summary>A scan size setting's value: 160 to 1024 in steps of 32 (the list's sizes), else 0 (the model's own
+        /// size, also for "Same as the model").</summary>
+        public static int ParseScanSize(object? value) =>
+            int.TryParse(value?.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int size) &&
+            size is >= MinScanSize and <= MaxScanSize && size % 32 == 0 ? size : 0;
         private int NUM_DETECTIONS { get; set; } = 8400; // Will be set dynamically for dynamic models
         private bool IsDynamicModel { get; set; } = false;
 
@@ -83,6 +99,40 @@ namespace Whales2.AILogic
         private CudaGraphRunner? _graphRunner;
         private readonly object _inferenceLock = new();
         private bool _disposed;
+        private string _modelName = "";
+
+#if !WHALES_DIRECTML
+        // TensorRT for a model with no saved engine yet: CUDA runs the model while a background thread builds the engine,
+        // then the AI loop switches to it between two frames (outputs of the old session are in use until the frame ends)
+        private sealed record TensorRtPlan(string ModelPath, int Ordinal, CudaDeviceInfo? Device, Whales2.Other.TensorRtCheck Trt,
+            string InputName, int[] Dims, int Size, string CacheDir, bool Cached);
+        private TensorRtPlan? _tensorRtPlan;
+        private volatile InferenceSession? _pendingTensorRt;
+        // Set by the switch to TensorRT: the AI loop goes on in a fresh thread
+        private bool _handOverLoopThread;
+        // One engine build at a time: two at once would compete for the card (and each other's timings)
+        private static readonly SemaphoreSlim TensorRtBuildGate = new(1, 1);
+#endif
+        private static int _tensorRtBuilds;
+        // UTC ticks (0 = none), read by the UI thread while the build thread writes them
+        private static long _tensorRtBuildingSinceTicks;
+        private long _tensorRtWaitStartTicks;
+
+        /// <summary>True while a TensorRT engine is being built in the background (CUDA build; always false in DirectML).</summary>
+        public static bool TensorRtBuildRunning => Volatile.Read(ref _tensorRtBuilds) > 0;
+
+        /// <summary>When the TensorRT build running now started (UTC), whichever model it's for (an unloaded model's build
+        /// can't be stopped halfway, so it can still be running); null when none is.</summary>
+        public static DateTime? TensorRtBuildingSinceUtc => FromTicks(Interlocked.Read(ref _tensorRtBuildingSinceTicks));
+
+        /// <summary>When this model started waiting for its TensorRT engine in the background (UTC); null when it isn't.</summary>
+        public DateTime? TensorRtBuildStartedUtc
+        {
+            get => FromTicks(Interlocked.Read(ref _tensorRtWaitStartTicks));
+            private set => Interlocked.Exchange(ref _tensorRtWaitStartTicks, value?.Ticks ?? 0);
+        }
+
+        private static DateTime? FromTicks(long ticks) => ticks == 0 ? null : new DateTime(ticks, DateTimeKind.Utc);
 
         private Thread? _aiLoopThread;
         private volatile bool _isAiLoopRunning;
@@ -288,6 +338,7 @@ namespace Whales2.AILogic
         {
             // Initialize the cached image size
             _currentImageSize = int.Parse(Dictionary.dropdownState["Image Size"]);
+            _scanSetting = Dictionary.dropdownState.TryGetValue("Scan Size", out var scan) ? ParseScanSize((object?)scan) : 0;
 
             // Initialize DXGI capture for current display
             if (Dictionary.dropdownState["Screen Capture Method"] == "DirectX")
@@ -380,12 +431,28 @@ namespace Whales2.AILogic
 
             if (cuda && Whales2.Other.EngineSettings.UseTensorRt)
             {
-                var trtSession = TryCreateTensorRtSession(modelPath, available, ordinal, device);
-                if (trtSession != null)
+                var plan = PlanTensorRt(modelPath, available, ordinal, device);
+                // A saved engine loads in seconds, but not while TensorRT builds another one (it waits for that build to end)
+                if (plan is { Cached: true } && TensorRtBuildGate.Wait(0))
                 {
-                    provider = "TensorRT";
-                    UseGpu(device);
-                    return trtSession;
+                    InferenceSession? trtSession;
+                    string? failure;
+                    try { trtSession = TryCreateTensorRtSession(plan, background: false, out failure); }
+                    finally { TensorRtBuildGate.Release(); }
+                    if (trtSession != null)
+                    {
+                        provider = "TensorRT";
+                        UseGpu(device);
+                        return trtSession;
+                    }
+                    EngineNote = failure;
+                    Log(LogLevel.Warning, failure ?? "TensorRT didn't start, so CUDA runs the model.", true, 8000);
+                }
+                else if (plan != null)
+                {
+                    // No saved engine yet, or TensorRT is busy building another model's: CUDA runs this one until TensorRT
+                    // can take it, in the background (started by LoadModelAsync)
+                    _tensorRtPlan = plan;
                 }
             }
 
@@ -433,11 +500,10 @@ namespace Whales2.AILogic
 
 #if !WHALES_DIRECTML
         /// <summary>
-        /// TensorRT (FP16) with CUDA behind it for layers TensorRT can't take. The first load of a model builds an engine,
-        /// which takes minutes; it's cached per model, size, card and TensorRT version so later loads are quick. Null (with
-        /// the reason in <see cref="EngineNote"/>) when TensorRT can't run: the caller uses CUDA then.
+        /// Whether TensorRT can run this model, and where its engine is cached (per model, size, card and TensorRT version).
+        /// Null (with the reason in <see cref="EngineNote"/>) when it can't: the caller uses CUDA then.
         /// </summary>
-        private InferenceSession? TryCreateTensorRtSession(string modelPath, HashSet<string> available, int ordinal, CudaDeviceInfo? device)
+        private TensorRtPlan? PlanTensorRt(string modelPath, HashSet<string> available, int ordinal, CudaDeviceInfo? device)
         {
             if (!available.Contains("TensorrtExecutionProvider"))
             {
@@ -455,42 +521,14 @@ namespace Whales2.AILogic
 
             try
             {
-                var problems = Whales2.Other.TensorRtSetup.PrepareForSession(trt);
-                if (problems.Count > 0) Log(LogLevel.Warning, $"TensorRT DLLs: {string.Join("; ", problems)}");
-
                 var (inputName, dims) = SessionFactory.ReadInput(modelPath);
                 int size = dims.Length == 4 && dims[2] > 0 ? dims[2] : IMAGE_SIZE;
                 var file = new FileInfo(modelPath);
                 string cache = Path.Combine(Whales2.Other.TensorRtSetup.CacheRoot, SessionFactory.EngineCacheFolderName(
                     file.Name, file.Length, file.LastWriteTimeUtc, size, device?.Name ?? $"cuda{ordinal}", trt.CacheId, ModelBenchmark.OrtVersion() ?? ""));
                 Directory.CreateDirectory(cache);
-                bool cached = Whales2.Other.TensorRtSetup.HasEngine(cache);
-                LoadStage = cached ? "Loading TensorRT" : "Optimizing for TensorRT (first load only)";
-                if (!cached)
-                    Log(LogLevel.Info, "Optimizing the model for TensorRT. Only the first load does this, and it can take a few minutes.", true, 8000);
-
-                using var options = SessionFactory.CreateSessionOptions();
-                SessionFactory.SetCpuThreads(options, onCpu: false);
-                SessionFactory.AppendTensorRtThenCuda(options,
-                    SessionFactory.TensorRtOptions(ordinal, cache, ModelBenchmark.TimingCacheFolder(trt), SessionFactory.ProfileShape(inputName, dims, size)),
-                    ordinal);
-                var session = new InferenceSession(modelPath, options);
-                try
-                {
-                    // One run now, so nothing is left to build on the first aiming frame
-                    var probe = new DenseTensor<float>(new[] { 1, dims.Length == 4 && dims[1] > 0 ? dims[1] : 3, size, size });
-                    using var _ = session.Run(new[] { NamedOnnxValue.CreateFromTensor(inputName, probe) }, new[] { session.OutputNames[0] });
-                }
-                catch
-                {
-                    session.Dispose();
-                    throw;
-                }
-
-                try { Directory.SetLastWriteTimeUtc(cache, DateTime.UtcNow); } catch { }
-                Whales2.Other.TensorRtSetup.PruneEngineCache();
-                Log(LogLevel.Info, $"TensorRT {trt.VersionText} (FP16) on {device?.Name ?? "the default GPU"} (device {ordinal}), engine cache {cache}");
-                return session;
+                return new TensorRtPlan(modelPath, ordinal, device, trt, inputName, dims, size, cache,
+                    Whales2.Other.TensorRtSetup.HasEngine(cache));
             }
             catch (Exception ex)
             {
@@ -498,10 +536,196 @@ namespace Whales2.AILogic
                 Log(LogLevel.Warning, EngineNote, true, 8000);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// TensorRT (FP16) with CUDA behind it for layers TensorRT can't take. Without a saved engine this builds one, which
+        /// takes minutes; with one it loads in seconds. Null with the reason in <paramref name="failure"/> when it can't run.
+        /// <paramref name="background"/>: built while CUDA already runs the model, so the load readout isn't touched.
+        /// </summary>
+        private InferenceSession? TryCreateTensorRtSession(TensorRtPlan plan, bool background, out string? failure)
+        {
+            failure = null;
+            try
+            {
+                var problems = Whales2.Other.TensorRtSetup.PrepareForSession(plan.Trt);
+                if (problems.Count > 0) Log(LogLevel.Warning, $"TensorRT DLLs: {string.Join("; ", problems)}");
+
+                if (!background) LoadStage = plan.Cached ? "Loading TensorRT" : "Optimizing for TensorRT (first load only)";
+
+                using var options = SessionFactory.CreateSessionOptions();
+                SessionFactory.SetCpuThreads(options, onCpu: false);
+                SessionFactory.AppendTensorRtThenCuda(options,
+                    SessionFactory.TensorRtOptions(plan.Ordinal, plan.CacheDir, ModelBenchmark.TimingCacheFolder(plan.Trt),
+                        SessionFactory.ProfileShape(plan.InputName, plan.Dims, plan.Size)),
+                    plan.Ordinal);
+                var session = new InferenceSession(plan.ModelPath, options);
+                try
+                {
+                    // One run now, so nothing is left to build on the first aiming frame
+                    var probe = new DenseTensor<float>(new[] { 1, plan.Dims.Length == 4 && plan.Dims[1] > 0 ? plan.Dims[1] : 3, plan.Size, plan.Size });
+                    using var _ = session.Run(new[] { NamedOnnxValue.CreateFromTensor(plan.InputName, probe) }, new[] { session.OutputNames[0] });
+                }
+                catch
+                {
+                    session.Dispose();
+                    throw;
+                }
+
+                try { Directory.SetLastWriteTimeUtc(plan.CacheDir, DateTime.UtcNow); } catch { }
+                Whales2.Other.TensorRtSetup.PruneEngineCache();
+                // Debug mode's log file can be busy with another thread's line: that mustn't throw the session away
+                try { Log(LogLevel.Info, $"TensorRT {plan.Trt.VersionText} (FP16) on {plan.Device?.Name ?? "the default GPU"} (device {plan.Ordinal}), engine cache {plan.CacheDir}"); }
+                catch { }
+                return session;
+            }
+            catch (Exception ex)
+            {
+                failure = $"TensorRT didn't start, so CUDA runs the model: {SessionFactory.ShortError(ex.Message)}";
+                return null;
+            }
             finally
             {
-                LoadStage = null;
+                if (!background) LoadStage = null;
             }
+        }
+
+        /// <summary>
+        /// Builds the TensorRT engine on its own thread while CUDA runs the model; the AI loop switches to it when it's ready.
+        /// A thread of its own (not the pool) so ONNX Runtime's per-thread state for the build goes when it ends.
+        /// </summary>
+        private void StartTensorRtInBackground(TensorRtPlan plan)
+        {
+            TensorRtBuildStartedUtc = DateTime.UtcNow;
+            EngineNote = plan.Cached
+                ? "TensorRT is still optimizing another model, so CUDA runs this one until it's done. Then Whales switches to TensorRT by itself."
+                : "Optimizing the model for TensorRT in the background (only its first load does this, usually a few minutes). " +
+                  "CUDA runs it until then, and Whales switches to TensorRT by itself.";
+            new Thread(() => BuildTensorRtInBackground(plan))
+            {
+                IsBackground = true,
+                Priority = ThreadPriority.BelowNormal,
+                Name = "Whales TensorRT build",
+            }.Start();
+
+            // The AI loop runs already: an exception from here would make InitializeModel load the model a second time
+            try
+            {
+                Log(LogLevel.Info, plan.Cached
+                    ? $"TensorRT is busy optimizing another model, so CUDA runs {_modelName} until it's done. Then Whales switches to TensorRT by itself."
+                    : $"Optimizing {_modelName} for TensorRT in the background. CUDA runs it meanwhile, and Whales switches " +
+                      "to TensorRT by itself when it's ready (first load only, a few minutes).", true, 8000);
+            }
+            catch { }
+        }
+
+        private void BuildTensorRtInBackground(TensorRtPlan plan)
+        {
+            bool entered = false;
+            try
+            {
+                TensorRtBuildGate.Wait();
+                entered = true;
+                // Unloaded, or switched to CUDA, while an earlier build held the gate
+                if (_disposed || !Whales2.Other.EngineSettings.UseTensorRt) return;
+
+                InferenceSession? session;
+                string? failure;
+                Interlocked.Increment(ref _tensorRtBuilds);
+                Interlocked.Exchange(ref _tensorRtBuildingSinceTicks, DateTime.UtcNow.Ticks);
+                try
+                {
+                    // An earlier load of this model may have saved the engine while this one waited
+                    bool cached = Whales2.Other.TensorRtSetup.HasEngine(plan.CacheDir);
+                    session = TryCreateTensorRtSession(plan with { Cached = cached }, background: true, out failure);
+
+                    // A session that built its engine keeps TensorRT's builder memory, and TensorRT only lets it go once
+                    // none of its objects is left (about 2.3 GB more than the same engine loaded from the cache, on an
+                    // RTX 4080 laptop). So close the session that built it first, then load the saved engine fresh.
+                    if (session != null && !cached && Whales2.Other.TensorRtSetup.HasEngine(plan.CacheDir))
+                    {
+                        session.Dispose();
+                        session = _disposed ? null : TryCreateTensorRtSession(plan with { Cached = true }, background: true, out failure);
+                    }
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _tensorRtBuildingSinceTicks, 0);
+                    Interlocked.Decrement(ref _tensorRtBuilds);
+                }
+
+                if (session != null)
+                {
+                    lock (_inferenceLock)
+                    {
+                        if (!_disposed)
+                        {
+                            _pendingTensorRt = session;
+                            session = null;
+                        }
+                    }
+                    // This model was unloaded meanwhile: the engine stays saved, so its next load starts on TensorRT
+                    session?.Dispose();
+                    return;
+                }
+                if (!_disposed) TensorRtBuildFailed(failure ?? "TensorRT didn't start, so CUDA runs the model.");
+            }
+            catch (Exception ex)
+            {
+                if (!_disposed) TensorRtBuildFailed($"TensorRT didn't start, so CUDA runs the model: {SessionFactory.ShortError(ex.Message)}");
+            }
+            finally
+            {
+                if (entered) TensorRtBuildGate.Release();
+            }
+        }
+
+        private void TensorRtBuildFailed(string note)
+        {
+            TensorRtBuildStartedUtc = null;
+            EngineNote = note;
+            // This thread ends here: a notice that can't be shown (Whales closing) mustn't take the app down with it
+            try { Log(LogLevel.Warning, note, true, 8000); } catch { }
+        }
+
+        /// <summary>
+        /// On the AI loop thread, between frames: the TensorRT session replaces the CUDA one (or CUDA graph). Only here is no
+        /// output of the old session still in use (graph outputs and results are read after the inference lock is let go).
+        /// </summary>
+        private void SwitchToTensorRt()
+        {
+            lock (_inferenceLock)
+            {
+                var session = _pendingTensorRt;
+                _pendingTensorRt = null;
+                if (session == null) return;
+                if (_disposed)
+                {
+                    session.Dispose();
+                    return;
+                }
+                if (_graphRunner != null)
+                {
+                    _graphRunner.Dispose();   // also disposes its session (_onnxModel)
+                    _graphRunner = null;
+                }
+                else
+                {
+                    _onnxModel?.Dispose();
+                }
+                _onnxModel = session;
+            }
+
+            _handOverLoopThread = true;
+            TensorRtBuildStartedUtc = null;
+            ExecutionProvider = "TensorRT";
+            EngineNote = null;
+            _perfEngine = PerfHistory.EngineOf("TensorRT", false);
+            PerfHistory.Mark($"Engine changed to {PerfHistory.EngineName(_perfEngine)} ({_modelName})");
+            _lastLoadedEngine = _perfEngine;
+            try { Log(LogLevel.Info, "TensorRT is ready, so the model runs on it now. Later loads of this model start on TensorRT straight away.", true, 6000); }
+            catch { }
+            ShowProviderNotice("USING TENSORRT");
         }
 #endif
 
@@ -527,6 +751,27 @@ namespace Whales2.AILogic
             ShowProviderNotice("USING CUDA GRAPHS");
         }
 
+        /// <summary>
+        /// CUDA graphs, unless a TensorRT build is running: ONNX Runtime records the graph in CUDA's global capture mode,
+        /// which a build's memory calls on another thread would break (or the build would fail). A model that then
+        /// switches to TensorRT loses nothing; one staying on CUDA gets its graph at its next load.
+        /// </summary>
+        private void EnableCudaGraphUnlessBuilding(string modelPath)
+        {
+#if WHALES_DIRECTML
+            TryEnableCudaGraph(modelPath);
+#else
+            if (!TensorRtBuildGate.Wait(0))
+            {
+                Log(LogLevel.Info, "CUDA graphs not used for this load: TensorRT is building an engine in the background");
+                ShowProviderNotice("USING CUDA");
+                return;
+            }
+            try { TryEnableCudaGraph(modelPath); }
+            finally { TensorRtBuildGate.Release(); }
+#endif
+        }
+
         private static void ShowProviderNotice(string message)
         {
             try
@@ -542,6 +787,7 @@ namespace Whales2.AILogic
         private Task LoadModelAsync(string modelPath)
         {
             string provider = "CPU";
+            _modelName = Path.GetFileNameWithoutExtension(modelPath);
             ExecutionProvider = "N/A";
             LastCudaError = null;
             EngineNote = null;
@@ -593,7 +839,7 @@ namespace Whales2.AILogic
                 }
 
                 if (provider == "CUDA")
-                    TryEnableCudaGraph(modelPath);
+                    EnableCudaGraphUnlessBuilding(modelPath);
                 else
                     ShowProviderNotice(provider switch { "DirectML" => "USING DIRECTML", "TensorRT" => "USING TENSORRT", _ => "USING CPU" });
 
@@ -620,12 +866,12 @@ namespace Whales2.AILogic
 
             // Begin the loop
             _isAiLoopRunning = true;
-            _aiLoopThread = new Thread(AiLoop)
-            {
-                IsBackground = true,
-                Priority = ThreadPriority.AboveNormal // Higher priority for AI thread
-            };
-            _aiLoopThread.Start();
+            StartAiLoopThread();
+
+#if !WHALES_DIRECTML
+            if (_tensorRtPlan is { } plan && provider == "CUDA")
+                StartTensorRtInBackground(plan);
+#endif
             return Task.CompletedTask;
         }
 
@@ -944,7 +1190,8 @@ namespace Whales2.AILogic
 
         private void PublishAimState(bool engaged, Prediction? target)
         {
-            float cross = IMAGE_SIZE / 2f;
+            // Boxes are in capture pixels: the crosshair is the middle of this frame's scan square
+            float cross = (_frameScan > 0 ? _frameScan : IMAGE_SIZE) / 2f;
             bool onTarget = target != null && AimStateTracker.IsOnTarget(target.Rectangle, cross, cross);
             long now = Stopwatch.GetTimestamp();
             var state = _aimStateTracker.Update(engaged, target != null, target?.IsPredicted == true, onTarget,
@@ -958,6 +1205,17 @@ namespace Whales2.AILogic
         /// TensorRT 10.16: about 21 MB of RAM and 20 MB of graphics memory per thread), so a loop that moved between
         /// pool threads kept growing.
         /// </summary>
+        private void StartAiLoopThread()
+        {
+            var thread = new Thread(AiLoop)
+            {
+                IsBackground = true,
+                Priority = ThreadPriority.AboveNormal // Higher priority for AI thread
+            };
+            _aiLoopThread = thread;
+            thread.Start();
+        }
+
         private void AiLoop()
         {
             Stopwatch stopwatch = new();
@@ -972,6 +1230,20 @@ namespace Whales2.AILogic
                 try
                 {
                     if (AiLoopOnce(stopwatch, DetectedPlayerOverlay, ref wasAiming)) failuresInARow = 0;
+#if !WHALES_DIRECTML
+                    if (_handOverLoopThread)
+                    {
+                        // Switched to TensorRT: carry on in a new thread. ONNX Runtime keeps the CUDA session's working
+                        // state per thread that ran it (GBs with cuDNN), and only lets it go when that thread ends
+                        _handOverLoopThread = false;
+                        if (wasAiming)
+                        {
+                            try { DisableOverlay(DetectedPlayerOverlay!); PublishAimState(false, null); } catch { }
+                        }
+                        if (_isAiLoopRunning) StartAiLoopThread();
+                        return;
+                    }
+#endif
                 }
                 catch (ThreadInterruptedException)
                 {
@@ -1015,6 +1287,10 @@ namespace Whales2.AILogic
                 Thread.Sleep(1);
                 return ranFrame;
             }
+
+#if !WHALES_DIRECTML
+            if (_pendingTensorRt != null) SwitchToTensorRt();
+#endif
 
             stopwatch.Restart();
 
@@ -1222,8 +1498,8 @@ namespace Whales2.AILogic
 
                 Application.Current?.Dispatcher.BeginInvoke(() =>
                     Dictionary.FOVWindow.FOVStrictEnclosure.Margin = new Thickness(
-                        Convert.ToInt16(displayRelativeX / WinAPICaller.scalingFactorX) - 320, // this is based off the window size, not the size of the model -whip
-                        Convert.ToInt16(displayRelativeY / WinAPICaller.scalingFactorY) - 320, 0, 0));
+                        Convert.ToInt16(displayRelativeX / WinAPICaller.scalingFactorX) - 512, // half the FOV ring's 1024 box (FOV.xaml), not the model's size
+                        Convert.ToInt16(displayRelativeY / WinAPICaller.scalingFactorY) - 512, 0, 0));
             }
         }
 
@@ -1351,7 +1627,12 @@ namespace Whales2.AILogic
             double YOffsetPercentage = Dictionary.sliderSettings["Y Offset (%)"];
             double XOffsetPercentage = Dictionary.sliderSettings["X Offset (%)"];
 
-            var rect = closestPrediction.Rectangle;
+            // The box is in capture pixels. Shift it so the crosshair (the scan square's middle) lands where the model's
+            // middle would, then scale by screen size / model size as before: the scan size doesn't change the aim's
+            // strength, and with scan = model size nothing moves.
+            float shift = ((_frameScan > 0 ? _frameScan : IMAGE_SIZE) - IMAGE_SIZE) / 2f;
+            var rect = closestPrediction.Rectangle;   // a copy (struct)
+            rect.Offset(-shift, -shift);
 
             if (Dictionary.toggleState["X Axis Percentage Adjustment"])
             {
@@ -1368,14 +1649,13 @@ namespace Whales2.AILogic
             }
             else
             {
-                detectedY = CalculateDetectedY(scaleY, YOffset, closestPrediction);
+                detectedY = CalculateDetectedY(scaleY, YOffset, rect);
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static int CalculateDetectedY(float scaleY, double YOffset, Prediction closestPrediction)
+        private static int CalculateDetectedY(float scaleY, double YOffset, RectangleF rect)
         {
-            var rect = closestPrediction.Rectangle;
             float yBase = rect.Y;
             float yAdjustment = 0;
 
@@ -1499,7 +1779,18 @@ namespace Whales2.AILogic
                 targetY = DisplayManager.ScreenTop + (DisplayManager.ScreenHeight / 2);
             }
 
-            Rectangle detectionBox = new(targetX - IMAGE_SIZE / 2, targetY - IMAGE_SIZE / 2, IMAGE_SIZE, IMAGE_SIZE); // Detection box dynamic size
+            // The scan square, read once for the whole frame and resized to the model's input by the capture. Never
+            // bigger than the display. (Centred on the mouse it can still reach past an edge: the capture makes that
+            // part black.)
+            int scan = _scanSetting > 0 ? _scanSetting : IMAGE_SIZE;
+            if (DisplayManager.CurrentDisplay != null)
+            {
+                int fit = Math.Min(ScreenWidth, ScreenHeight);
+                if (fit >= MinScanSize && scan > fit) scan = fit;
+            }
+            if (scan != _frameScan) _stickyTracker.Reset();   // a held target's box size changes with the scale
+            _frameScan = scan;
+            Rectangle detectionBox = new(targetX - scan / 2, targetY - scan / 2, scan, scan);
 
             IDisposableReadOnlyCollection<DisposableNamedOnnxValue>? results = null;
             Tensor<float>? outputTensor;
@@ -1534,10 +1825,11 @@ namespace Whales2.AILogic
 
                 // Calculate the FOV boundaries
                 float FovSize = (float)Dictionary.sliderSettings["FOV Size"];
-                float fovMinX = (IMAGE_SIZE - FovSize) / 2.0f;
-                float fovMaxX = (IMAGE_SIZE + FovSize) / 2.0f;
-                float fovMinY = (IMAGE_SIZE - FovSize) / 2.0f;
-                float fovMaxY = (IMAGE_SIZE + FovSize) / 2.0f;
+                // In capture pixels (FOV size is screen pixels, and capture pixels are 1:1 with the screen)
+                float fovMinX = (scan - FovSize) / 2.0f;
+                float fovMaxX = (scan + FovSize) / 2.0f;
+                float fovMinY = (scan - FovSize) / 2.0f;
+                float fovMaxY = (scan + FovSize) / 2.0f;
 
                 //List<double[]> KDpoints;
                 List<Prediction> KDPredictions;
@@ -1668,7 +1960,7 @@ namespace Whales2.AILogic
             }
 
             float switchRadius = (float)Dictionary.sliderSettings["Sticky Aim Threshold"];
-            return _stickyTracker.Update(detections, detectionBox.Left, detectionBox.Top, IMAGE_SIZE,
+            return _stickyTracker.Update(detections, detectionBox.Left, detectionBox.Top, detectionBox.Width,
                 switchRadius, Stopwatch.GetTimestamp());
         }
         private void UpdateDetectionBox(Prediction target, Rectangle detectionBox)
@@ -1697,8 +1989,12 @@ namespace Whales2.AILogic
             var zones = ExclusionZones.Current;
             _captureZoneCount = zones.Length > 0 && Dictionary.toggleState["Exclusion Zones"]
                 ? ExclusionZones.ToCapture(zones, ScreenLeft, ScreenTop, ScreenWidth, ScreenHeight,
-                    detectionBox.Left, detectionBox.Top, IMAGE_SIZE, _captureZones)
+                    detectionBox.Left, detectionBox.Top, detectionBox.Width, _captureZones)
                 : 0;
+
+            // Capture pixels per model pixel: boxes are moved into capture pixels right after decoding (1 when the scan
+            // size is the model's size), so everything after works on the screen's scale
+            float captureScale = detectionBox.Width / (float)IMAGE_SIZE;
 
             float minConfidence = (float)Dictionary.sliderSettings["AI Minimum Confidence"] / 100.0f;
             string selectedClass = Dictionary.dropdownState["Target Class"];
@@ -1797,6 +2093,14 @@ namespace Whales2.AILogic
                     height *= IMAGE_SIZE;
                 }
 
+                if (captureScale != 1f)
+                {
+                    x_center *= captureScale;
+                    y_center *= captureScale;
+                    width *= captureScale;
+                    height *= captureScale;
+                }
+
                 float x_min = x_center - width / 2;
                 float y_min = y_center - height / 2;
                 float x_max = x_center + width / 2;
@@ -1815,8 +2119,8 @@ namespace Whales2.AILogic
                     Confidence = bestConfidence,
                     ClassId = bestClassId,
                     ClassName = _modelClasses.GetValueOrDefault(bestClassId, $"Class_{bestClassId}"),
-                    CenterXTranslated = x_center / IMAGE_SIZE,
-                    CenterYTranslated = y_center / IMAGE_SIZE,
+                    CenterXTranslated = x_center / detectionBox.Width,
+                    CenterYTranslated = y_center / detectionBox.Height,
                     ScreenCenterX = detectionBox.Left + x_center,
                     ScreenCenterY = detectionBox.Top + y_center
                 };
@@ -1926,7 +2230,13 @@ namespace Whales2.AILogic
                     _onnxModel?.Dispose();
                 }
                 _onnxModel = null;
+#if !WHALES_DIRECTML
+                // Built in the background but not switched to yet
+                _pendingTensorRt?.Dispose();
+                _pendingTensorRt = null;
+#endif
             }
+            TensorRtBuildStartedUtc = null;
             _modeloptions?.Dispose();
             _bitmapBuffer = null;
         }

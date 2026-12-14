@@ -16,8 +16,8 @@
         WindowStartupLocation="CenterScreen" WindowState="Maximized">
     <Grid>
         <Grid x:Name="FOVStrictEnclosure"
-          Width="640"
-          Height="640"
+          Width="1024"
+          Height="1024"
           HorizontalAlignment="Left"
           VerticalAlignment="Top">
 

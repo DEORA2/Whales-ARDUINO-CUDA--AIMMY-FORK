@@ -78,6 +78,8 @@ namespace Whales2.Other
             else
             {
                 _protectedWindows.Remove(hWnd);
+                // The hotkey label stays out of captures (the model's too) and out of the taskbar, StreamGuard or not
+                if (window is Visuality.HotkeyIndicator) return;
             }
 
             SetWindowDisplayAffinity(hWnd, enable ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);

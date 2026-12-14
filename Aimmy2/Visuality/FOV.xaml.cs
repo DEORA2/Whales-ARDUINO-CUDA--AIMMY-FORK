@@ -133,8 +133,8 @@ namespace Visuality
                 var centerY = (DisplayManager.ScreenHeight / 2.0) / WinAPICaller.scalingFactorY;
 
                 FOVStrictEnclosure.Margin = new Thickness(
-                    centerX - 320,  // 320 = half of 640 (FOV size)
-                    centerY - 320,
+                    centerX - 512,  // half of the ring's 1024 box (the largest FOV: the largest scan size)
+                    centerY - 512,
                     0, 0);
 
                 // Force layout update

@@ -91,6 +91,7 @@ namespace Class
         public ADropdown? D_MouseMovementMethod { get; set; }
         public ADropdown? D_ScreenCaptureMethod { get; set; }
         public ADropdown? D_ImageSize { get; set; }
+        public ADropdown? D_ScanSize { get; set; }
         public AToggle? T_DebugMode { get; set; }
         public ASlider? S_AIMinimumConfidence { get; set; }
         public AToggle? T_MouseBackgroundEffect { get; set; }

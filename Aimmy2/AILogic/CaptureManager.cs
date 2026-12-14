@@ -28,6 +28,9 @@ namespace AILogic
         private ID3D11Device? _dxDevice;
         private IDXGIOutputDuplication? _deskDuplication;
         private ID3D11Texture2D? _stagingTex;
+        // All black, the staging texture's size: copied over it first when the square reaches past the display, so
+        // the part off the screen is black instead of whatever an earlier frame left there
+        private ID3D11Texture2D? _blankTex;
 
         // How long DirectX capture waits for the screen to change before reporting NoNewFrame.
         // A new frame is returned as soon as it arrives, so this adds no delay.
@@ -242,9 +245,10 @@ namespace AILogic
         /// <summary>
         /// DirectX desktop duplication. Waits up to <see cref="NewFrameWaitMs"/> for the screen to change; when it has,
         /// copies the detection box to a staging texture and converts it straight from the mapped texture into the
-        /// model input. Returns NoNewFrame when the picture hasn't changed, so the model isn't run on the same image twice.
+        /// model input (resized to <paramref name="modelSize"/> when the scan size differs). Returns NoNewFrame when the
+        /// picture hasn't changed, so the model isn't run on the same image twice.
         /// </summary>
-        private unsafe CaptureStatus DirectXInto(Rectangle detectionBox, Span<float> input, int imageSize, bool keepFrame)
+        private unsafe CaptureStatus DirectXInto(Rectangle detectionBox, Span<float> input, int modelSize, bool keepFrame)
         {
             int w = detectionBox.Width;
             int h = detectionBox.Height;
@@ -344,6 +348,13 @@ namespace AILogic
                         return CaptureStatus.Failed;
                     }
 
+                    if (srcLeft != relativeDetectionLeft || srcTop != relativeDetectionTop ||
+                        srcRight != relativeDetectionRight || srcBottom != relativeDetectionBottom)
+                    {
+                        EnsureBlankTexture(w, h);
+                        _dxDevice.ImmediateContext.CopyResource(_stagingTex, _blankTex!);
+                    }
+
                     var box = new Box(srcLeft, srcTop, 0, srcRight, srcBottom, 1);
                     _dxDevice.ImmediateContext.CopySubresourceRegion(
                         _stagingTex, 0,
@@ -360,8 +371,9 @@ namespace AILogic
                     int srcStride = (int)map.RowPitch;
                     bool mask = Dictionary.toggleState["Third Person Support"];
 
-                    MathUtil.BgraToPlanarRgb(src, srcStride, imageSize, input, mask);
-                    if (LivePreview.Active) LivePreview.WritePixels(src, srcStride, imageSize, mask);
+                    MathUtil.BgraToPlanarRgbScaled(src, srcStride, w, modelSize, input, mask);
+                    // The live view shows the scan square itself (its boxes are in these capture pixels)
+                    if (LivePreview.Active) LivePreview.WritePixels(src, srcStride, w, mask);
 
                     // A picture is only kept when training images are being saved
                     if (keepFrame)
@@ -394,6 +406,37 @@ namespace AILogic
                 }
                 catch { }
             }
+        }
+
+        /// <summary>A staging texture of w x h filled with black once (zeroed through a write mapping).</summary>
+        private unsafe void EnsureBlankTexture(int w, int h)
+        {
+            if (_blankTex != null && _blankTex.Description.Width == w && _blankTex.Description.Height == h) return;
+            _blankTex?.Dispose();
+            _blankTex = null;
+            var tex = _dxDevice!.CreateTexture2D(new Texture2DDescription
+            {
+                Width = (uint)w,
+                Height = (uint)h,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = Format.B8G8R8A8_UNorm,
+                SampleDescription = new(1, 0),
+                Usage = ResourceUsage.Staging,
+                CPUAccessFlags = CpuAccessFlags.Write,
+                BindFlags = BindFlags.None
+            });
+            var map = _dxDevice.ImmediateContext.Map(tex, 0, MapMode.Write, Vortice.Direct3D11.MapFlags.None);
+            try
+            {
+                for (int y = 0; y < h; y++)
+                    new Span<byte>((byte*)map.DataPointer + (long)y * map.RowPitch, w * 4).Clear();
+            }
+            finally
+            {
+                _dxDevice.ImmediateContext.Unmap(tex, 0);
+            }
+            _blankTex = tex;
         }
 
         /// <summary>Copies the mapped pixels into <see cref="directXBitmap"/>, for saving training images.</summary>
@@ -432,7 +475,7 @@ namespace AILogic
         #endregion
 
         #region GDI
-        private unsafe CaptureStatus GdiInto(Rectangle detectionBox, Span<float> input, int imageSize)
+        private unsafe CaptureStatus GdiInto(Rectangle detectionBox, Span<float> input, int modelSize)
         {
             if (_dxDevice != null || _deskDuplication != null)
             {
@@ -458,6 +501,19 @@ namespace AILogic
                         CopyPixelOperation.SourceCopy
                     );
 
+                    // Centred on the mouse the square can reach past the display: black out that part, or the model
+                    // would see the next monitor (or nothing defined)
+                    var display = new Rectangle(DisplayManager.ScreenLeft - detectionBox.Left, DisplayManager.ScreenTop - detectionBox.Top,
+                        DisplayManager.ScreenWidth, DisplayManager.ScreenHeight);
+                    var whole = new Rectangle(0, 0, detectionBox.Width, detectionBox.Height);
+                    if (!display.Contains(whole))
+                    {
+                        using var black = new SolidBrush(System.Drawing.Color.Black);
+                        using var outside = new Region(whole);
+                        outside.Exclude(display);
+                        g.FillRegion(black, outside);
+                    }
+
                     if (Dictionary.toggleState["Third Person Support"])
                     {
                         int width = screenCaptureBitmap.Width / 2;
@@ -474,8 +530,10 @@ namespace AILogic
                 var data = screenCaptureBitmap.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
                 try
                 {
-                    MathUtil.BgraToPlanarRgb((byte*)data.Scan0, data.Stride, imageSize, input, maskThirdPerson: false);
-                    if (LivePreview.Active) LivePreview.WritePixels((byte*)data.Scan0, data.Stride, imageSize, false); // already masked
+                    // Already masked in the bitmap; masking again after resizing keeps the model's edge as sharp as DirectX's
+                    MathUtil.BgraToPlanarRgbScaled((byte*)data.Scan0, data.Stride, rect.Width, modelSize, input,
+                        maskThirdPerson: (bool)Dictionary.toggleState["Third Person Support"]);
+                    if (LivePreview.Active) LivePreview.WritePixels((byte*)data.Scan0, data.Stride, rect.Width, false); // already masked
                 }
                 finally
                 {
@@ -495,15 +553,16 @@ namespace AILogic
         #endregion
 
         /// <summary>
-        /// Captures the detection box straight into the model input (planar RGB, 0-1).
+        /// Captures the detection box (the scan square) straight into the model input (planar RGB, 0-1), resized to
+        /// <paramref name="modelSize"/> when the scan size differs from it.
         /// NewFrame: the input holds a new picture. NoNewFrame: the screen hasn't changed, the input is untouched.
         /// Failed: nothing was captured (device lost, display changing...).
         /// </summary>
         /// <param name="keepFrame">Also keep the picture so <see cref="CopyLastFrame"/> can return it (for training images).</param>
-        public CaptureStatus CaptureInto(Rectangle detectionBox, Span<float> input, int imageSize, bool keepFrame)
+        public CaptureStatus CaptureInto(Rectangle detectionBox, Span<float> input, int modelSize, bool keepFrame)
         {
-            if (detectionBox.Width != imageSize || detectionBox.Height != imageSize || input.Length != 3 * imageSize * imageSize)
-                throw new ArgumentException("The detection box and input buffer must match the model's image size.");
+            if (detectionBox.Width != detectionBox.Height || detectionBox.Width < 1 || input.Length != 3 * modelSize * modelSize)
+                throw new ArgumentException("The detection box must be square and the input buffer must match the model's size.");
 
             string selectedMethod = Dictionary.dropdownState["Screen Capture Method"];
 
@@ -534,8 +593,8 @@ namespace AILogic
             }
 
             return selectedMethod == "DirectX" && !_directXFailedPermanently
-                ? DirectXInto(detectionBox, input, imageSize, keepFrame)
-                : GdiInto(detectionBox, input, imageSize);
+                ? DirectXInto(detectionBox, input, modelSize, keepFrame)
+                : GdiInto(detectionBox, input, modelSize);
         }
 
         /// <summary>A copy of the last captured picture (DirectX keeps one only while keepFrame is set), or null.</summary>
@@ -572,11 +631,13 @@ namespace AILogic
 
                     _deskDuplication?.Dispose();
                     _stagingTex?.Dispose();
+                    _blankTex?.Dispose();
                     _dxDevice?.Dispose();
                     directXBitmap?.Dispose();
 
                     _deskDuplication = null;
                     _stagingTex = null;
+                    _blankTex = null;
                     _dxDevice = null;
                     directXBitmap = null;
 

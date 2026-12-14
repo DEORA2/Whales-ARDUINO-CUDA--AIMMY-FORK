@@ -142,5 +142,161 @@ namespace AILogic
                 });
             }
         }
+            /// <summary>
+        /// <see cref="BgraToPlanarRgb"/> for a capture of a different size than the model's input (the scan size):
+        /// <paramref name="srcSize"/> x srcSize BGRA pixels resized to <paramref name="dstSize"/> x dstSize planar RGB.
+        /// Enlarging uses bilinear filtering; shrinking averages every source pixel that falls in an output pixel (so
+        /// fine detail isn't skipped). The third-person mask covers the same bottom-left quarter of the picture.
+        /// </summary>
+        public static unsafe void BgraToPlanarRgbScaled(byte* src, int srcStride, int srcSize, int dstSize, Span<float> result, bool maskThirdPerson)
+        {
+            if (srcSize == dstSize)
+            {
+                BgraToPlanarRgb(src, srcStride, srcSize, result, maskThirdPerson);
+                return;
+            }
+            int totalPixels = dstSize * dstSize;
+            if (srcSize < 1 || dstSize < 1 || result.Length != 3 * totalPixels)
+                throw new ArgumentException($"result must be length {3 * totalPixels}", nameof(result));
+
+            var map = ResampleMap.For(srcSize, dstSize);
+            int maskStartY = dstSize - dstSize / 2;
+            int maskWidth = dstSize / 2;
+
+            fixed (float* dest = result)
+            fixed (int* startPtr = map.Start, endPtr = map.End, weightPtr = map.Weight)
+            {
+                // Plain pointers for the workers (a fixed local can't be used in a lambda)
+                float* rPtr = dest, gPtr = dest + totalPixels, bPtr = dest + totalPixels * 2;
+                int* start = startPtr, end = endPtr, weight = weightPtr;
+                bool shrinks = map.Shrinks;
+
+                Parallel.For(0, dstSize, new ParallelOptions { MaxDegreeOfParallelism = ScaledParallelism }, y =>
+                {
+                    int rowStart = y * dstSize;
+                    if (shrinks)
+                    {
+                        // Area average: sum the source rows of this output row per output column, then divide
+                        int sy0 = start[y], sy1 = end[y];
+                        int* sums = stackalloc int[dstSize * 3];
+                        new Span<int>(sums, dstSize * 3).Clear();
+                        for (int sy = sy0; sy < sy1; sy++)
+                        {
+                            byte* row = src + (long)sy * srcStride;
+                            int* acc = sums;
+                            for (int x = 0; x < dstSize; x++, acc += 3)
+                            {
+                                byte* p = row + start[x] * 4;
+                                int n = end[x] - start[x];
+                                int b = p[0], g = p[1], r = p[2];
+                                for (int j = 1; j < n; j++)
+                                {
+                                    p += 4;
+                                    b += p[0]; g += p[1]; r += p[2];
+                                }
+                                acc[0] += b; acc[1] += g; acc[2] += r;
+                            }
+                        }
+                        float rowScale = 1f / (255f * (sy1 - sy0));
+                        int* sum = sums;
+                        for (int x = 0; x < dstSize; x++, sum += 3)
+                        {
+                            float scale = rowScale / (end[x] - start[x]);
+                            int idx = rowStart + x;
+                            bPtr[idx] = sum[0] * scale;
+                            gPtr[idx] = sum[1] * scale;
+                            rPtr[idx] = sum[2] * scale;
+                        }
+                    }
+                    else
+                    {
+                        // Bilinear in fixed point: weights out of 128 on each axis
+                        byte* row0 = src + (long)start[y] * srcStride;
+                        byte* row1 = src + (long)end[y] * srcStride;
+                        int wy = weight[y], vy = 128 - wy;
+                        const float toFloat = 1f / (255f * 128f * 128f);
+                        for (int x = 0; x < dstSize; x++)
+                        {
+                            int x0 = start[x] * 4, x1 = end[x] * 4;
+                            int wx = weight[x], vx = 128 - wx;
+                            byte* a0 = row0 + x0; byte* a1 = row0 + x1; byte* c0 = row1 + x0; byte* c1 = row1 + x1;
+                            int idx = rowStart + x;
+                            bPtr[idx] = ((a0[0] * vx + a1[0] * wx) * vy + (c0[0] * vx + c1[0] * wx) * wy) * toFloat;
+                            gPtr[idx] = ((a0[1] * vx + a1[1] * wx) * vy + (c0[1] * vx + c1[1] * wx) * wy) * toFloat;
+                            rPtr[idx] = ((a0[2] * vx + a1[2] * wx) * vy + (c0[2] * vx + c1[2] * wx) * wy) * toFloat;
+                        }
+                    }
+
+                    if (maskThirdPerson && y >= maskStartY)
+                    {
+                        new Span<float>(rPtr + rowStart, maskWidth).Clear();
+                        new Span<float>(gPtr + rowStart, maskWidth).Clear();
+                        new Span<float>(bPtr + rowStart, maskWidth).Clear();
+                    }
+                });
+            }
+        }
+
+        // The resized path does more work per pixel than the plain one, so it may use more cores (it runs for ~1 ms)
+        private static readonly int ScaledParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+
+        /// <summary>
+        /// Which source pixels make each output pixel, for one source size and output size (the same for rows and
+        /// columns, the picture being square). Shrinking: output pixel i averages source [Start[i], End[i]). Enlarging:
+        /// it blends source Start[i] and End[i] (the next one) by Weight[i]. Built once per size pair and reused.
+        /// </summary>
+        internal sealed class ResampleMap
+        {
+            public int SrcSize { get; }
+            public int DstSize { get; }
+            public bool Shrinks { get; }
+            public int[] Start { get; }
+            public int[] End { get; }
+            /// <summary>Enlarging: the next pixel's share, out of 128.</summary>
+            public int[] Weight { get; }
+
+            private static volatile ResampleMap? _last;
+
+            private ResampleMap(int srcSize, int dstSize)
+            {
+                SrcSize = srcSize;
+                DstSize = dstSize;
+                Shrinks = srcSize > dstSize;
+                Start = new int[dstSize];
+                End = new int[dstSize];
+                Weight = new int[dstSize];
+                double k = (double)srcSize / dstSize;
+                for (int i = 0; i < dstSize; i++)
+                {
+                    if (Shrinks)
+                    {
+                        int s0 = (int)Math.Floor(i * k);
+                        int s1 = (int)Math.Floor((i + 1) * k);
+                        s0 = Math.Clamp(s0, 0, srcSize - 1);
+                        s1 = Math.Clamp(Math.Max(s1, s0 + 1), s0 + 1, srcSize);
+                        Start[i] = s0;
+                        End[i] = s1;
+                    }
+                    else
+                    {
+                        // Centre of output pixel i in source pixels (pixel centres at .5)
+                        double centre = Math.Clamp((i + 0.5) * k - 0.5, 0, srcSize - 1);
+                        int s0 = (int)Math.Floor(centre);
+                        Start[i] = s0;
+                        End[i] = Math.Min(s0 + 1, srcSize - 1);
+                        Weight[i] = (int)Math.Round((centre - s0) * 128);
+                    }
+                }
+            }
+
+            public static ResampleMap For(int srcSize, int dstSize)
+            {
+                var last = _last;
+                if (last != null && last.SrcSize == srcSize && last.DstSize == dstSize) return last;
+                var map = new ResampleMap(srcSize, dstSize);
+                _last = map;
+                return map;
+            }
+        }
     }
 }

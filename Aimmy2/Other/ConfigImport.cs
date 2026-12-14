@@ -43,6 +43,8 @@ namespace Whales2.Other
         };
 
         public const string ImageSizeKey = "Image Size";
+        public const string ScanSizeKey = "Scan Size";
+        public const string SameAsModel = "Same as the model";
         // The Image size dropdown's range (MainWindow.Pages.cs ImageSizes): 160 to 1024 in steps of 32
         public const int MinImageSize = 160;
         public const int MaxImageSize = 1024;
@@ -147,7 +149,8 @@ namespace Whales2.Other
             {
                 case JTokenType.Integer:
                 case JTokenType.Float:
-                    number = value.Value<double>();
+                    // A whole number beyond long's range is read as a BigInteger, which Value<double>() can't convert
+                    number = value is JValue { Value: System.Numerics.BigInteger big } ? (double)big : value.Value<double>();
                     break;
                 case JTokenType.String:
                     if (!double.TryParse(value.Value<string>(), NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return null;
@@ -163,7 +166,9 @@ namespace Whales2.Other
             string? text = value.Type switch
             {
                 JTokenType.String => value.Value<string>(),
-                JTokenType.Integer => value.Value<long>().ToString(CultureInfo.InvariantCulture),
+                JTokenType.Integer => value is JValue { Value: System.Numerics.BigInteger big }
+                    ? big.ToString(CultureInfo.InvariantCulture)
+                    : value.Value<long>().ToString(CultureInfo.InvariantCulture),
                 JTokenType.Float when value.Value<double>() is var d && double.IsFinite(d) && d == Math.Floor(d) && Math.Abs(d) < 1e15
                     => ((long)d).ToString(CultureInfo.InvariantCulture),
                 _ => null,
@@ -172,6 +177,16 @@ namespace Whales2.Other
             if (key == ExclusionZonesKey) return ZonesText(text);
             if (key == CustomPathKey) return CustomPathText(text);
             text = DownloadRules.Clean(text, MaxTextLength);
+
+            if (key == ScanSizeKey)
+            {
+                // "Same as the model", or a size from the same list as Image size
+                if (string.Equals(text, SameAsModel, StringComparison.OrdinalIgnoreCase)) return new JValue(SameAsModel);
+                if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int scan) ||
+                    scan < MinImageSize || scan > MaxImageSize || scan % 32 != 0)
+                    return null;
+                return new JValue(scan.ToString(CultureInfo.InvariantCulture));
+            }
 
             if (key == ImageSizeKey)
             {

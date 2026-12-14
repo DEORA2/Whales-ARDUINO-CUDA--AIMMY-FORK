@@ -376,6 +376,13 @@ namespace Whales2
             _engineTipText.Text = EngineSummary();
         }
 
+        private static string SoFar(DateTime startedUtc)
+        {
+            var elapsed = DateTime.UtcNow - startedUtc;
+            if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+            return $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}";
+        }
+
         private string EngineSummary()
         {
             var text = new StringBuilder();
@@ -384,6 +391,11 @@ namespace Whales2
             text.Append("Engine: ").Append(engine).Append(AppInfo.IsDirectML ? " (DirectML build)" : "");
             if (running && AIManager.GpuName is { } gpu) text.Append("\nGraphics card: ").Append(gpu);
             if (AIManager.EngineNote is { } note) text.Append('\n').Append(note);
+            if (FileManager.AIManager?.TensorRtBuildStartedUtc is DateTime started)
+                text.Append($" ({SoFar(started)} so far)");
+            else if (AIManager.TensorRtBuildingSinceUtc is DateTime other)
+                text.Append($"\nTensorRT is still optimizing an earlier model in the background ({SoFar(other)} so far). " +
+                            "It can't be stopped halfway, so the graphics card is busier until it's done.");
 
             if (GpuMonitor.Latest is { } r && (DateTime.UtcNow - r.TimeUtc).TotalSeconds < 5)
             {

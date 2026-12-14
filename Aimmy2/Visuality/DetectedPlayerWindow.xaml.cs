@@ -136,12 +136,14 @@ namespace Visuality
 
         private void UpdateDPFontSize(int newint) => DetectedPlayerConfidence.FontSize = newint;
 
-        private void ChangeCornerRadius(int newint) => DetectedPlayerFocus.CornerRadius = new CornerRadius(newint);
+        // WPF throws on a negative radius or thickness (a config from elsewhere could hold one)
+        private void ChangeCornerRadius(int newint) => DetectedPlayerFocus.CornerRadius = new CornerRadius(Math.Max(0, newint));
 
         private void ChangeBorderThickness(double newdouble)
         {
-            DetectedPlayerFocus.BorderThickness = new Thickness(newdouble);
-            DetectedTracers.StrokeThickness = newdouble;
+            double thickness = double.IsFinite(newdouble) ? Math.Max(0, newdouble) : 1;
+            DetectedPlayerFocus.BorderThickness = new Thickness(thickness);
+            DetectedTracers.StrokeThickness = thickness;
         }
 
         private void ChangeOpacity(double newdouble) => DetectedPlayerFocus.Opacity = newdouble;
