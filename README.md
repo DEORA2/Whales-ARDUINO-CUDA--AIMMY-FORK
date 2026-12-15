@@ -18,35 +18,32 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.8.0
+## Current release: v2.8.1
 
-**[v2.8.0: Phone remote, YOLO26 support](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0)**, released 15 December 2026.
+**[v2.8.1: Pose and OBB models without metadata](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1)**, released 15 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.8.0-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.8.0-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.8.0-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.8.0-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.8.1-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.8.1-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.8.1-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.8.1-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. From v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. **Settings → Switch build** changes the build any time.
 
-**New in v2.8.0**
+**New in v2.8.1**
 
-- **Phone remote.** Under Settings → Phone remote (off by default), your phone's browser becomes a remote over your home Wi-Fi: live status (aim assist, FPS, model time, engine, GPU, board), aim assist on or off, a model and a config to pick and load, and the Quick tune sliders. Pair it by scanning a QR code or typing a PIN. See [Phone remote](#phone-remote).
-- **YOLO26.** YOLO26 detect, segment, pose and OBB models load in every ONNX export mode Ultralytics has (the default, the NMS-free head with `nms=False`, and NMS built in with `nms=True`), and so does YOLOv13. The NMS-free and built-in-NMS segment, pose and OBB exports used to fail. See [Supported models](#supported-models).
-- **OBB models** now aim at the upright box around each rotated box instead of ignoring the rotation.
-- **The hotkey sound is off by default** for new installs (Settings → Hotkeys → Play a sound); if you used v2.7.0, your setting is kept.
+- **Models without metadata.** A pose model whose metadata was stripped (no task, no class names) had its keypoint values read as extra classes, so the live view filled with hundreds of "targets" like `Class_50 1723%`. Whales now tells the class scores from the keypoints on the first frames, so the model reads as its real classes and the Target class list only shows those. OBB models without metadata get their rotation angle read the same way, and stripped NMS-free pose and OBB exports are recognized too. Models with metadata work as before.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.8.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1) | **Pose and OBB models without metadata** load correctly: their keypoints and rotation angle are no longer read as classes |
 | [v2.8.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0) | A **phone remote** with live status, aim assist, model and config pickers and Quick tune; **YOLO26** in every export mode; OBB models aim at the box around the rotated one |
 | [v2.7.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.7.0) | **Scan size** for any model (fixed-size ones too), **config share codes**, TensorRT optimizes new models **in the background**, a **hotkey label and sound** |
 | [v2.6.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9) | Detection runs on **one thread** (TensorRT and CUDA memory no longer piles up per thread), an error in a frame **no longer closes Whales**, the TensorRT row says when it's set up |
 | [v2.6.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.8) | **Set up TensorRT** downloads and installs TensorRT itself, **RP2350 boards work** on real hardware, a new **RP2350 (Raw HID)** device type, a board list and firmware 1.1 |
-| [v2.6.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.7) | **Graphics card** choice, **TensorRT (FP16)**, a **model benchmark**, a **Performance page** with live detection speed, custom path, exclusion zones |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
@@ -376,7 +373,7 @@ All three ways Ultralytics exports a model to ONNX work:
 | `format="onnx", nms=False` (or the default on 8.4.0 to 8.4.141) | YOLO26's NMS-free head: up to 1000 finished boxes | Also YOLOv10. Segment, pose and OBB models carry their extra values after each box, which Whales skips. |
 | `format="onnx", nms=True` | Boxes after NMS built into the model | Works for YOLOv8 to YOLO26. |
 
-OBB (rotated box) models aim at the upright box around each rotated box. Classification, semantic segmentation and depth models aren't detectors: Whales says so when you load one.
+OBB (rotated box) models aim at the upright box around each rotated box. Models whose metadata was stripped (no task or class names) work too: Whales tells class scores from pose keypoints and OBB angles on the first frames. Classification, semantic segmentation and depth models aren't detectors: Whales says so when you load one.
 
 To train your own model, collect images with **Save training images** and **Auto-label images**, then follow Aimmy's [training video](https://youtu.be/i98wF4218-Q).
 
