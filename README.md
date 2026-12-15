@@ -18,42 +18,41 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.7.0
+## Current release: v2.8.0
 
-**[v2.7.0: Scan size for any model, config share codes, TensorRT in the background](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.7.0)**, released 14 December 2026.
+**[v2.8.0: Phone remote, YOLO26 support](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0)**, released 15 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.7.0-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.7.0-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.7.0-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.7.0-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.8.0-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.8.0-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.8.0-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.8.0-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. From v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. **Settings → Switch build** changes the build any time.
 
-**New in v2.7.0**
+**New in v2.8.0**
 
-- **Scan size, for any model.** On the Models page: Whales captures the square you choose (160 to 1024 px) around your crosshair and resizes it to the model's own size, so fixed-size models (most models are) can look at a smaller or bigger area too. Smaller zooms in (far targets look bigger), larger covers more of the screen. It applies without reloading the model and doesn't change how strongly it aims. The original Aimmy's **Image size** only works for models with a dynamic input size; it's still there for those.
-- **Config share codes.** **Create config share code** (Settings, or **Config codes** on Home) uploads one of your configs and gives you a short code such as `GWN3-D7FE`. **Use a config code** gets it back, saves it as a new config and loads it. Your mouse device, board, COM port, capture method and display are never included.
-- **TensorRT optimizes new models in the background.** A model without a saved TensorRT engine now starts on CUDA straight away and switches to TensorRT by itself when its engine is ready, instead of making you wait a few minutes. Afterwards it uses about as much memory as any TensorRT load: 2.5 GB measured, against 4.3 GB after a first-time optimization in v2.6.9.
-- **Hotkey label and sound.** The aim assist toggle and next model keys show a small label at the top of the screen ("Aim assist ON") that the model never sees, and play a tone. Both can be turned off under Settings → Hotkeys.
-- **Fixes:** with **Closest to Mouse**, the part of the scanned square past the screen edge is black instead of an older picture (or the next monitor); the FOV ring is no longer cut off above 640 px; a config from elsewhere can't put a slider outside its range.
+- **Phone remote.** Under Settings → Phone remote (off by default), your phone's browser becomes a remote over your home Wi-Fi: live status (aim assist, FPS, model time, engine, GPU, board), aim assist on or off, a model and a config to pick and load, and the Quick tune sliders. Pair it by scanning a QR code or typing a PIN. See [Phone remote](#phone-remote).
+- **YOLO26.** YOLO26 detect, segment, pose and OBB models load in every ONNX export mode Ultralytics has (the default, the NMS-free head with `nms=False`, and NMS built in with `nms=True`), and so does YOLOv13. The NMS-free and built-in-NMS segment, pose and OBB exports used to fail. See [Supported models](#supported-models).
+- **OBB models** now aim at the upright box around each rotated box instead of ignoring the rotation.
+- **The hotkey sound is off by default** for new installs (Settings → Hotkeys → Play a sound); if you used v2.7.0, your setting is kept.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.8.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0) | A **phone remote** with live status, aim assist, model and config pickers and Quick tune; **YOLO26** in every export mode; OBB models aim at the box around the rotated one |
 | [v2.7.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.7.0) | **Scan size** for any model (fixed-size ones too), **config share codes**, TensorRT optimizes new models **in the background**, a **hotkey label and sound** |
 | [v2.6.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9) | Detection runs on **one thread** (TensorRT and CUDA memory no longer piles up per thread), an error in a frame **no longer closes Whales**, the TensorRT row says when it's set up |
 | [v2.6.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.8) | **Set up TensorRT** downloads and installs TensorRT itself, **RP2350 boards work** on real hardware, a new **RP2350 (Raw HID)** device type, a board list and firmware 1.1 |
 | [v2.6.7](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.7) | **Graphics card** choice, **TensorRT (FP16)**, a **model benchmark**, a **Performance page** with live detection speed, custom path, exclusion zones |
-| [v2.6.6](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.6) | Set it all up **finds the Leonardo** on any COM port, **reads every interface** of the mouse, ends with **Raw HID**; sets up the **Arduino IDE** |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
 ## Contents
 
-- [Current release: v2.7.0](#current-release-v270)
+- [Current release: v2.8.0](#current-release-v280)
 - [About Aimmy](#about-aimmy)
 - [What this fork adds](#what-this-fork-adds)
 - [How it works](#how-it-works)
@@ -70,6 +69,7 @@ Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-
   - [Performance](#performance)
   - [Settings](#settings)
 - [Supported models](#supported-models)
+- [Phone remote](#phone-remote)
 - [Files and folders](#files-and-folders)
 - [Troubleshooting](#troubleshooting)
 - [Building from source](#building-from-source)
@@ -94,7 +94,8 @@ Aimmy's website is [aimmy.dev](https://aimmy.dev/) and its Discord is [discord.g
 | **Movement paths** | 18 paths for how the crosshair travels to a new target, each with a live preview on the Aim page. |
 | **Aiming** | Reworked tracking: frame-rate independent speed, lead for moving targets, sub-pixel accuracy, and an overshoot brake that stops the aim from swinging past targets. |
 | **Sticky aim** | Rewritten. It follows the same target between frames, holds on through brief detection drop-outs, and only switches when you move your crosshair onto another target. |
-| **Models** | Image sizes from 160 to 1024 px, and support for YOLOv5 to v12 output formats (see [Supported models](#supported-models)). |
+| **Models** | Image sizes from 160 to 1024 px, and support for every YOLO output format from YOLOv5 to YOLO26 (see [Supported models](#supported-models)). |
+| **Phone remote** | Your phone's browser shows live status and switches aim assist, the model and configs, and moves the Quick tune sliders, over your home Wi-Fi (see [Phone remote](#phone-remote)). |
 | **Memory** | Lower RAM use: memory-hungry options are turned off, and the libraries ship as normal DLLs instead of being packed into the exe. |
 ## How it works
 
@@ -345,7 +346,7 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | Option | What it does |
 |---|---|
 | **Simple layout** | Shows only the main options on each page, in one centred column, with a quieter header and plainer page descriptions. Hidden in this layout: smoothing, the movement preview, prediction method and lead, Dynamic FOV, tracer start, overlay styling, capture method, Hide from recordings, the extra hotkeys, model switching and training data. Your values for hidden options still apply. Home has a one-click button to switch either way. |
-| **Hotkeys** | All keys in one place: **Aim**, **Second aim**, **Aim assist toggle** (default Delete: turns aim assist on or off each time you press it), **Dynamic FOV** and **Next model**. Click a key, then press the new key or mouse button. From v2.7.0, **Show on screen** puts a small label at the top of the screen when you press the aim assist toggle or next model key ("Aim assist ON", "Model 6403"): it never takes focus from your game and is left out of screen capture, so the model never sees it (like every overlay it shows over borderless and windowed games, not exclusive fullscreen). **Play a sound** plays a rising tone for on, a falling one for off and two blips for the next model; it works in exclusive fullscreen too. Both are on by default. |
+| **Hotkeys** | All keys in one place: **Aim**, **Second aim**, **Aim assist toggle** (default Delete: turns aim assist on or off each time you press it), **Dynamic FOV** and **Next model**. Click a key, then press the new key or mouse button. From v2.7.0, **Show on screen** puts a small label at the top of the screen when you press the aim assist toggle or next model key ("Aim assist ON", "Model 6403"): it never takes focus from your game and is left out of screen capture, so the model never sees it (like every overlay it shows over borderless and windowed games, not exclusive fullscreen). **Play a sound** plays a rising tone for on, a falling one for off and two blips for the next model; it works in exclusive fullscreen too. **Show on screen** is on by default; **Play a sound** is off until you turn it on. |
 | **Save training images** | Saves screenshots of detections while you play, to `bin\images`, for training your own models. |
 | **Auto-label images** | Also writes the detection boxes as YOLO label files to `bin\labels`. |
 | **Appearance** | The accent colour used across the app, including the logo. |
@@ -359,14 +360,35 @@ The **Preview** card shows your FOV, boxes and tracers at real proportions and u
 | **Save config** | Saves all your current settings as a `.cfg` file you can load later from the Models page. |
 | **Create config share code** | From v2.7.0. Pick one of your configs (or your current settings); Whales uploads it to its config storage at `whales.raggy.cc` and shows a short code such as `GWN3-D7FE` to copy and share. Your mouse device, board, COM port, capture method and display are never uploaded. Codes don't expire. Like config files, codes don't hold on/off switches such as sticky aim or predictions. |
 | **Use a config code** | Enter a code someone shared (a pasted link works too). Whales gets that config, cleans it like a downloaded config, saves it as a new file in `bin\configs` (it never replaces one you have) and loads it. Your mouse device, board, COM port, capture method and display don't change. |
+| **Phone remote** | From v2.8.0, off by default. Control Whales from your phone's browser on the same Wi-Fi: see [Phone remote](#phone-remote). **Pair a phone** shows the pairing code; **New PIN** makes a new PIN and code, and every paired phone has to pair again. |
 | **Debug mode** (advanced) | Logs extra details, for troubleshooting. |
 | **About** | Version (click it to open its release page), **Check for Updates** (the same update window, or "You're up to date"), a link to this repository, and the credits. |
 
 ## Supported models
 
-Whales loads **YOLO ONNX exports** from YOLOv5, v7, v8, v9, v10, v11 and v12, including detect, segment, pose and OBB models, as well as end-to-end exports with built-in NMS. The output format and number of classes are detected automatically when you load the model. Set **Image size** to the size the model was exported at (640 for most models).
+Whales loads **YOLO ONNX exports** from YOLOv5, v7, v8, v9, v10, v11, v12, v13 and **YOLO26**, including detect, segment, pose and OBB models, and forks that export the same way (YOLOE, YOLO-Master). The output format and number of classes are detected automatically when you load the model. Set **Image size** to the size the model was exported at (640 for most models).
+
+All three ways Ultralytics exports a model to ONNX work:
+
+| Export | Output | Notes |
+|---|---|---|
+| `format="onnx"` (Ultralytics 8.4.142 and later) | One row per grid cell, like YOLOv8 | YOLO26's default export since 8.4.142. |
+| `format="onnx", nms=False` (or the default on 8.4.0 to 8.4.141) | YOLO26's NMS-free head: up to 1000 finished boxes | Also YOLOv10. Segment, pose and OBB models carry their extra values after each box, which Whales skips. |
+| `format="onnx", nms=True` | Boxes after NMS built into the model | Works for YOLOv8 to YOLO26. |
+
+OBB (rotated box) models aim at the upright box around each rotated box. Classification, semantic segmentation and depth models aren't detectors: Whales says so when you load one.
 
 To train your own model, collect images with **Save training images** and **Auto-label images**, then follow Aimmy's [training video](https://youtu.be/i98wF4218-Q).
+
+## Phone remote
+
+Settings → **Phone remote** turns Whales into a small web page on your home network. On your phone you see the live status (aim assist, FPS, model time, engine, GPU temperature and load, and whether your board is connected) and you can turn aim assist on or off, pick and load a model or a config, and move the Quick tune sliders (sensitivity, FOV size and minimum confidence). It's handy for tuning while a game is fullscreen, without alt-tabbing.
+
+1. Switch on **Phone remote**. Windows Firewall may ask whether Whales may use the network: allow it on **Private networks**.
+2. Press **Pair a phone** and scan the code with your phone's camera, or open the address it shows and type the PIN (typing the PIN works for 10 minutes after the card opens).
+3. The phone stays paired. Next time, just open the page again (add it to your home screen to keep it one tap away; on an iPhone the home-screen icon asks for the PIN once).
+
+Your phone has to be on the same Wi-Fi or network as the PC. Only devices on private networks (home Wi-Fi, Ethernet, or a VPN such as Tailscale) can connect, and every request needs the pairing secret from the code or PIN. After 10 wrong PINs, pairing by PIN stops until you press **New PIN**. Web pages can't use the remote: it only answers its own page, opened with this PC's address. Nothing is sent over the internet, and with the switch off nothing listens on your network. The page uses plain HTTP, so use it on a network you trust (your home Wi-Fi, not a café or LAN party); **New PIN** cuts off every paired phone. Anyone who sees the pairing code can control Whales, so don't show it on stream (StreamGuard hides it).
 
 ## Files and folders
 
@@ -396,6 +418,7 @@ Your models, settings files and training data are stored in a `bin` folder next 
 | **Aim is too fast or swings past targets** | Raise **Sensitivity**, or try the Classic or Ease In-Out path. |
 | **Aim is too slow or lags behind** | Lower **Sensitivity**, or turn on **Prediction**. |
 | **Aims at the wrong target** | Turn on **Stick to target**, reduce **FOV size**, or raise **Minimum confidence**. |
+| **The phone remote page doesn't open** | The phone must be on the same Wi-Fi as the PC (not mobile data or a guest network). Windows Firewall may be blocking Whales: in Windows Security → Firewall & network protection → Allow an app through firewall, allow WhaleCumOrganizer on Private networks. Some routers keep Wi-Fi devices apart ("AP isolation"); a cable or another network fixes that. |
 
 ## Building from source
 
