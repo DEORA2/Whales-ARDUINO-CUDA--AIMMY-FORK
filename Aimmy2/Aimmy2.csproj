@@ -96,6 +96,8 @@
 	<ItemGroup>
 		<!-- RP2350 pass-through firmware template, filled in by the RP2350 setup page -->
 		<EmbeddedResource Include="MouseMovementLibraries\SketchBuilder\Rp2350Firmware.ino" LogicalName="Whales.Rp2350Firmware.ino" />
+		<!-- The phone remote's page, served by Other\PhoneRemote\PhoneRemoteServer.cs -->
+		<EmbeddedResource Include="Other\PhoneRemote\Web\*.*" LogicalName="Whales.PhoneRemote.%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>

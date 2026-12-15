@@ -90,9 +90,11 @@ namespace Whales2.Class
             { "RP2350 Backup Firmware", true },
             { "Exclusion Zones", false },
             { "Reactive FOV Ring", true },
-            // Aim assist toggle / next model keys: a label at the top of the screen and a tone
+            // Aim assist toggle / next model keys: a label at the top of the screen, and a tone (off unless chosen)
             { "Show Hotkey Notice", true },
-            { "Hotkey Sound", true }
+            { "Hotkey Sound", false },
+            // Settings → Phone remote: a page on the home network (off: nothing listens)
+            { "Phone Remote", false }
         };
 
         public static Dictionary<string, dynamic> minimizeState = new()

@@ -80,6 +80,9 @@ namespace Whales2.AILogic
         // Trailing per-box values that aren't box/score data: mask coefficients
         // (segment), keypoints (pose) or the rotation angle (obb).
         private int _extraChannels;
+        // OBB models end each box with a rotation angle; Ultralytics 8.4+ records whether the head is end-to-end
+        private bool _orientedBoxes;
+        private bool? _end2endHint;
         private bool _layoutErrorLogged;
         private RectangleF LastDetectionBox;
         private KalmanPrediction kalmanPrediction;
@@ -1018,35 +1021,82 @@ namespace Whales2.AILogic
             _outputNames = new List<string> { primaryName };
 
             string task = GetModelMetadataValue("task") ?? "";
-            if (task.Equals("classify", StringComparison.OrdinalIgnoreCase))
+            string? notDetector = task.ToLowerInvariant() switch
+            {
+                "classify" => "a classification model",
+                "semantic" => "a semantic segmentation model",
+                "depth" => "a depth estimation model",
+                _ => null
+            };
+            if (notDetector != null)
             {
                 Log(LogLevel.Error,
-                    "This is a classification model, not a detection model. Export a YOLO detect, segment, pose or OBB model instead.",
+                    $"This is {notDetector}, not a detection model. Export a YOLO detect, segment, pose or OBB model instead.",
                     true, 10000);
                 return false;
             }
 
             _extraChannels = GetExtraChannels(task, outputMetadata, primaryName);
+            _orientedBoxes = task.Equals("obb", StringComparison.OrdinalIgnoreCase);
+            _end2endHint = bool.TryParse(GetModelMetadataValue("end2end")?.Trim(), out bool end2end) ? end2end : null;
             _metadataClassCount = _modelClasses.Count > 0 ? _modelClasses.Keys.Max() + 1 : 0;
             _outputLayout = null;
             _layoutErrorLogged = false;
 
             int[] dims = outputMetadata[primaryName].Dimensions;
-            if (ModelOutputLayout.TryResolve(dims, IMAGE_SIZE, _metadataClassCount, _extraChannels, out var layout, out var error))
+            if (ModelOutputLayout.TryResolve(dims, IMAGE_SIZE, _metadataClassCount, _extraChannels, _orientedBoxes, _end2endHint, out var layout, out var error))
             {
                 ApplyOutputLayout(layout!);
-                return true;
+                return FitImageSizeToTopK(layout!, dims);
             }
 
             if (error != null)
             {
                 Log(LogLevel.Error,
-                    $"Unsupported model output {string.Join("x", dims)}: {error}.\nSupported: YOLOv5, v7, v8, v9, v10, v11 and v12 detect / segment / pose / OBB ONNX exports.",
+                    $"Unsupported model output {string.Join("x", dims)}: {error}.\nSupported: YOLOv5, v7, v8, v9, v10, v11, v12, v13 and YOLO26 detect / segment / pose / OBB ONNX exports.",
                     true, 10000);
                 return false;
             }
 
             Log(LogLevel.Info, $"Output shape {string.Join("x", dims)} is dynamic; the layout will be detected from the first frame.");
+            return true;
+        }
+
+        /// <summary>
+        /// A dynamic-size NMS-free export (YOLO26 nms=False, YOLOv10) keeps a fixed top-K of its anchors, and ONNX Runtime
+        /// fails every frame when the image size has fewer anchors than K (K = 1000 needs at least 224). Raises the image
+        /// size to the smallest one that works, like a fixed-size model's own size is applied.
+        /// </summary>
+        private bool FitImageSizeToTopK(ModelOutputLayout layout, int[] dims)
+        {
+            if (!IsDynamicModel || layout.Format != OutputFormat.EndToEnd || _end2endHint == false) return true;
+            int topK = layout.BoxCount(dims);
+            if (topK <= 0 || CalculateNumDetections(IMAGE_SIZE) >= topK) return true;
+
+            int size = IMAGE_SIZE;
+            while (size <= 1024 && CalculateNumDetections(size) < topK) size += 32;
+            if (size > 1024)
+            {
+                Log(LogLevel.Error, $"This model keeps {topK} boxes, more than any image size up to 1024 has. Export it again with a smaller max_det.", true, 10000);
+                return false;
+            }
+
+            string sizeText = size.ToString();
+            Log(LogLevel.Warning,
+                $"This end-to-end model keeps its best {topK} boxes, so it needs an image size of at least {size}. Image size set to {size}.",
+                true, 5000);
+            _currentImageSize = size;
+            NUM_DETECTIONS = CalculateNumDetections(size);
+            Dictionary.dropdownState["Image Size"] = sizeText;
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    Application.Current.Windows.OfType<MainWindow>().FirstOrDefault()?.UpdateImageSizeDropdown(sizeText);
+                }
+                catch { }
+            });
+            ImageSizeUpdated?.Invoke(size);
             return true;
         }
 
@@ -1809,7 +1859,7 @@ namespace Whales2.AILogic
 
                 if (_outputLayout == null || !_outputLayout.Matches(outputTensor.Dimensions))
                 {
-                    if (!ModelOutputLayout.TryResolve(outputTensor.Dimensions, IMAGE_SIZE, _metadataClassCount, _extraChannels, out var layout, out var layoutError))
+                    if (!ModelOutputLayout.TryResolve(outputTensor.Dimensions, IMAGE_SIZE, _metadataClassCount, _extraChannels, _orientedBoxes, _end2endHint, out var layout, out var layoutError))
                     {
                         if (!_layoutErrorLogged)
                         {
@@ -2012,86 +2062,16 @@ namespace Whales2.AILogic
             ReadOnlySpan<float> data = outputTensor is DenseTensor<float> dense
                 ? dense.Buffer.Span
                 : outputTensor.ToArray();
-            int channelStride = layout.ChannelsFirst ? boxCount : 1;
-            int boxStride = layout.ChannelsFirst ? 1 : layout.Channels;
-            int classStart = layout.ClassStart;
 
             var KDpredictions = new List<Prediction>();
 
             for (int i = 0; i < boxCount; i++)
             {
-                int b = i * boxStride;
+                if (!layout.TryReadBox(data, i, boxCount, minConfidence, selectedClassId, IMAGE_SIZE, out var decoded)) continue;
 
-                int bestClassId = 0;
-                float bestConfidence = 0f;
-                float x_center, y_center, width, height;
-
-                if (layout.Format == OutputFormat.EndToEnd)
-                {
-                    bestConfidence = data[b + 4 * channelStride];
-                    if (bestConfidence < minConfidence) continue;
-
-                    bestClassId = (int)data[b + 5 * channelStride];
-                    if (selectedClassId >= 0 && bestClassId != selectedClassId) continue;
-
-                    float x1 = data[b];
-                    float y1 = data[b + channelStride];
-                    float x2 = data[b + 2 * channelStride];
-                    float y2 = data[b + 3 * channelStride];
-                    x_center = (x1 + x2) / 2;
-                    y_center = (y1 + y2) / 2;
-                    width = x2 - x1;
-                    height = y2 - y1;
-                }
-                else
-                {
-                    float objectness = 1f;
-                    if (layout.Format == OutputFormat.Objectness)
-                    {
-                        objectness = data[b + 4 * channelStride];
-                        if (objectness < minConfidence) continue;
-                    }
-
-                    if (numClasses == 1)
-                    {
-                        bestConfidence = data[b + classStart * channelStride];
-                    }
-                    else if (selectedClassId >= 0)
-                    {
-                        bestConfidence = data[b + (classStart + selectedClassId) * channelStride];
-                        bestClassId = selectedClassId;
-                    }
-                    else
-                    {
-                        for (int classId = 0; classId < numClasses; classId++)
-                        {
-                            float classConfidence = data[b + (classStart + classId) * channelStride];
-                            if (classConfidence > bestConfidence)
-                            {
-                                bestConfidence = classConfidence;
-                                bestClassId = classId;
-                            }
-                        }
-                    }
-
-                    bestConfidence *= objectness;
-                    if (bestConfidence < minConfidence) continue;
-
-                    x_center = data[b];
-                    y_center = data[b + channelStride];
-                    width = data[b + 2 * channelStride];
-                    height = data[b + 3 * channelStride];
-                }
-
-                // Some exports emit boxes normalized to 0..1 instead of input pixels;
-                // a real box can't be under a pixel wide, so this can't misfire.
-                if (width <= 1f && height <= 1f && x_center <= 1f && y_center <= 1f)
-                {
-                    x_center *= IMAGE_SIZE;
-                    y_center *= IMAGE_SIZE;
-                    width *= IMAGE_SIZE;
-                    height *= IMAGE_SIZE;
-                }
+                int bestClassId = decoded.ClassId;
+                float bestConfidence = decoded.Confidence;
+                float x_center = decoded.CenterX, y_center = decoded.CenterY, width = decoded.Width, height = decoded.Height;
 
                 if (captureScale != 1f)
                 {
