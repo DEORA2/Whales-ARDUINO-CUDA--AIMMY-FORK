@@ -71,6 +71,48 @@ namespace Whales2.AILogic
             return $"{format}, {NumClasses} class(es){extra}{rotated}, {(ChannelsFirst ? "channels-first" : "channels-last")}";
         }
 
+        /// <summary>
+        /// For a model whose metadata doesn't say what task it is: the layout with its classes cut to the channels
+        /// that really hold class scores. Class scores are always 0..1, while keypoint coordinates and OBB angles
+        /// aren't (keypoint x/y are input pixels on every frame, even a black one; an angle, -0.79..2.36 rad, leaves
+        /// 0..1 on most frames but not necessarily all), so the first channel with a value outside 0..1 starts the
+        /// task values. A single value left over can only be an OBB angle (keypoints are 2 or 3 values each).
+        /// Returns null when there's nothing to change: every class channel looks like a score, or not even the
+        /// first one does (then this check can't tell anything).
+        /// </summary>
+        public ModelOutputLayout? WithClassesFromScores(ReadOnlySpan<float> data, int boxCount)
+        {
+            if (Format == OutputFormat.EndToEnd || NumClasses < 2 || boxCount <= 0) return null;
+            if (data.Length < (long)boxCount * Channels) return null;
+
+            int boxStride = ChannelsFirst ? 1 : Channels;
+            for (int classId = 0; classId < NumClasses; classId++)
+            {
+                int channel = ClassStart + classId;
+                int start = ChannelsFirst ? channel * boxCount : channel;
+                for (int i = 0; i < boxCount; i++)
+                {
+                    float value = data[start + i * boxStride];
+                    // NaN fails both tests and is skipped: it says nothing about what the channel holds
+                    if (!(value < -ScoreTolerance || value > 1f + ScoreTolerance)) continue;
+                    if (classId == 0) return null;
+                    return new ModelOutputLayout
+                    {
+                        Format = Format,
+                        ChannelsFirst = ChannelsFirst,
+                        Channels = Channels,
+                        NumClasses = classId,
+                        Rank = Rank,
+                        AngleIndex = Channels - channel == 1 ? channel : AngleIndex
+                    };
+                }
+            }
+            return null;
+        }
+
+        // Sigmoid scores are 0..1 exactly; the margin only absorbs rounding in FP16 exports
+        private const float ScoreTolerance = 1e-3f;
+
         // Rank-2 outputs are the same layouts with the batch axis dropped.
         private static (int a, int b) Axes(ReadOnlySpan<int> dims) =>
             dims.Length == 3 ? (dims[1], dims[2]) : (dims[0], dims[1]);
@@ -126,6 +168,25 @@ namespace Whales2.AILogic
                     return true;
                 }
                 if (a <= 0) return false;
+            }
+
+            // Without metadata the task values aren't counted in, so an end-to-end pose or OBB head ([1, K, 6 + n])
+            // misses the test above. It still shows itself: a top-K box count along the first axis, not one box per
+            // grid cell, and more than 6 values per box. Dense heads are channels-first, or cell-sized when they
+            // aren't. One value left over is an OBB angle (those boxes are centre and size); more are keypoints.
+            if (extraChannels == 0 && cells > 0 && b > EndToEndValues && a > b && a <= MaxEndToEndBoxes
+                && a != cells && a != 3 * cells)
+            {
+                layout = new ModelOutputLayout
+                {
+                    Format = OutputFormat.EndToEnd,
+                    ChannelsFirst = false,
+                    Channels = b,
+                    NumClasses = Math.Max(metadataClassCount, 1),
+                    Rank = dims.Length,
+                    AngleIndex = b - EndToEndValues == 1 ? EndToEndValues : -1
+                };
+                return true;
             }
 
             bool channelsFirst;

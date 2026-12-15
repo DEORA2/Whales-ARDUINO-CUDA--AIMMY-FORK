@@ -83,6 +83,11 @@ namespace Whales2.AILogic
         // OBB models end each box with a rotation angle; Ultralytics 8.4+ records whether the head is end-to-end
         private bool _orientedBoxes;
         private bool? _end2endHint;
+        // The metadata names the task (detect, pose...). Without it the shape can't tell classes from task values.
+        private bool _taskFromMetadata;
+        // Frames left in which to look for where a metadata-less model's class scores end (see CheckClassScores)
+        private int _scoreChecksLeft;
+        private const int ScoreCheckFrames = 30;
         private bool _layoutErrorLogged;
         private RectangleF LastDetectionBox;
         private KalmanPrediction kalmanPrediction;
@@ -1036,6 +1041,7 @@ namespace Whales2.AILogic
                 return false;
             }
 
+            _taskFromMetadata = !string.IsNullOrWhiteSpace(task);
             _extraChannels = GetExtraChannels(task, outputMetadata, primaryName);
             _orientedBoxes = task.Equals("obb", StringComparison.OrdinalIgnoreCase);
             _end2endHint = bool.TryParse(GetModelMetadataValue("end2end")?.Trim(), out bool end2end) ? end2end : null;
@@ -1104,25 +1110,80 @@ namespace Whales2.AILogic
         {
             _outputLayout = layout;
             NUM_CLASSES = layout.NumClasses;
+            Log(LogLevel.Info, $"Model output layout: {layout.Describe()}");
 
+            // Without task metadata the shape alone can't tell classes from keypoints or an OBB angle (a segmentation
+            // model is still known by its mask output), so the first frames decide, and the Target Class list waits
+            // for them rather than offering channels that may not be classes
+            _scoreChecksLeft = !_taskFromMetadata && _extraChannels == 0
+                && layout.Format != OutputFormat.EndToEnd && layout.NumClasses > 1 ? ScoreCheckFrames : 0;
+            if (_scoreChecksLeft == 0) PublishClasses(layout);
+        }
+
+        /// <summary>
+        /// Names every class of the layout for the Target Class list (generic names where the metadata has none) and
+        /// drops generic names for channels that aren't classes.
+        /// </summary>
+        private void PublishClasses(ModelOutputLayout layout)
+        {
             if (_metadataClassCount > 0 && _metadataClassCount != layout.NumClasses && layout.Format != OutputFormat.EndToEnd)
             {
                 Log(LogLevel.Warning,
                     $"Model metadata lists {_metadataClassCount} class(es) but the output has {layout.NumClasses}; using the output.");
             }
 
-            // Models with missing or stale class-name metadata still need a name per
-            // class so they show up in the Target Class list.
-            bool added = false;
+            bool changed = false;
             for (int id = 0; id < layout.NumClasses; id++)
             {
                 if (_modelClasses.TryAdd(id, $"Class_{id}"))
-                    added = true;
+                    changed = true;
             }
-            if (added)
+            foreach (int id in _modelClasses.Where(c => c.Key >= layout.NumClasses && c.Value == $"Class_{c.Key}").Select(c => c.Key).ToList())
+            {
+                _modelClasses.Remove(id);
+                changed = true;
+            }
+            if (changed)
                 ClassesUpdated?.Invoke(new Dictionary<int, string>(_modelClasses));
+        }
 
-            Log(LogLevel.Info, $"Model output layout: {layout.Describe()}");
+        /// <summary>
+        /// A model without task metadata (stripped, or made by a tool that writes none) can't say that its trailing
+        /// values are keypoints or an angle, so the shape alone reads them as extra classes, with "scores" in the
+        /// hundreds. Real frames show where the class scores end: keypoints show it on the first frame, an OBB angle
+        /// can take a few. Runs on the AI loop thread, before the frame's boxes are read.
+        /// </summary>
+        private void CheckClassScores(Tensor<float> outputTensor)
+        {
+            var layout = _outputLayout;
+            if (layout == null) { _scoreChecksLeft = 0; return; }
+            bool firstCheck = _scoreChecksLeft == ScoreCheckFrames;
+            _scoreChecksLeft--;
+
+            int boxCount = layout.BoxCount(outputTensor.Dimensions);
+            ReadOnlySpan<float> data = outputTensor is DenseTensor<float> dense
+                ? dense.Buffer.Span
+                : outputTensor.ToArray();
+            var trimmed = layout.WithClassesFromScores(data, boxCount);
+            if (trimmed == null)
+            {
+                // Every class channel looks like scores so far: name them now, the list can't wait for every check
+                if (firstCheck) PublishClasses(layout);
+                return;
+            }
+
+            _scoreChecksLeft = 0;
+            _outputLayout = trimmed;
+            NUM_CLASSES = trimmed.NumClasses;
+            PublishClasses(trimmed);
+
+            int extra = trimmed.Channels - trimmed.ClassStart - trimmed.NumClasses;
+            string rest = trimmed.AngleIndex >= 0
+                ? "the last one is read as the box's rotation angle"
+                : $"the other {extra} (keypoints or similar) are ignored";
+            Log(LogLevel.Warning,
+                $"The model has no task metadata. Only {trimmed.NumClasses} of its values per box are class scores; {rest}.");
+            Log(LogLevel.Info, $"Model output layout: {trimmed.Describe()}");
         }
 
         private int GetExtraChannels(string task, IReadOnlyDictionary<string, NodeMetadata> outputMetadata, string primaryName)
@@ -1872,6 +1933,9 @@ namespace Whales2.AILogic
                     }
                     ApplyOutputLayout(layout!);
                 }
+
+                if (_scoreChecksLeft > 0)
+                    CheckClassScores(outputTensor);
 
                 // Calculate the FOV boundaries
                 float FovSize = (float)Dictionary.sliderSettings["FOV Size"];
