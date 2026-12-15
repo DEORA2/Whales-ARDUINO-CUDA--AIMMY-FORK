@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08090c">
+  <meta name="referrer" content="no-referrer">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Whales">
+  <title>Whales remote</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/remote.css">
+  <script src="/remote.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="/icon.svg" alt="" width="30" height="30"><span>Whales</span></div>
+    <span class="link" id="link" data-state="connecting">Connecting</span>
+  </header>
+
+  <main>
+    <section class="card pair" id="pair" hidden>
+      <h1>Pair this phone</h1>
+      <p>In Whales on your PC, open <strong>Settings → Phone remote → Pair a phone</strong>. Scan the code there with your
+        camera, or type the PIN it shows.</p>
+      <form id="pair-form" autocomplete="off">
+        <label for="pin" class="k">PIN</label>
+        <div class="row">
+          <input id="pin" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="6 digits">
+          <button type="submit" class="primary">Pair</button>
+        </div>
+      </form>
+      <p class="msg" id="pair-msg" role="status"></p>
+      <p class="hint" id="pair-standalone" hidden>On an iPhone, the home-screen icon keeps its own pairing: type the PIN once here.</p>
+    </section>
+
+    <section id="app" hidden>
+      <div class="card aim" id="aim-card">
+        <div class="aim-text">
+          <span class="label" id="aim-label">Aim assist</span>
+          <span class="status" id="status">Waiting for Whales</span>
+        </div>
+        <button type="button" class="aim-btn" id="aim" aria-pressed="false" aria-labelledby="aim-label">Off</button>
+      </div>
+
+      <div class="grid">
+        <div class="stat"><span class="k">FPS</span><span class="v" id="fps">–</span></div>
+        <div class="stat"><span class="k">Model time</span><span class="v" id="ms">–</span></div>
+        <div class="stat"><span class="k">Engine</span><span class="v" id="engine">–</span></div>
+        <div class="stat"><span class="k">GPU</span><span class="v" id="gpu">–</span></div>
+        <div class="stat wide"><span class="k">Board</span><span class="v" id="board">–</span></div>
+      </div>
+
+      <div class="card">
+        <span class="k">Model</span>
+        <div class="row">
+          <select id="model-pick" aria-label="Model to load"></select>
+          <button type="button" id="load-model" aria-label="Load model">Load</button>
+        </div>
+        <span class="hint" id="model-now"></span>
+      </div>
+
+      <div class="card">
+        <span class="k">Config</span>
+        <div class="row">
+          <select id="config" aria-label="Config to load"></select>
+          <button type="button" id="load-config" aria-label="Load config">Load</button>
+        </div>
+        <span class="hint" id="config-now"></span>
+      </div>
+
+      <div class="card">
+        <h2>Quick tune</h2>
+        <div id="sliders"></div>
+      </div>
+
+      <button type="button" class="forget" id="forget">Forget this phone</button>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -399,6 +399,7 @@ namespace Whales2
             if (Dictionary.toggleState["Show Detected Player"]) Toggle_Action("Show Detected Player");
             if (Dictionary.toggleState["UI TopMost"]) Toggle_Action("UI TopMost");
             if (Dictionary.toggleState["StreamGuard"]) Toggle_Action("StreamGuard");
+            if (Dictionary.toggleState["Phone Remote"]) Toggle_Action("Phone Remote");
             // The saved smoothing switch and amount were previously only applied after touching them
             MouseManager.IsEMASmoothingEnabled = Dictionary.toggleState["EMA Smoothening"];
             if (Dictionary.sliderSettings.TryGetValue("EMA Smoothening", out var ema))
@@ -616,6 +617,8 @@ namespace Whales2
             if (_fileManager?.IsValueCreated == true)
                 fileManager.InQuittingState = true;
 
+            // First, so no phone command lands while Whales shuts down
+            StopPhoneRemote();
             DisableAllFeatures();
             CloseWindows();
             HotkeyIndicator.CloseIndicator();
@@ -752,6 +755,7 @@ namespace Whales2
             _sidebarAimSwitch?.Set(aimOn);
             UpdateHomePage(fps, running, hasModel, modelName, aimOn);
             UpdateWhaleStatus(hasModel, running, aimOn);
+            PublishRemoteStatus(fps, running, hasModel, modelName, aimOn);
         }
 
         #endregion
@@ -789,6 +793,10 @@ namespace Whales2
 
                 case "EMA Smoothening":
                     MouseManager.IsEMASmoothingEnabled = Dictionary.toggleState[title];
+                    break;
+
+                case "Phone Remote":
+                    ApplyPhoneRemoteToggle();
                     break;
             }
         }

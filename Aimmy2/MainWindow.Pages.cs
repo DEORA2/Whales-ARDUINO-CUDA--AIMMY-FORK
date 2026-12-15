@@ -1936,6 +1936,8 @@ namespace Whales2
                     "A rising tone when aim assist turns on, a falling one when it turns off, two blips for the next model. Works in exclusive fullscreen too");
             left.Children.Add(hotkeys.Root);
 
+            left.Children.Add(BuildPhoneRemoteCard().Root);
+
             var training = new CardBuilder(this, "Training data", "Collect screenshots to train your own models")
                 .AddToggle("Collect Data While Playing", "Save training images", "Save screenshots of detections while you play",
                     t => uiManager.T_CollectDataWhilePlaying = t)
