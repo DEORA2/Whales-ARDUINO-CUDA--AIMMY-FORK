@@ -18,7 +18,7 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css?v=270">
-  <script type="module" src="assets/js/site.js?v=280"></script>
+  <script type="module" src="assets/js/site.js?v=281"></script>
   <script type="module" src="assets/js/hero.js"></script>
   <script type="module" src="assets/js/lab.js"></script>
 </head>
@@ -62,8 +62,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0" rel="noopener">
-            <b>NEW</b><span data-release-title>v2.8.0: Phone remote, YOLO26 support</span>
+          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1" rel="noopener">
+            <b>NEW</b><span data-release-title>v2.8.1: Pose and OBB models without metadata</span>
           </a>
           <h1 id="hero-title">
             <span class="line">Lock on with CUDA.</span>
@@ -77,7 +77,7 @@
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-windows"/></svg>
-              <span>Download <span data-version>v2.8.0</span> (<span data-hero-build>CUDA</span>)</span>
+              <span>Download <span data-version>v2.8.1</span> (<span data-hero-build>CUDA</span>)</span>
             </a>
             <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-github"/></svg>View source
@@ -686,7 +686,7 @@
           <div class="card reveal reveal-delay-1">
             <h3><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-terminal"/></svg>Install and first run</h3>
             <ol class="steps">
-              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.8.0-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.8.0-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
+              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.8.1-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.8.1-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
               <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
               <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
                 <ol>
@@ -708,7 +708,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-full-name>Whales-v2.8.0-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-full-name>Whales-v2.8.1-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, CUDA build</strong> (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip: Whales finds them or sets them up for you when it opens.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 209 MB</span>
@@ -722,7 +722,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-dml-name>Whales-v2.8.0-DirectML-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-dml-name>Whales-v2.8.1-DirectML-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, DirectML build</strong> (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML. No CUDA or cuDNN to install.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-dml-size>about 21 MB</span>
@@ -736,7 +736,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-app-name>Whales-v2.8.0-app-only-ort1.23.20251021.3.zip</div>
+              <div class="dl-name" data-asset-app-name>Whales-v2.8.1-app-only-ort1.23.20251021.3.zip</div>
               <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files, without ONNX Runtime. Each build has one (the DirectML one is on the release page), and the built-in updater picks the right one, so you normally never download it by hand.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-app-size>about 7 MB</span>
@@ -773,8 +773,17 @@
           <li class="release latest reveal">
             <div class="card release-card">
               <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0" rel="noopener">v2.8.0</a>
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1" rel="noopener">v2.8.1</a>
                 <span class="tag tag-accent">Latest</span>
+                <span class="date">15 Dec 2026</span>
+              </div>
+              <p>Pose and OBB models whose metadata was stripped load correctly: their keypoints and rotation angle are no longer read as hundreds of extra classes.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0" rel="noopener">v2.8.0</a>
                 <span class="date">15 Dec 2026</span>
               </div>
               <p>A phone remote: your phone shows live status and switches aim assist, the model and configs, and moves Quick tune. YOLO26 loads in every export mode, and OBB models aim at the box around the rotated one.</p>
@@ -805,15 +814,6 @@
                 <span class="date">13 Dec 2026</span>
               </div>
               <p>Set up TensorRT downloads and installs TensorRT for you, and RP2350 boards work on real hardware: a new RP2350 (Raw HID) device type, a board list, and firmware 1.1 that works with more mice.</p>
-            </div>
-          </li>
-          <li class="release reveal">
-            <div class="card release-card">
-              <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.7" rel="noopener">v2.6.7</a>
-                <span class="date">13 Dec 2026</span>
-              </div>
-              <p>Pick the graphics card and engine (TensorRT FP16 in the CUDA build), benchmark your models on every engine, and a Performance page with live detection speed. Also a custom movement path, exclusion zones, a reactive FOV ring and Update later.</p>
             </div>
           </li>
         </ol>

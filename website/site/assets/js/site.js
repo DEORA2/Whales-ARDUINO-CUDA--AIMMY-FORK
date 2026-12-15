@@ -308,6 +308,7 @@ function formatDate(iso) {
 
 // Short highlights for known versions (from the README); other releases show their GitHub title.
 const HIGHLIGHTS = {
+  "v2.8.1": "Pose and OBB models whose metadata was stripped load correctly: their keypoints and rotation angle are no longer read as hundreds of extra classes.",
   "v2.8.0": "A phone remote: your phone shows live status and switches aim assist, the model and configs, and moves Quick tune. YOLO26 loads in every export mode, and OBB models aim at the box around the rotated one.",
   "v2.7.0": "Scan size for any model, fixed-size ones too, config share codes to swap configs with a short code, TensorRT optimizes new models in the background while CUDA runs them, and a hotkey label and sound.",
   "v2.6.9": "Detection runs on one thread, so TensorRT and CUDA memory no longer piles up per thread, an error in a frame no longer closes Whales, and the TensorRT row says when it's set up.",

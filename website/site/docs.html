@@ -11,7 +11,7 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css?v=270">
-  <script type="module" src="assets/js/site.js?v=280"></script>
+  <script type="module" src="assets/js/site.js?v=281"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -83,7 +83,7 @@
         <h1>Every option, <span class="accent-text">in plain words</span></h1>
         <p>What each page of Whales is for, what every switch and slider does, and what to do when something doesn't work.
           Options marked <span class="tag">advanced</span> only show when <strong>Show advanced</strong> is on in the header.
-          Written for Whales <span data-version>v2.8.0</span>.</p>
+          Written for Whales <span data-version>v2.8.1</span>.</p>
       </header>
 
       <nav class="doc-jump" aria-label="Jump to">
@@ -458,7 +458,7 @@
         </div>
         <div class="doc-prose">
           <h3>Which models work</h3>
-          <p>Whales loads <strong>YOLO ONNX exports</strong>: YOLO models saved in the ONNX file format. It works with YOLOv5, v7, v8, v9, v10, v11, v12, v13 and YOLO26, including detect, segment, pose and OBB (rotated box) models, in every way Ultralytics exports to ONNX: the default, the NMS-free head (<code>nms=False</code>) and NMS (duplicate-box removal) built in (<code>nms=True</code>). From v2.8.0, OBB models aim at the upright box around each rotated box.</p><p>You don't need to tell Whales what kind of model it is: when you load it, Whales detects the output format and the number of classes (kinds of target) by itself.</p><div class="callout info">Set <strong>Image size</strong> on the <a href="#models-page">Models page</a> to the size the model was exported at (640 for most models).</div>
+          <p>Whales loads <strong>YOLO ONNX exports</strong>: YOLO models saved in the ONNX file format. It works with YOLOv5, v7, v8, v9, v10, v11, v12, v13 and YOLO26, including detect, segment, pose and OBB (rotated box) models, in every way Ultralytics exports to ONNX: the default, the NMS-free head (<code>nms=False</code>) and NMS (duplicate-box removal) built in (<code>nms=True</code>). From v2.8.0, OBB models aim at the upright box around each rotated box. From v2.8.1, models whose metadata was stripped (no task or class names) work too: Whales tells the class scores apart from pose keypoints and OBB angles on the first frames.</p><p>You don't need to tell Whales what kind of model it is: when you load it, Whales detects the output format and the number of classes (kinds of target) by itself.</p><div class="callout info">Set <strong>Image size</strong> on the <a href="#models-page">Models page</a> to the size the model was exported at (640 for most models).</div>
         </div>
         <div class="doc-prose">
           <h3>Train your own</h3>
