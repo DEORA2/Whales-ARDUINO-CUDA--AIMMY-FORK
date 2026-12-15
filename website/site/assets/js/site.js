@@ -26,7 +26,7 @@ function initHeader() {
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     const use = $("use", toggle);
-    if (use) use.setAttribute("href", `assets/img/icons.svg?v=270#${open ? "i-close" : "i-menu"}`);
+    if (use) use.setAttribute("href", `assets/img/icons.svg?v=280#${open ? "i-close" : "i-menu"}`);
     if (open) header.style.setProperty("--menu-links-h", `${links.offsetHeight}px`);
   };
 
@@ -203,7 +203,7 @@ function initCopy() {
       const source = $("[data-copy-text]", btn.parentElement);
       if (!source) return;
       clearTimeout(timer);
-      if (use) use.setAttribute("href", "assets/img/icons.svg?v=270#i-copy");
+      if (use) use.setAttribute("href", "assets/img/icons.svg?v=280#i-copy");
       const text = source.textContent.trim();
       let ok = false;
       try {
@@ -219,11 +219,11 @@ function initCopy() {
       }
       btn.classList.toggle("copied", ok);
       btn.setAttribute("aria-label", ok ? "Copied" : "Selected, press Ctrl+C to copy");
-      if (ok && use) use.setAttribute("href", "assets/img/icons.svg?v=270#i-check");
+      if (ok && use) use.setAttribute("href", "assets/img/icons.svg?v=280#i-check");
       timer = setTimeout(() => {
         btn.classList.remove("copied");
         btn.setAttribute("aria-label", label);
-        if (use) use.setAttribute("href", "assets/img/icons.svg?v=270#i-copy");
+        if (use) use.setAttribute("href", "assets/img/icons.svg?v=280#i-copy");
       }, 1800);
     });
   }
@@ -308,6 +308,7 @@ function formatDate(iso) {
 
 // Short highlights for known versions (from the README); other releases show their GitHub title.
 const HIGHLIGHTS = {
+  "v2.8.0": "A phone remote: your phone shows live status and switches aim assist, the model and configs, and moves Quick tune. YOLO26 loads in every export mode, and OBB models aim at the box around the rotated one.",
   "v2.7.0": "Scan size for any model, fixed-size ones too, config share codes to swap configs with a short code, TensorRT optimizes new models in the background while CUDA runs them, and a hotkey label and sound.",
   "v2.6.9": "Detection runs on one thread, so TensorRT and CUDA memory no longer piles up per thread, an error in a frame no longer closes Whales, and the TensorRT row says when it's set up.",
   "v2.6.8": "Set up TensorRT downloads and installs TensorRT for you, and RP2350 boards work on real hardware: a new RP2350 (Raw HID) device type, a board list, and firmware 1.1 that works with more mice.",
@@ -505,7 +506,7 @@ function initMotionToggle() {
       const text = $("span", btn);
       if (text) text.textContent = paused ? "Play animations" : "Pause animations";
       const use = $("use", btn);
-      if (use) use.setAttribute("href", `assets/img/icons.svg?v=270#${paused ? "i-play" : "i-pause"}`);
+      if (use) use.setAttribute("href", `assets/img/icons.svg?v=280#${paused ? "i-play" : "i-pause"}`);
     }
     document.dispatchEvent(new CustomEvent("whales:motion", { detail: { paused } }));
   };
