@@ -2,6 +2,7 @@ using Whales2.Class;
 using Class;
 using InputLogic;
 using Other;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -12,7 +13,7 @@ namespace Whales2
 {
     /// <summary>
     /// Aim page: animated preview of how the crosshair travels to a target with the selected movement path.
-    /// It replays the same per-frame maths as MouseManager.MoveCrosshair (path step at t = 1 - sensitivity,
+    /// It replays the same per-frame maths as MouseManager.MoveCrosshair (on-target ease, path step from the sensitivity's speed scale,
     /// smoothing, the 150 px cap, the vertical aspect scaling, whole-pixel sends and jitter) on a still target.
     /// </summary>
     public partial class MainWindow
@@ -43,6 +44,15 @@ namespace Whales2
         private Canvas? _pathChart;
         private TextBlock? _pathCaption;
         private DispatcherTimer? _pathTimer;
+        private FrameworkElement? _pathPreview;
+        private bool _pathWindowHooked;
+        private DispatcherTimer? _pathFocusPoll;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
         private readonly List<Point> _pathFrames = new();
         private int _pathSettledFrame = -1;
         private int _pathTick;
@@ -90,20 +100,51 @@ namespace Whales2
             // ~30 ticks a second, one simulated frame per tick (slowed down so each step is visible)
             _pathTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
             _pathTimer.Tick += (_, _) => AdvanceMovementPreview();
-            outer.IsVisibleChanged += (_, e) =>
+            _pathPreview = outer;
+            outer.IsVisibleChanged += (_, _) => UpdatePathTimer();
+            if (!_pathWindowHooked)
             {
-                if ((bool)e.NewValue)
-                {
-                    SimulateMovementPath();
-                    _pathTimer.Start();
-                }
-                else
-                {
-                    _pathTimer.Stop();
-                }
-            };
+                _pathWindowHooked = true;
+                Activated += (_, _) => UpdatePathTimer();
+                Deactivated += (_, _) => UpdatePathTimer();
+                StateChanged += (_, _) => UpdatePathTimer();
+                // Focus can move between Whales' own windows (a notice takes it) and from there on to a game
+                // without this window hearing about it, so it is also checked once a second while the page is shown
+                _pathFocusPoll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+                _pathFocusPoll.Tick += (_, _) => UpdatePathTimer();
+            }
 
             return outer;
+        }
+
+        // The preview only animates while Whales is in front. The page stays "visible" while Whales sits behind a
+        // game, and redrawing it 30 times a second there took frames from the game and held up the UI thread
+        // (which also runs the mouse hook and the overlays).
+        private void UpdatePathTimer()
+        {
+            if (_pathTimer == null || _pathPreview == null) return;
+            bool pageShown = _pathPreview.IsVisible && WindowState != WindowState.Minimized;
+            if (pageShown) _pathFocusPoll?.Start(); else _pathFocusPoll?.Stop();
+            bool show = pageShown && (IsActive || WhalesInFront());
+            if (show == _pathTimer.IsEnabled) return;
+            if (show)
+            {
+                SimulateMovementPath();
+                _pathTimer.Start();
+            }
+            else
+            {
+                _pathTimer.Stop();
+            }
+        }
+
+        /// <summary>True when the window in front is one of Whales' own (this one or a notice over it).</summary>
+        private static bool WhalesInFront()
+        {
+            IntPtr front = GetForegroundWindow();
+            if (front == IntPtr.Zero) return false;
+            GetWindowThreadProcessId(front, out uint processId);
+            return processId == (uint)Environment.ProcessId;
         }
 
         private string SelectedMovementPath =>
@@ -123,6 +164,12 @@ namespace Whales2
             var random = new Random(7); // fixed seeds: the same settings always draw the same path
             var controller = new AimPathController(7);
             double frameSeconds = 1.0 / PreviewFps;
+            // Live, the error arrives in aim units (screen size / model size per real pixel); the on-target ease
+            // is measured in real pixels, so it needs the same scale here
+            int modelSize = FileManager.AIManager?.IMAGE_SIZE is > 0 and var loaded ? loaded
+                : int.TryParse(Dictionary.dropdownState["Image Size"]?.ToString(), out int picked) && picked > 0 ? picked : 640;
+            double unitsPerPixelX = DisplayManager.ScreenWidth / (double)modelSize;
+            double unitsPerPixelY = DisplayManager.ScreenHeight / (double)modelSize;
 
             _pathFrames.Clear();
             _pathSettledFrame = -1;
@@ -137,6 +184,7 @@ namespace Whales2
                 double errorY = PathTarget.Y - y;
                 if (Math.Abs(errorX) < 1) errorX = 0;
                 if (Math.Abs(errorY) < 1) errorY = 0;
+                (errorX, errorY) = AimPathController.EaseOnTarget(errorX, errorY, unitsPerPixelX, unitsPerPixelY);
 
                 var (moveX, moveY) = controller.NextMove(errorX, errorY, frameSeconds, sensitivity, path);
 
@@ -207,9 +255,12 @@ namespace Whales2
                 var centre = new Point(window.Average(p => p.X), window.Average(p => p.Y));
                 double wander = window.Max(p => Distance(p, centre));
                 double furthest = window.Max(p => Distance(p, PathTarget));
+                // A slow approach (high sensitivity, eased near the target) gains little in 30 frames: look further back
+                double earlierGap = Distance(_pathFrames[Math.Max(0, _pathFrames.Count - 150)], PathTarget);
+                bool closing = lastGap < firstGap * 0.85 || (lastGap < earlierGap - 0.5 && furthest <= firstGap + 0.5);
                 string prefix = what + $"At sensitivity {sensitivity:0.##} it is ";
 
-                _pathCaption.Text = prefix + (lastGap < firstGap * 0.85
+                _pathCaption.Text = prefix + (closing
                     ? $"still closing in, {lastGap:0} px away after {MaxSimulatedFrames} frames. A lower sensitivity gets there faster."
                     : wander < 3
                         ? $"stopped about {lastGap:0} px from the target instead of on it."

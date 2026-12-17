@@ -262,29 +262,32 @@ namespace InputLogic
         private double _lastErrorX, _lastErrorY;
         private double _steadySeconds;     // how long tracking has been calm (no big frame-to-frame changes)
 
-        // Sensitivity is defined at this AI frame rate; other rates get the same speed per second.
-        // Without this, a fast PC (200-300 AI FPS) sends far more moves before the first one shows
-        // up on screen (games + capture add ~40-100 ms), overshoots, and swings further each time.
+        // Sensitivity is defined at this AI frame rate. Faster rates get the same speed per second: a fast PC
+        // (200-300 AI FPS) would otherwise send far more moves before the first one shows up on screen (games +
+        // capture add ~40-100 ms), overshoot, and swing further each time. Slower frames never take a bigger
+        // step than one frame at this rate: the delay before a move shows up is about two frames whatever the
+        // rate, so a bigger step per frame swings, and when the game and the AI slowed down later in a session
+        // (or a detection dropped out for a few frames) that turned into swinging. Below this rate the aim moves
+        // the same share per frame instead. The speed comes from the sensitivity alone: nothing here learns.
         private const double ReferenceFps = 144;
-
-        // Overshoot brake: when the crosshair shoots well past the target while tracking, the aim
-        // speed is cut; it creeps back while the aim holds on target, up to a ceiling that each
-        // overshoot lowers (so a setup that is too fast settles at a speed that works).
-        private const double MinSpeedScale = 0.2;
-        private const double OvershootCut = 0.6;
-        private const double RecoverPerSecond = 0.25;      // speed regained per second on target
-        private const double CeilingRecoverPerSecond = 0.02;
-        private double _speedScale = 1, _speedCeiling = 1;
-        private bool _hasRef;
-        private double _refX, _refY;       // largest recent error on the current side of the target
-        private double _nearSeconds;
-
-        /// <summary>Current overshoot-brake factor (1 = full speed).</summary>
-        public double SpeedScale => _speedScale;
 
         public AimPathController(int seed)
         {
             _random = new Random(seed);
+        }
+
+        // Near the target the correction eases off: inside SoftZonePixels (real screen pixels) the share moved
+        // fades to SoftZoneFloor at the centre. Box centres wobble a few pixels from frame to frame and moves show
+        // up a couple of frames late, so answering that wobble at full strength makes the aim shake on a target it
+        // already has. Further out it is the full share: tracking speed stays the sensitivity's alone.
+        public const double SoftZonePixels = 10, SoftZoneFloor = 0.3;
+
+        /// <summary>The error with the on-target ease applied. Aim units per screen pixel: x, y.</summary>
+        public static (double X, double Y) EaseOnTarget(double ex, double ey, double unitsPerPixelX, double unitsPerPixelY)
+        {
+            double px = ex / Math.Max(1e-6, unitsPerPixelX), py = ey / Math.Max(1e-6, unitsPerPixelY);
+            double share = Math.Clamp(SoftZoneFloor + (1 - SoftZoneFloor) * Math.Sqrt(px * px + py * py) / SoftZonePixels, SoftZoneFloor, 1);
+            return (ex * share, ey * share);
         }
 
         public void Reset()
@@ -292,54 +295,41 @@ namespace InputLogic
             _routing = false;
             _hasLast = false;
             _steadySeconds = 0;
-            _hasRef = false;
-            // The brake is kept: it describes this game/PC setup, not one engagement.
+        }
+
+        // Sensitivity -> share of the remaining distance moved per 144 FPS frame. Points (sensitivity, share),
+        // joined log-linearly: 0 closes the whole distance every frame, 0.70 locks on (the speed 0.91 had
+        // before this scale, which locked on in Apex), 0.91 trails behind like a person (what 0.96 used to
+        // give), slower still above that, and 1 barely moves. How much a share locks on also depends on the game's own sensitivity.
+        private static readonly (double Sensitivity, double Share)[] SpeedScale =
+            { (0, 1.0), (0.70, 0.09), (0.91, 0.04), (0.97, 0.015), (1.0, 0.002) };
+
+        /// <summary>Share of the remaining distance the aim moves per frame at 144 FPS for this sensitivity.</summary>
+        public static double ShareAt144Fps(double sensitivity)
+        {
+            double s = Math.Clamp(sensitivity, 0, 1);
+            for (int i = 1; i < SpeedScale.Length; i++)
+            {
+                var (s0, a0) = SpeedScale[i - 1];
+                var (s1, a1) = SpeedScale[i];
+                if (s <= s1)
+                {
+                    double t = (s - s0) / (s1 - s0);
+                    return Math.Exp(Math.Log(a0) + t * (Math.Log(a1) - Math.Log(a0)));
+                }
+            }
+            return SpeedScale[^1].Share;
         }
 
         /// <summary>
-        /// Share of the remaining distance to move this frame. Equal to 1 - sensitivity at 144 FPS,
-        /// the same speed per second at other frame rates, times the overshoot brake.
+        /// Share of the remaining distance to move this frame: <see cref="ShareAt144Fps"/> at 144 FPS and below, the
+        /// same speed per second above it. Lower sensitivity, faster.
         /// </summary>
-        private double FrameGain(double sensitivity, double dt)
+        private static double FrameGain(double sensitivity, double dt)
         {
-            double s = Math.Clamp(sensitivity, 0, 0.999);
-            double frames = Math.Clamp(dt, 0.001, 0.05) * ReferenceFps;
-            return (1 - Math.Pow(s, frames)) * _speedScale;
-        }
-
-        private void UpdateOvershootBrake(double ex, double ey, double distance, double dt)
-        {
-            double step = Math.Clamp(dt, 0.001, 0.05);
-            if (!_hasRef)
-            {
-                if (distance > 25) { _refX = ex; _refY = ey; _hasRef = true; }
-            }
-            else
-            {
-                double refDistance = Hypot(_refX, _refY);
-                bool crossed = ex * _refX + ey * _refY < 0;
-                if (crossed && distance > Math.Max(15, 0.35 * refDistance))
-                {
-                    // Went well past the target: too fast for this game's delay
-                    _speedCeiling = Math.Max(MinSpeedScale, Math.Min(_speedCeiling, _speedScale * 0.85));
-                    _speedScale = Math.Max(MinSpeedScale, _speedScale * OvershootCut);
-                    _refX = ex; _refY = ey;
-                }
-                else if (!crossed && distance > refDistance)
-                {
-                    _refX = ex; _refY = ey;
-                }
-            }
-
-            // Arrived = stayed near the target for a moment (a fast swing passes through the middle too)
-            _nearSeconds = distance < 8 ? _nearSeconds + step : 0;
-            if (_nearSeconds > 0.06) _hasRef = false;
-
-            if (distance < 15)
-            {
-                _speedScale = Math.Min(_speedCeiling, _speedScale + RecoverPerSecond * step);
-                _speedCeiling = Math.Min(1, _speedCeiling + CeilingRecoverPerSecond * step);
-            }
+            double keep = 1 - ShareAt144Fps(sensitivity);
+            double frames = Math.Clamp(dt, 0.001, 1.0 / ReferenceFps) * ReferenceFps;
+            return 1 - Math.Pow(keep, frames);
         }
 
         /// <summary>The move for this frame (screen pixels, before smoothing/clamping) towards the target at error ex, ey.</summary>
@@ -347,11 +337,6 @@ namespace InputLogic
         {
             double distance = Math.Sqrt(ex * ex + ey * ey);
             double moveX, moveY;
-
-            // Paths that pass the target on purpose (Overshoot, Elastic, Spiral...) are only judged once
-            // the route has finished and normal tracking has taken over.
-            if (!_routing)
-                UpdateOvershootBrake(ex, ey, distance, dt);
             double trackGain = FrameGain(sensitivity, dt);
 
             if (!PathShapes.IsRoutePath(path))
@@ -431,18 +416,17 @@ namespace InputLogic
             _custom = path == PathShapes.Custom ? CustomPath.Current : null;
             bool randomSide = path == "Human" || _custom?.Mirror == true;
             _side = randomSide ? (_random.Next(2) == 0 ? -1 : 1) : 1;
-            // A braked (slowed) aim gets a proportionally longer route so it can still follow the shape
-            _duration = BaseDuration(sensitivity) * PathShapes.DurationScale(path, distance) / _speedScale;
+            _duration = BaseDuration(sensitivity) * PathShapes.DurationScale(path, distance);
         }
 
         /// <summary>
-        /// Time for a route. Matches how long the old behaviour took to cover 95% of the distance at
-        /// 144 FPS, so a sensitivity keeps roughly the same speed as before.
+        /// Time for a route: how long plain tracking at this sensitivity takes to cover 95% of the distance at
+        /// 144 FPS, so a route moves at the same speed as tracking.
         /// </summary>
         public static double BaseDuration(double sensitivity)
         {
-            double s = Math.Clamp(sensitivity, 0.05, 0.995);
-            double frames = Math.Log(0.05) / Math.Log(s);
+            double keep = Math.Clamp(1 - ShareAt144Fps(sensitivity), 0.001, 0.998);
+            double frames = Math.Log(0.05) / Math.Log(keep);
             return Math.Clamp(frames / 144.0, 0.035, 1.2);
         }
 
