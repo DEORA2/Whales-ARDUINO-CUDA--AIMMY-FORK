@@ -1,6 +1,6 @@
 // Hero "Live view" illustration. The scene (figures, boxes, confidence values) is made up; the crosshair
 // is driven by the ported AimPathController, so its routes and tracking follow the app's rules.
-import { AimPathController } from "./paths.js";
+import { AimPathController } from "./paths.js?v=290";
 
 const canvas = document.getElementById("hero-canvas");
 const pathLabel = document.querySelector("[data-hero-path]");
@@ -14,7 +14,7 @@ function initHero() {
 
   const SHOWCASE_PATHS = ["Human", "Cubic Bezier", "Overshoot", "Catmull-Rom", "Spiral", "Ease In-Out", "Elastic", "Adaptive"];
   const FOV_RADIUS = 175;
-  const SENSITIVITY = 0.8;
+  const SENSITIVITY = 0.4;
   const HOLD_SECONDS = 0.25;    // keep the target through short drop-outs
   const SWITCH_RADIUS = 36;     // switch only when the crosshair is this close to another target
   const HORIZON = 228;

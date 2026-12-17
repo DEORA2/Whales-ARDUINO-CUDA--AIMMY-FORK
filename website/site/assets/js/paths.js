@@ -218,10 +218,11 @@ export class AimPathController {
   static DivergeRatio = 1.5;
   static DivergeSlack = 20;
   static ReferenceFps = 144;
-  static MinSpeedScale = 0.2;
-  static OvershootCut = 0.6;
-  static RecoverPerSecond = 0.25;
-  static CeilingRecoverPerSecond = 0.02;
+  // Sensitivity -> share of the remaining distance moved per 144 FPS frame, joined log-linearly
+  static SpeedScale = [[0, 1.0], [0.70, 0.09], [0.91, 0.04], [0.97, 0.015], [1.0, 0.002]];
+  // Inside this many pixels of the target the share eases off, down to the floor at the centre
+  static SoftZonePixels = 10;
+  static SoftZoneFloor = 0.3;
 
   constructor(seed) {
     this.random = mulberry32(seed);
@@ -237,12 +238,6 @@ export class AimPathController {
     this.lastErrorX = 0;
     this.lastErrorY = 0;
     this.steadySeconds = 0;
-    this.speedScale = 1;
-    this.speedCeiling = 1;
-    this.hasRef = false;
-    this.refX = 0;
-    this.refY = 0;
-    this.nearSeconds = 0;
   }
 
   /** True while a route is being followed (for display only). */
@@ -252,39 +247,36 @@ export class AimPathController {
     this.routing = false;
     this.hasLast = false;
     this.steadySeconds = 0;
-    this.hasRef = false;
   }
 
-  frameGain(sensitivity, dt) {
-    const s = clamp(sensitivity, 0, 0.999);
-    const frames = clamp(dt, 0.001, 0.05) * AimPathController.ReferenceFps;
-    return (1 - Math.pow(s, frames)) * this.speedScale;
-  }
-
-  updateOvershootBrake(ex, ey, distance, dt) {
-    const C = AimPathController;
-    const step = clamp(dt, 0.001, 0.05);
-    if (!this.hasRef) {
-      if (distance > 25) { this.refX = ex; this.refY = ey; this.hasRef = true; }
-    } else {
-      const refDistance = hypot(this.refX, this.refY);
-      const crossed = ex * this.refX + ey * this.refY < 0;
-      if (crossed && distance > Math.max(15, 0.35 * refDistance)) {
-        this.speedCeiling = Math.max(C.MinSpeedScale, Math.min(this.speedCeiling, this.speedScale * 0.85));
-        this.speedScale = Math.max(C.MinSpeedScale, this.speedScale * C.OvershootCut);
-        this.refX = ex; this.refY = ey;
-      } else if (!crossed && distance > refDistance) {
-        this.refX = ex; this.refY = ey;
+  /** Share of the remaining distance the aim moves per frame at 144 FPS for this sensitivity. */
+  static shareAt144Fps(sensitivity) {
+    const points = AimPathController.SpeedScale;
+    const s = clamp(sensitivity, 0, 1);
+    for (let i = 1; i < points.length; i++) {
+      const [s0, a0] = points[i - 1];
+      const [s1, a1] = points[i];
+      if (s <= s1) {
+        const t = (s - s0) / (s1 - s0);
+        return Math.exp(Math.log(a0) + t * (Math.log(a1) - Math.log(a0)));
       }
     }
+    return points[points.length - 1][1];
+  }
 
-    this.nearSeconds = distance < 8 ? this.nearSeconds + step : 0;
-    if (this.nearSeconds > 0.06) this.hasRef = false;
+  /** The error with the on-target ease applied (units per screen pixel: x, y). */
+  static easeOnTarget(ex, ey, unitsPerPixelX = 1, unitsPerPixelY = 1) {
+    const C = AimPathController;
+    const px = ex / Math.max(1e-6, unitsPerPixelX), py = ey / Math.max(1e-6, unitsPerPixelY);
+    const share = clamp(C.SoftZoneFloor + (1 - C.SoftZoneFloor) * hypot(px, py) / C.SoftZonePixels, C.SoftZoneFloor, 1);
+    return [ex * share, ey * share];
+  }
 
-    if (distance < 15) {
-      this.speedScale = Math.min(this.speedCeiling, this.speedScale + C.RecoverPerSecond * step);
-      this.speedCeiling = Math.min(1, this.speedCeiling + C.CeilingRecoverPerSecond * step);
-    }
+  /** Share to move this frame: the sensitivity's share at 144 FPS and below, the same speed per second above it. */
+  frameGain(sensitivity, dt) {
+    const keep = 1 - AimPathController.shareAt144Fps(sensitivity);
+    const frames = clamp(dt, 0.001, 1 / AimPathController.ReferenceFps) * AimPathController.ReferenceFps;
+    return 1 - Math.pow(keep, frames);
   }
 
   /** The move for this frame (screen pixels, before smoothing/clamping) towards the target at error ex, ey. */
@@ -293,7 +285,6 @@ export class AimPathController {
     const distance = hypot(ex, ey);
     let moveX, moveY;
 
-    if (!this.routing) this.updateOvershootBrake(ex, ey, distance, dt);
     const trackGain = this.frameGain(sensitivity, dt);
 
     if (!isRoutePath(path)) {
@@ -355,13 +346,13 @@ export class AimPathController {
     this.startY = ey;
     this.seed = this.random.next();
     this.side = path === "Human" ? (this.random.nextRange(0, 2) === 0 ? -1 : 1) : 1;
-    this.duration = AimPathController.baseDuration(sensitivity) * durationScale(path, distance) / this.speedScale;
+    this.duration = AimPathController.baseDuration(sensitivity) * durationScale(path, distance);
   }
 
-  /** Time for a route: how long Classic took to cover 95% of the distance at 144 FPS. */
+  /** Time for a route: how long plain tracking at this sensitivity takes to cover 95% of the distance at 144 FPS. */
   static baseDuration(sensitivity) {
-    const s = clamp(sensitivity, 0.05, 0.995);
-    const frames = Math.log(0.05) / Math.log(s);
+    const keep = clamp(1 - AimPathController.shareAt144Fps(sensitivity), 0.001, 0.998);
+    const frames = Math.log(0.05) / Math.log(keep);
     return clamp(frames / 144.0, 0.035, 1.2);
   }
 
@@ -391,7 +382,8 @@ const dist = (a, b) => hypot(a.x - b.x, a.y - b.y);
  * Runs the same per-frame maths as the app's preview: path step, smoothing, the 150 px cap,
  * vertical aspect scaling, whole-pixel sends and jitter, on a still target.
  */
-export function simulatePath({ path, sensitivity, smoothing, smoothingAmount, jitter, fps = 144, aspect = 16 / 9 }) {
+// unitsPerPixel: aim units per real screen pixel (screen size / model size), here a 1920x1080 screen and a 640 model
+export function simulatePath({ path, sensitivity, smoothing, smoothingAmount, jitter, fps = 144, aspect = 16 / 9, unitsPerPixelX = 3, unitsPerPixelY = 1.6875 }) {
   const random = mulberry32(7);
   const controller = new AimPathController(7);
   const frameSeconds = 1.0 / fps;
@@ -408,6 +400,7 @@ export function simulatePath({ path, sensitivity, smoothing, smoothingAmount, ji
     let errorY = target.y - y;
     if (Math.abs(errorX) < 1) errorX = 0;
     if (Math.abs(errorY) < 1) errorY = 0;
+    [errorX, errorY] = AimPathController.easeOnTarget(errorX, errorY, unitsPerPixelX, unitsPerPixelY);
 
     let [moveX, moveY] = controller.nextMove(errorX, errorY, frameSeconds, sensitivity, path);
 
@@ -470,7 +463,10 @@ export function describeSimulation(path, sensitivity, result, fps = 144) {
   };
   const wander = Math.max(...window.map((p) => dist(p, centre)));
   const furthest = Math.max(...window.map((p) => dist(p, target)));
-  const status = lastGap < firstGap * 0.85
+  // A slow approach gains little in 30 frames: look further back
+  const earlierGap = dist(frames[Math.max(0, frames.length - 150)], target);
+  const closing = lastGap < firstGap * 0.85 || (lastGap < earlierGap - 0.5 && furthest <= firstGap + 0.5);
+  const status = closing
     ? `still closing in, ${Math.round(lastGap)} px away after ${maxFrames} frames. A lower sensitivity gets there faster.`
     : wander < 3
       ? `stopped about ${Math.round(lastGap)} px from the target instead of on it.`

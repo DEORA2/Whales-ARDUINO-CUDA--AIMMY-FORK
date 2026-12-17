@@ -18,9 +18,9 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css?v=270">
-  <script type="module" src="assets/js/site.js?v=281"></script>
-  <script type="module" src="assets/js/hero.js"></script>
-  <script type="module" src="assets/js/lab.js"></script>
+  <script type="module" src="assets/js/site.js?v=290"></script>
+  <script type="module" src="assets/js/hero.js?v=290"></script>
+  <script type="module" src="assets/js/lab.js?v=290"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -62,8 +62,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1" rel="noopener">
-            <b>NEW</b><span data-release-title>v2.8.1: Pose and OBB models without metadata</span>
+          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0" rel="noopener">
+            <b>NEW</b><span data-release-title>v2.9.0: New Sensitivity scale, steadier tracking</span>
           </a>
           <h1 id="hero-title">
             <span class="line">Lock on with CUDA.</span>
@@ -77,7 +77,7 @@
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-windows"/></svg>
-              <span>Download <span data-version>v2.8.1</span> (<span data-hero-build>CUDA</span>)</span>
+              <span>Download <span data-version>v2.9.0</span> (<span data-hero-build>CUDA</span>)</span>
             </a>
             <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-github"/></svg>View source
@@ -270,7 +270,7 @@
           <article class="card feature reveal reveal-delay-1">
             <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-crosshair"/></svg></div>
             <h3>Reworked aiming</h3>
-            <p>Frame-rate independent speed, lead for moving targets, sub-pixel accuracy, and an overshoot brake that stops the aim swinging past targets.</p>
+            <p>Frame-rate independent speed, sub-pixel accuracy, a Sensitivity scale from a full lock-on to human-like trailing, and an ease on target that keeps the crosshair steady.</p>
           </article>
           <article class="card feature reveal reveal-delay-2">
             <div class="icon"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-target"/></svg></div>
@@ -440,7 +440,7 @@
           <li class="pipe-step reveal reveal-delay-2">
             <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-route"/></svg><span class="num">5</span></div>
             <h3>Movement path</h3>
-            <p>Path, smoothing, overshoot brake and jitter.</p>
+            <p>Path, smoothing and jitter.</p>
           </li>
           <li class="pipe-step reveal reveal-delay-3">
             <div class="pipe-node"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-usb"/></svg><span class="num">6</span></div>
@@ -487,7 +487,7 @@
                 <label for="lab-sens">Sensitivity</label>
                 <output class="value" id="lab-sens-out" for="lab-sens">0.8</output>
               </div>
-              <span class="hint">Lower is faster and snappier, higher is slower and smoother.</span>
+              <span class="hint">Lower is faster. Around 0.70 it locks on, from about 0.90 it trails behind like a person.</span>
               <input type="range" id="lab-sens" min="0.01" max="1" step="0.01" value="0.8">
             </div>
 
@@ -686,7 +686,7 @@
           <div class="card reveal reveal-delay-1">
             <h3><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-terminal"/></svg>Install and first run</h3>
             <ol class="steps">
-              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.8.1-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.8.1-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
+              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.9.0-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.9.0-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
               <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
               <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
                 <ol>
@@ -708,7 +708,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-full-name>Whales-v2.8.1-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-full-name>Whales-v2.9.0-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, CUDA build</strong> (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip: Whales finds them or sets them up for you when it opens.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 209 MB</span>
@@ -722,7 +722,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-dml-name>Whales-v2.8.1-DirectML-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-dml-name>Whales-v2.9.0-DirectML-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, DirectML build</strong> (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML. No CUDA or cuDNN to install.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-dml-size>about 21 MB</span>
@@ -736,7 +736,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-app-name>Whales-v2.8.1-app-only-ort1.23.20251021.3.zip</div>
+              <div class="dl-name" data-asset-app-name>Whales-v2.9.0-app-only-ort1.23.20251021.3.zip</div>
               <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files, without ONNX Runtime. Each build has one (the DirectML one is on the release page), and the built-in updater picks the right one, so you normally never download it by hand.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-app-size>about 7 MB</span>
@@ -773,8 +773,17 @@
           <li class="release latest reveal">
             <div class="card release-card">
               <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1" rel="noopener">v2.8.1</a>
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0" rel="noopener">v2.9.0</a>
                 <span class="tag tag-accent">Latest</span>
+                <span class="date">17 Dec 2026</span>
+              </div>
+              <p>A new Sensitivity scale: around 0.70 the aim locks on, from 0.90 it trails like a person (re-adjust yours after updating). Smoother on target, and steadier tracking in long sessions when the frame rate drops.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1" rel="noopener">v2.8.1</a>
                 <span class="date">15 Dec 2026</span>
               </div>
               <p>Pose and OBB models whose metadata was stripped load correctly: their keypoints and rotation angle are no longer read as hundreds of extra classes.</p>
@@ -805,15 +814,6 @@
                 <span class="date">13 Dec 2026</span>
               </div>
               <p>Detection runs on one thread, so TensorRT and CUDA memory no longer piles up per thread, an error in a frame no longer closes Whales, and the TensorRT row says when it's set up.</p>
-            </div>
-          </li>
-          <li class="release reveal">
-            <div class="card release-card">
-              <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.8" rel="noopener">v2.6.8</a>
-                <span class="date">13 Dec 2026</span>
-              </div>
-              <p>Set up TensorRT downloads and installs TensorRT for you, and RP2350 boards work on real hardware: a new RP2350 (Raw HID) device type, a board list, and firmware 1.1 that works with more mice.</p>
             </div>
           </li>
         </ol>

@@ -1,5 +1,5 @@
 // Movement path lab: the app's Aim page preview (MainWindow.MovementPreview.cs) drawn on canvases.
-import { PATH_NAMES, PREVIEW, simulatePath, describeSimulation, distanceTo } from "./paths.js";
+import { PATH_NAMES, PREVIEW, simulatePath, describeSimulation, distanceTo } from "./paths.js?v=290";
 
 const pathCanvas = document.getElementById("lab-path");
 const chartCanvas = document.getElementById("lab-chart");

@@ -11,7 +11,7 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css?v=270">
-  <script type="module" src="assets/js/site.js?v=281"></script>
+  <script type="module" src="assets/js/site.js?v=290"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -83,7 +83,7 @@
         <h1>Every option, <span class="accent-text">in plain words</span></h1>
         <p>What each page of Whales is for, what every switch and slider does, and what to do when something doesn't work.
           Options marked <span class="tag">advanced</span> only show when <strong>Show advanced</strong> is on in the header.
-          Written for Whales <span data-version>v2.8.1</span>.</p>
+          Written for Whales <span data-version>v2.9.0</span>.</p>
       </header>
 
       <nav class="doc-jump" aria-label="Jump to">
@@ -165,7 +165,7 @@
             <div class="opt"><dt>Detection speed / Engine / Mouse device</dt><dd><p>Live status: how many frames per second the model checks, what is running the model, and whether your mouse device is connected.</p><p class="opt-more">For more on each, see <strong>FPS</strong>, <strong>Engine</strong> and <strong>Port chip</strong> under <a href="#header">Header and sidebar</a>.</p></dd></div>
             <div class="opt"><dt>Live view</dt><dd><p>A live picture of the square around your crosshair as the model sees it, with a box and confidence label (how sure it is) on each detection.</p><p class="opt-more">The target it would aim at is highlighted in your theme colour, overlapping boxes are merged, and the FOV (the search area) is outlined if smaller than the view. While Home is open and Whales is in front, it runs about 15 times a second, but never aims, clicks or saves training images unless you aim. <strong>Pause</strong> stops it, and so does leaving Home, switching windows or minimising Whales. If Whales covers the middle of your screen, the model sees the preview too.</p></dd></div>
             <div class="opt"><dt>Current setup</dt><dd><p>Shows which config (your saved settings) and model are loaded.</p><p class="opt-more"><strong>Save config</strong> saves your settings. <strong>Config codes</strong> makes or uses a config share code. <strong>Change model or config</strong> opens the Models page.</p></dd></div>
-            <div class="opt"><dt>Quick tune</dt><dd><p>Sliders for Sensitivity, FOV size and Minimum confidence, the settings people change the most.</p><p class="opt-more">They are the same settings as on the <a href="#aim">Aim</a>, <a href="#visuals">Visuals</a> and <a href="#models-page">Models</a> pages. <strong>Sensitivity</strong>: lower is faster, higher is smoother. <strong>FOV size</strong>: the area around your crosshair the model searches. <strong>Minimum confidence</strong>: how sure the model must be before something counts as a target.</p></dd></div>
+            <div class="opt"><dt>Quick tune</dt><dd><p>Sliders for Sensitivity, FOV size and Minimum confidence, the settings people change the most.</p><p class="opt-more">They are the same settings as on the <a href="#aim">Aim</a>, <a href="#visuals">Visuals</a> and <a href="#models-page">Models</a> pages. <strong>Sensitivity</strong>: lower is faster; around 0.70 it locks on, from about 0.90 it trails like a person. <strong>FOV size</strong>: the area around your crosshair the model searches. <strong>Minimum confidence</strong>: how sure the model must be before something counts as a target.</p></dd></div>
           </dl>
         </div>
       </section>
@@ -190,7 +190,7 @@
           <h3>Movement</h3>
           <p class="opt-intro">How your crosshair moves onto a target.</p>
           <dl class="opt-list">
-            <div class="opt"><dt>Sensitivity</dt><dd><p>How fast your crosshair moves onto the target. <strong>Lower is faster and snappier, higher is slower and smoother.</strong></p><p class="opt-more">Very high values (0.98+) may stop it from reaching targets. Very low values (0.1 or less) can make it unstable.</p></dd></div>
+            <div class="opt"><dt>Sensitivity</dt><dd><p>How fast your crosshair moves onto the target. <strong>Lower is faster.</strong> Around <strong>0.70</strong> it locks on and stays on the target; from about <strong>0.90</strong> it trails behind a moving target like a person; above 0.95 it gets very slow.</p><p class="opt-more">Where it locks on also depends on your in-game sensitivity: the higher that is, the higher the Sensitivity you need. Values of 0.5 or lower usually swing past targets; 0.98 or higher barely move. The scale changed in v2.9.0: a value from an older version needs re-adjusting (0.91 before is 0.70 now, 0.96 before is 0.91 now; the full table is in the <a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0" rel="noopener">v2.9.0 release notes</a>).</p></dd></div>
             <div class="opt"><dt>Smoothing</dt><dd><p>Blends each movement with the one before it, so tracking looks steadier.</p></dd></div>
             <div class="opt"><dt>Smoothing amount</dt><dd><p>How much smoothing to use. It only shows when Smoothing is on.</p><p class="opt-more">Lower is smoother, but reacts more slowly.</p></dd></div>
             <div class="opt"><dt>Jitter <span class="tag">advanced</span></dt><dd><p>Adds random movement of up to this many pixels each frame, so your aim looks less robotic.</p><p class="opt-more">Set it to 0 to turn it off.</p></dd></div>
@@ -267,7 +267,7 @@
           </dl>
         </div>
         <div class="doc-prose">
-          <p>Every path moves at the speed set by your <strong>Sensitivity</strong>. If the aim keeps swinging past targets, it slows itself down automatically, then goes back to normal over the next few seconds.</p>
+          <p>Every path moves at the speed set by your <strong>Sensitivity</strong> alone: Whales never speeds up or slows down by itself. If the aim swings past targets, raise Sensitivity.</p>
         </div>
       </section>
 
