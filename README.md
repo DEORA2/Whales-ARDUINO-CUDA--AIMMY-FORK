@@ -18,32 +18,44 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.8.1
+## Current release: v2.9.0
 
-**[v2.8.1: Pose and OBB models without metadata](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1)**, released 15 December 2026.
+**[v2.9.0: New Sensitivity scale, steadier tracking](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0)**, released 17 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.8.1-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.8.1-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.8.1-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.8.1-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.9.0-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Settings](#settings)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.9.0-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.9.0-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.9.0-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. From v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. **Settings → Switch build** changes the build any time.
 
-**New in v2.8.1**
+> [!IMPORTANT]
+> **Re-adjust your Sensitivity after updating to v2.9.0.** Sensitivity has a new scale, so the value you used before now moves the aim at a different speed (your saved value is kept, not converted). To get the speed you had, use the new value from this table, then fine-tune it in game. In every config you use, set it again on the Aim page or in Quick tune.
+>
+> | Your value before v2.9.0 | 0.80 | 0.85 | 0.88 | 0.90 | 0.91 | 0.93 | 0.95 | 0.96 | 0.98 |
+> |---|---|---|---|---|---|---|---|---|---|
+> | **Same speed in v2.9.0** | 0.47 | 0.55 | 0.62 | 0.67 | 0.70 | 0.77 | 0.85 | 0.91 | 0.95 |
+>
+> Before v2.9.0 the aim also slowed itself down after swinging past a target. That's gone, so if it now swings past targets at your converted value, raise it a little.
 
-- **Models without metadata.** A pose model whose metadata was stripped (no task, no class names) had its keypoint values read as extra classes, so the live view filled with hundreds of "targets" like `Class_50 1723%`. Whales now tells the class scores from the keypoints on the first frames, so the model reads as its real classes and the Target class list only shows those. OBB models without metadata get their rotation angle read the same way, and stripped NMS-free pose and OBB exports are recognized too. Models with metadata work as before.
+**New in v2.9.0**
+
+- **A new Sensitivity scale.** Lower is still faster. Around **0.70 the aim locks on** and stays on the target; from about **0.90 it trails behind** a moving target like a person would; above 0.95 it gets very slow. Where it locks on also depends on your in-game sensitivity: the higher that is, the higher the Sensitivity you need.
+- **Speed comes from Sensitivity alone.** The automatic slow-down after swinging past a target is gone, and so is the lead taken from the box's frame-to-frame motion, which made the aim shake on a target. Nothing learns or adapts.
+- **Smoother on target.** Within 10 pixels of the target the correction eases off, so the crosshair no longer shakes on a target it already has.
+- **Steadier in long sessions.** When the game's frame rate drops (heat, a busy fight), the aim no longer takes bigger steps and swings past; it trails a little more instead. A target sticky aim holds through a short drop-out no longer restarts the movement path when it's seen again. The Aim page preview stops animating while Whales is behind your game. If screen capture breaks (lock screen, a UAC prompt, a display change), Whales retries with a short pause between tries and shows one notice instead of hundreds.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.9.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0) | A **new Sensitivity scale** (0.70 locks on, 0.90 trails like a person; re-adjust yours), smoother on target, and **steadier tracking in long sessions** |
 | [v2.8.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1) | **Pose and OBB models without metadata** load correctly: their keypoints and rotation angle are no longer read as classes |
 | [v2.8.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0) | A **phone remote** with live status, aim assist, model and config pickers and Quick tune; **YOLO26** in every export mode; OBB models aim at the box around the rotated one |
 | [v2.7.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.7.0) | **Scan size** for any model (fixed-size ones too), **config share codes**, TensorRT optimizes new models **in the background**, a **hotkey label and sound** |
 | [v2.6.9](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9) | Detection runs on **one thread** (TensorRT and CUDA memory no longer piles up per thread), an error in a frame **no longer closes Whales**, the TensorRT row says when it's set up |
-| [v2.6.8](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.8) | **Set up TensorRT** downloads and installs TensorRT itself, **RP2350 boards work** on real hardware, a new **RP2350 (Raw HID)** device type, a board list and firmware 1.1 |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
@@ -89,7 +101,7 @@ Aimmy's website is [aimmy.dev](https://aimmy.dev/) and its Discord is [discord.g
 | **Mouse output** | Moves the mouse through an **Arduino** (with a USB Host Shield) over a COM port, or an **RP2350** board as a USB HID device. Movement comes from real hardware, not Windows' software input. |
 | **Interface** | A new sidebar layout: Home, Aim, Visuals, Models, Device and Settings pages, live status chips, a quick-tune panel and a **Show advanced** switch that hides settings most people never touch. |
 | **Movement paths** | 18 paths for how the crosshair travels to a new target, each with a live preview on the Aim page. |
-| **Aiming** | Reworked tracking: frame-rate independent speed, lead for moving targets, sub-pixel accuracy, and an overshoot brake that stops the aim from swinging past targets. |
+| **Aiming** | Reworked tracking: frame-rate independent speed, sub-pixel accuracy, a Sensitivity scale from a full lock-on to human-like trailing, and an ease on target that keeps the crosshair steady. |
 | **Sticky aim** | Rewritten. It follows the same target between frames, holds on through brief detection drop-outs, and only switches when you move your crosshair onto another target. |
 | **Models** | Image sizes from 160 to 1024 px, and support for every YOLO output format from YOLOv5 to YOLO26 (see [Supported models](#supported-models)). |
 | **Phone remote** | Your phone's browser shows live status and switches aim assist, the model and configs, and moves the Quick tune sliders, over your home Wi-Fi (see [Phone remote](#phone-remote)). |
@@ -179,7 +191,7 @@ Options marked **(advanced)** only appear when **Show advanced** is switched on 
 
 | Option | What it does |
 |---|---|
-| **Sensitivity** | How quickly the crosshair moves onto the target. **Lower is faster and snappier, higher is slower and smoother.** Very high values (0.98+) may stop it reaching targets; very low values (0.1 or less) can make it unstable. |
+| **Sensitivity** | How quickly the crosshair moves onto the target. **Lower is faster.** Around **0.70** it locks on and stays on the target; from about **0.90** it trails behind a moving target like a person; above 0.95 it gets very slow. Where it locks on also depends on your in-game sensitivity. Values of 0.5 or lower usually swing past targets; 0.98 or higher barely move. The scale changed in v2.9.0, so a value from an older version needs re-adjusting. |
 | **Smoothing** | Averages each movement with the previous one, so tracking looks steadier. |
 | **Smoothing amount** | Shown when Smoothing is on. Lower is smoother but slower to react. |
 | **Jitter** (advanced) | Adds random movement of up to this many pixels each frame, so aim looks less robotic. 0 turns it off. |
@@ -244,7 +256,7 @@ How the crosshair travels to a newly picked target. After it arrives, all paths 
 | **Human** | A fast, slightly curved flick that lands just short, then a slow correction. The curve changes each time. |
 | **Custom** | Your own curve: drag the two handles in the curve editor that appears to shape the route. **Bow** curves it to the side (below 0 the other way), and **Random side** bows left or right at random on each new target, so the route doesn't repeat. |
 
-Every path's speed follows your **Sensitivity**. If the aim keeps swinging past targets, it slows itself down automatically and recovers over the next few seconds.
+Every path's speed follows your **Sensitivity** alone: Whales never speeds up or slows down by itself. If the aim swings past targets, raise Sensitivity.
 
 ### Visuals
 
@@ -413,7 +425,8 @@ Your models, settings files and training data are stored in a `bin` folder next 
 | **FPS stays at 0** | No model is loaded, aim assist is off, or you aren't holding the aim key. |
 | **No detections, or a black capture** | Switch **Capture method** to GDI+, check the right **Display** is selected, and lower **Minimum confidence**. |
 | **Aim is too fast or swings past targets** | Raise **Sensitivity**, or try the Classic or Ease In-Out path. |
-| **Aim is too slow or lags behind** | Lower **Sensitivity**, or turn on **Prediction**. |
+| **Aim is too slow or lags behind** | Lower **Sensitivity** (around 0.70 locks on), or turn on **Prediction**. |
+| **Aim swings or feels wrong after updating to v2.9.0** | Sensitivity has a new scale: convert your old value with the table in the [v2.9.0 release notes](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0), then fine-tune it. |
 | **Aims at the wrong target** | Turn on **Stick to target**, reduce **FOV size**, or raise **Minimum confidence**. |
 | **The phone remote page doesn't open** | The phone must be on the same Wi-Fi as the PC (not mobile data or a guest network). Windows Firewall may be blocking Whales: in Windows Security → Firewall & network protection → Allow an app through firewall, allow WhaleCumOrganizer on Private networks. Some routers keep Wi-Fi devices apart ("AP isolation"); a cable or another network fixes that. |
 
