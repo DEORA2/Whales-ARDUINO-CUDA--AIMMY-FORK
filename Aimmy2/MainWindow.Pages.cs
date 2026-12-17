@@ -993,7 +993,7 @@ namespace Whales2
 
             var movement = new CardBuilder(this, "Movement", "How fast and smooth the crosshair moves")
                 .AddSlider("Mouse Sensitivity (+/-)", "Sensitivity", "", 0.01, 0.01, 0.01, 1,
-                    "Lower is faster and snappier, higher is slower and smoother", s =>
+                    "Lower is faster. Around 0.70 it locks on, from about 0.90 it trails behind like a person", s =>
                     {
                         uiManager.S_MouseSensitivity = s;
                         s.Slider.PreviewMouseLeftButtonUp += (_, _) =>
@@ -1002,7 +1002,7 @@ namespace Whales2
                             if (value >= 0.98)
                                 LogManager.Log(LogLevel.Warning,
                                     "The Mouse Sensitivity you have set can cause Whales to be unable to aim, please decrease if you suffer from this problem", true);
-                            else if (value <= 0.1)
+                            else if (value <= 0.5)
                                 LogManager.Log(LogLevel.Warning,
                                     "The Mouse Sensitivity you have set can cause Whales to be unstable to aim, please increase if you suffer from this problem", true);
                         };

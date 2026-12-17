@@ -196,34 +196,28 @@ namespace InputLogic
         #endregion
 
         // A gap longer than this means aim was released or the target was lost; stale
-        // velocity / EMA / remainder from the previous engagement must not kick the
+        // EMA / remainder from the previous engagement must not kick the
         // first move of the next one.
         private const double AIM_STATE_RESET_SECONDS = 0.1;
-        // Fraction of the target's per-frame screen motion added as lead. Cancels the
-        // 1–2 frame lag of proportional aim without lowering sensitivity.
-        private const double LEAD_STRENGTH = 0.5;
-        private const double LEAD_MAX_PIXELS = 25;
+        // There is no lead from the box's frame-to-frame motion: that motion is mostly box wobble and our own
+        // aim's swing (moves show up a couple of frames late), and leading on it fed the shake on target.
         // Bounding-box centers wobble by about a pixel frame to frame; errors this small
         // are noise, and chasing them is what makes the crosshair chatter on target.
         private const double AIM_DEADZONE_PIXELS = 1.0;
         private const double MAX_MOVE_PIXELS = 150;
 
         private static long _lastAimTick;
-        private static double _lastRawX;
-        private static double _lastRawY;
-        private static double _smoothedVelX;
-        private static double _smoothedVelY;
+
+        /// <summary>Aim units (what AIManager hands over) per real screen pixel, x and y: screen size / model size.
+        /// Set by AIManager each frame; the on-target ease is measured in real pixels.</summary>
+        public static double AimUnitsPerPixelX = 1, AimUnitsPerPixelY = 1;
         // Sub-pixel carry: the device only takes whole pixels, so the fraction of each
         // move is kept and added to the next one instead of being truncated away.
         private static double _remainderX;
         private static double _remainderY;
 
-        private static void ResetAimState(int detectedX, int detectedY)
+        private static void ResetAimState()
         {
-            _lastRawX = detectedX;
-            _lastRawY = detectedY;
-            _smoothedVelX = 0;
-            _smoothedVelY = 0;
             _remainderX = 0;
             _remainderY = 0;
             previousX = 0;
@@ -236,18 +230,17 @@ namespace InputLogic
         // Frame time assumed for the first frame after a reset (there is no previous frame to measure)
         private const double FIRST_FRAME_SECONDS = 1.0 / 144.0;
 
-        // Set by CoastFrame: the next real detection must not compute target speed across the gap
-        private static bool _skipVelocityOnce;
-
         /// <summary>
         /// A frame where the target is briefly not visible (sticky aim is holding on to it): send nothing,
         /// but keep the aim state alive so tracking continues smoothly when it is seen again.
         /// </summary>
         public static void CoastFrame()
         {
-            if (_lastAimTick != 0)
-                _lastAimTick = Stopwatch.GetTimestamp();
-            _skipVelocityOnce = true;
+            // Only an engagement still going: a tick left over from an earlier one must age out, so the next
+            // real move resets the aim state instead of carrying on with the old route, smoothing and remainder
+            long now = Stopwatch.GetTimestamp();
+            if (_lastAimTick != 0 && now - _lastAimTick <= (long)(AIM_STATE_RESET_SECONDS * Stopwatch.Frequency))
+                _lastAimTick = now;
         }
 
         public static void MoveCrosshair(int detectedX, int detectedY)
@@ -258,37 +251,14 @@ namespace InputLogic
                 : (nowTick - _lastAimTick) / (double)Stopwatch.Frequency;
             _lastAimTick = nowTick;
 
-            double leadX = 0;
-            double leadY = 0;
             if (dt <= 0 || dt > AIM_STATE_RESET_SECONDS)
-            {
-                ResetAimState(detectedX, detectedY);
-                _skipVelocityOnce = false;
-            }
-            else if (_skipVelocityOnce)
-            {
-                // First sighting after a gap: the position jump covers several frames, so it isn't a speed
-                _skipVelocityOnce = false;
-            }
-            else
-            {
-                // Velocity comes from raw detections only; feeding the leaded point back
-                // in would make the lead amplify its own noise.
-                double frameDeltaX = detectedX - _lastRawX;
-                double frameDeltaY = detectedY - _lastRawY;
-                _smoothedVelX = _smoothedVelX * 0.6 + (frameDeltaX / dt) * 0.4;
-                _smoothedVelY = _smoothedVelY * 0.6 + (frameDeltaY / dt) * 0.4;
+                ResetAimState();
 
-                leadX = Math.Clamp(_smoothedVelX * dt * LEAD_STRENGTH, -LEAD_MAX_PIXELS, LEAD_MAX_PIXELS);
-                leadY = Math.Clamp(_smoothedVelY * dt * LEAD_STRENGTH, -LEAD_MAX_PIXELS, LEAD_MAX_PIXELS);
-            }
-            _lastRawX = detectedX;
-            _lastRawY = detectedY;
-
-            double errorX = detectedX + leadX - ScreenWidth / 2.0;
-            double errorY = detectedY + leadY - ScreenHeight / 2.0;
+            double errorX = detectedX - ScreenWidth / 2.0;
+            double errorY = detectedY - ScreenHeight / 2.0;
             if (Math.Abs(errorX) < AIM_DEADZONE_PIXELS) errorX = 0;
             if (Math.Abs(errorY) < AIM_DEADZONE_PIXELS) errorY = 0;
+            (errorX, errorY) = AimPathController.EaseOnTarget(errorX, errorY, AimUnitsPerPixelX, AimUnitsPerPixelY);
 
             double frameSeconds = dt <= 0 || dt > AIM_STATE_RESET_SECONDS ? FIRST_FRAME_SECONDS : dt;
             double sensitivity = Convert.ToDouble(Dictionary.sliderSettings["Mouse Sensitivity (+/-)"]);

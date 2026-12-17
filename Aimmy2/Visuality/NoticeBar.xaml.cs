@@ -199,11 +199,14 @@ namespace Visuality
 
         protected override void OnClosed(EventArgs e)
         {
+            // Every notice registers with the theme (the standalone ones too, through the container constructor),
+            // and the static event kept each closed one alive for the rest of the session
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            ThemeManager.UnregisterElement(this);
+
             if (_isContainerInstance)
             {
                 _cleanupTimer?.Stop();
-                ThemeManager.ThemeChanged -= OnThemeChanged;
-                ThemeManager.UnregisterElement(this);
 
                 lock (_instanceLock)
                 {

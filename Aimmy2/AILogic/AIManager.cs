@@ -1491,16 +1491,17 @@ namespace Whales2.AILogic
                         {
                             CalculateCoordinates(DetectedPlayerOverlay, closestPrediction, _scaleX, _scaleY);
                         }
+                        MouseManager.AimUnitsPerPixelX = _scaleX;
+                        MouseManager.AimUnitsPerPixelY = _scaleY;
 
                         // Never steer towards a guessed position: the guess can't account for how far the
                         // camera has already turned, so aiming at it pushes the crosshair past the target.
-                        // Sticky aim only keeps the lock through the gap; aiming resumes when it's seen again.
-                        if (!closestPrediction.IsPredicted)
+                        // Sticky aim only keeps the lock through the gap: on those frames HandleAim holds the
+                        // mouse but keeps the aim's clock running, so the gap doesn't restart the movement path
+                        // when the target is seen again. Aiming resumes then.
+                        using (Benchmark("HandleAim"))
                         {
-                            using (Benchmark("HandleAim"))
-                            {
-                                HandleAim(closestPrediction);
-                            }
+                            HandleAim(closestPrediction);
                         }
 
                         totalTime += stopwatch.ElapsedTicks;

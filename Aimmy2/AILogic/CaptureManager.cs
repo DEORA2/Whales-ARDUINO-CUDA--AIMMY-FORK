@@ -48,6 +48,13 @@ namespace AILogic
         private int _consecutiveFailures = 0;
         private const int MAX_CONSECUTIVE_FAILURES = 5;
 
+        // A failed start is retried no sooner than this, doubling per failure up to MaxRetryMs. While the screen can't
+        // be duplicated (lock screen, a UAC prompt, a mode switch, another app holding it) every loop pass used to
+        // rebuild the D3D device and raise a notice, hundreds of times a second, and each notice window stayed in memory.
+        private const double FirstRetryMs = 100, MaxRetryMs = 2000;
+        private int _initFailures;
+        private long _retryAtTick;
+
         #endregion
         #region Handlers
         public CaptureManager()
@@ -73,16 +80,25 @@ namespace AILogic
             {
                 if (!_displayChangesPending) return;
 
-                try
+                // GDI+ doesn't use the duplication, and switching back to DirectX starts it fresh
+                if (_currentCaptureMethod != "DirectX")
                 {
-                    InitializeDxgiDuplication();
                     _displayChangesPending = false;
+                    return;
                 }
-                catch (Exception ex)
-                {
 
-                }
+                if (TryInitializeDxgi())
+                    _displayChangesPending = false;
             }
+        }
+
+        /// <summary>Starts DirectX capture unless the last failure's retry delay hasn't passed yet. True when it runs.</summary>
+        private bool TryInitializeDxgi()
+        {
+            if (_initFailures > 0 && Stopwatch.GetTimestamp() < _retryAtTick) return false;
+            try { InitializeDxgiDuplication(); }
+            catch { return false; }
+            return _deskDuplication != null;
         }
 
         #endregion
@@ -141,6 +157,7 @@ namespace AILogic
                     }
 
                     if (foundTarget) break;
+                    adapter.Dispose();
                 }
 
                 // Fallback to specific display index if not found
@@ -161,6 +178,7 @@ namespace AILogic
                             {
                                 LogManager.Log(LogLevel.Warning, $"Could not match display by name or bounds. Found a fallback index, {targetIndex}.");
                                 targetOutput1 = output.QueryInterface<IDXGIOutput1>();
+                                output.Dispose();
                                 targetAdapter = adapter;
                                 foundTarget = true;
                                 break;
@@ -177,50 +195,58 @@ namespace AILogic
 
                 if (targetAdapter == null || targetOutput1 == null)
                 {
-                    LogManager.Log(LogLevel.Error, "No suitable display output found for DirectX capture.", true, 6000);
-                    throw new Exception("No suitable display output found");
+                    targetAdapter?.Dispose();
+                    targetOutput1?.Dispose();
+                    throw new Exception("No suitable display output found for DirectX capture");
                 }
 
-                FeatureLevel[] featureLevels = {
-                    FeatureLevel.Level_12_2, // 50 series support
-                    FeatureLevel.Level_12_1,
-                    FeatureLevel.Level_12_0,
-                    FeatureLevel.Level_11_1,
-                    FeatureLevel.Level_11_0,
-                    FeatureLevel.Level_10_1,
-                    FeatureLevel.Level_10_0,
-                    FeatureLevel.Level_9_3,
-                    FeatureLevel.Level_9_2,
-                    FeatureLevel.Level_9_1
-                };
-
-                // Create D3D11 device
-                var result = D3D11.D3D11CreateDevice(
-                    targetAdapter,
-                    DriverType.Unknown,
-                    DeviceCreationFlags.None,
-                    featureLevels,
-                    out _dxDevice);
-
-                if (result.Failure || _dxDevice == null)
+                // The device and the duplication hold their own references to the adapter and output
+                try
                 {
-                    result = D3D11.D3D11CreateDevice(
-                      targetAdapter,
-                      DriverType.Unknown,
-                      DeviceCreationFlags.None,
-                      null,
-                      out _dxDevice);
+                    FeatureLevel[] featureLevels = {
+                        FeatureLevel.Level_12_2, // 50 series support
+                        FeatureLevel.Level_12_1,
+                        FeatureLevel.Level_12_0,
+                        FeatureLevel.Level_11_1,
+                        FeatureLevel.Level_11_0,
+                        FeatureLevel.Level_10_1,
+                        FeatureLevel.Level_10_0,
+                        FeatureLevel.Level_9_3,
+                        FeatureLevel.Level_9_2,
+                        FeatureLevel.Level_9_1
+                    };
+
+                    // Create D3D11 device
+                    var result = D3D11.D3D11CreateDevice(
+                        targetAdapter,
+                        DriverType.Unknown,
+                        DeviceCreationFlags.None,
+                        featureLevels,
+                        out _dxDevice);
 
                     if (result.Failure || _dxDevice == null)
                     {
-                        LogManager.Log(LogLevel.Error, $"Failed to create D3D11 device: {result}", true, 6000);
-                        throw new Exception($"Failed to create D3D11 device: {result}");
-                    }
-                }
+                        result = D3D11.D3D11CreateDevice(
+                          targetAdapter,
+                          DriverType.Unknown,
+                          DeviceCreationFlags.None,
+                          null,
+                          out _dxDevice);
 
-                // Create desktop duplication
-                _deskDuplication = targetOutput1.DuplicateOutput(_dxDevice);
-                _consecutiveFailures = 0; //reset on success
+                        if (result.Failure || _dxDevice == null)
+                            throw new Exception($"Failed to create D3D11 device: {result}");
+                    }
+
+                    // Create desktop duplication
+                    _deskDuplication = targetOutput1.DuplicateOutput(_dxDevice);
+                    _consecutiveFailures = 0; //reset on success
+                    _initFailures = 0;
+                }
+                finally
+                {
+                    targetOutput1.Dispose();
+                    targetAdapter.Dispose();
+                }
 
                 LogManager.Log(LogLevel.Info, "DirectX Desktop Duplication initialized successfully.");
             }
@@ -237,7 +263,11 @@ namespace AILogic
             }
             catch (Exception ex)
             {
-                LogManager.Log(LogLevel.Error, $"Failed to initialize DirectX Desktop Duplication: {ex.Message}", true, 6000);
+                // One notice per run of failures; the retries after it only go to the log
+                LogManager.Log(LogLevel.Error, $"Failed to initialize DirectX Desktop Duplication: {ex.Message}", _initFailures == 0, 6000);
+                _initFailures++;
+                double waitMs = Math.Min(MaxRetryMs, FirstRetryMs * Math.Pow(2, Math.Min(_initFailures - 1, 10)));
+                _retryAtTick = Stopwatch.GetTimestamp() + (long)(waitMs / 1000 * Stopwatch.Frequency);
                 DisposeDxgiResources();
                 throw;
             }
@@ -261,7 +291,7 @@ namespace AILogic
                 {
                     if (_displayChangesPending)
                     {
-                        InitializeDxgiDuplication();
+                        if (!TryInitializeDxgi()) return CaptureStatus.Failed;
                         _displayChangesPending = false;
                     }
                 }
@@ -269,8 +299,7 @@ namespace AILogic
                 // Check if we need to reinitialize
                 if (_dxDevice == null || _dxDevice.ImmediateContext == null || _deskDuplication == null)
                 {
-                    InitializeDxgiDuplication();
-                    if (_dxDevice == null || _dxDevice.ImmediateContext == null || _deskDuplication == null)
+                    if (!TryInitializeDxgi() || _dxDevice == null || _dxDevice.ImmediateContext == null || _deskDuplication == null)
                     {
                         lock (_displayLock) { _displayChangesPending = true; }
                         return CaptureStatus.Failed;
