@@ -11,7 +11,7 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css?v=270">
-  <script type="module" src="assets/js/site.js?v=290"></script>
+  <script type="module" src="assets/js/site.js?v=2100"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -82,19 +82,20 @@
         <span class="eyebrow">Docs</span>
         <h1>Every option, <span class="accent-text">in plain words</span></h1>
         <p>What each page of Whales is for, what every switch and slider does, and what to do when something doesn't work.
+          Each page shows its cards in three columns (two on a narrow window, one in the Simple layout).
           Options marked <span class="tag">advanced</span> only show when <strong>Show advanced</strong> is on in the header.
-          Written for Whales <span data-version>v2.9.0</span>.</p>
+          Written for Whales <span data-version>v2.10.0</span>.</p>
       </header>
 
       <nav class="doc-jump" aria-label="Jump to">
         <a href="#install"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-download"/></svg><b>Install and first run</b><span>How to download Whales, start it for the first time, and what your PC needs to run it.</span></a>
         <a href="#home"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-home"/></svg><b>Home</b><span>Home is your starting page: turn aim assist on, check that everything is ready, see what the model sees and change the settings you use most.</span></a>
-        <a href="#aim"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-crosshair"/></svg><b>Aim</b><span>The Aim page sets when the aim assist is on, how your crosshair moves, when it fires for you, which target it picks, where on that target it aims and how it follows moving targets.</span></a>
-        <a href="#visuals"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-eye"/></svg><b>Visuals</b><span>The Visuals page controls what Whales draws on your screen: the search area around your crosshair and the boxes on the targets it finds.</span></a>
-        <a href="#models-page"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-box"/></svg><b>Models</b><span>The Models page is where you choose which AI model and which saved settings to load, and how the model looks for targets.</span></a>
-        <a href="#device"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-usb"/></svg><b>Device</b><span>Connect the board that moves your mouse, pick which screen the model watches, and set up your board.</span></a>
-        <a href="#performance"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-activity"/></svg><b>Performance</b><span>How fast the model checks frames over time, and what your graphics card is doing.</span></a>
-        <a href="#settings"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-sliders"/></svg><b>Settings</b><span>Options for the whole app: layout, hotkeys, training images, colour, updates, CUDA setup and saving your settings.</span></a>
+        <a href="#aim"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-crosshair"/></svg><b>Aim</b><span>The Aim page sets when the aim assist is on, where it looks for targets, how your crosshair moves, which target it picks, where on that target it aims, how it follows moving targets and when it fires for you.</span></a>
+        <a href="#visuals"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-eye"/></svg><b>Visuals</b><span>The Visuals page controls what Whales draws on your screen: the FOV ring around your crosshair, your own crosshair and the boxes on the targets it finds, and whether recordings and streams can see them.</span></a>
+        <a href="#models-page"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-box"/></svg><b>Models</b><span>The Models page is where you choose which AI model and which saved settings to load, how the model looks for targets, and where you save and share configs, collect training images and set up game profiles.</span></a>
+        <a href="#device"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-usb"/></svg><b>Device</b><span>Connect the board that moves your mouse, set up your board, and pick which screen the model watches.</span></a>
+        <a href="#performance"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-activity"/></svg><b>Performance</b><span>What your graphics card is doing, how fast the model checks frames over time, which engine runs the model, and which model and engine are fastest.</span></a>
+        <a href="#settings"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-sliders"/></svg><b>Settings</b><span>Options for the whole app: layout, hotkey notices, the phone remote, colour, updates and bug reports.</span></a>
         <a href="#troubleshooting"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-activity"/></svg><b>Troubleshooting</b><span>Quick fixes for the most common problems, listed by what you see.</span></a>
       </nav>
 
@@ -118,18 +119,18 @@
           <h3>Get going</h3>
           <p class="opt-intro">Three things to do once Whales is open.</p>
           <ol class="doc-steps">
-            <li><div><strong class="step-title">Load a model</strong><p>On the Models page, drag an <code>.onnx</code> file (the AI model file) onto the library, then click it.</p><p class="opt-more">Or download one in the <strong>Aimmy Models</strong> tab on the Models page (called <strong>Downloadable Models</strong> up to v2.6.6). The same models are in <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">Aimmy's models folder</a>.</p></div></li>
+            <li><div><strong class="step-title">Load a model</strong><p>On the Models page, drag an <code>.onnx</code> file (the AI model file) onto the library, then click it.</p><p class="opt-more">Or download one in the <strong>Get models</strong> tab on the Models page (called <strong>Downloadable Models</strong> up to v2.6.6, and <strong>Aimmy Models</strong> up to v2.9.0). The same models are in <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">Aimmy's models folder</a>.</p></div></li>
             <li><div><strong class="step-title">Connect your mouse device</strong><p>Connect your mouse device on the Device page, or by clicking the port chip at the top right.</p><p class="opt-more">Your mouse device is the Arduino or RP2350 board that moves your mouse.</p></div></li>
             <li><div><strong class="step-title">Turn on aim assist</strong><p>Switch aim assist on, then hold your aim key.</p><p class="opt-more">Your aim key is the right mouse button by default.</p></div></li>
           </ol>
         </div>
         <div class="doc-prose">
           <h3>Good to know</h3>
-          <p><kbd>Delete</kbd> turns aim assist off. Press it again to turn it back on.</p><p><strong>Updates:</strong> from v2.5.6 on, Whales updates itself. It offers new releases when it starts, or when you click <strong>Check for Updates</strong> in Settings, and it keeps your models and settings. Once you have v2.6.3 or later, it asks which build to install, <strong>CUDA or DirectML</strong>, with yours picked already. From v2.6.4, <strong>Settings → Switch build</strong> changes the build any time. Updating from a version before v2.6.3 installs the CUDA build; switch afterwards, or extract the DirectML zip to a new folder and copy your <code>bin</code> folder into it.</p><p>If you update by hand, copy your old <code>bin</code> folder next to the new exe to keep your models and settings.</p>
+          <p><kbd>Delete</kbd> turns aim assist off. Press it again to turn it back on.</p><p><strong>Updates:</strong> from v2.5.6 on, Whales updates itself. It offers new releases when it starts, or when you click <strong>Check for Updates</strong> in Settings, and it keeps your models and settings. Once you have v2.6.3 or later, it asks which build to install, <strong>CUDA or DirectML</strong>, with yours picked already. From v2.6.4, <strong>Performance → Switch build</strong> changes the build any time. Updating from a version before v2.6.3 installs the CUDA build; switch afterwards, or extract the DirectML zip to a new folder and copy your <code>bin</code> folder into it.</p><p>If you update by hand, copy your old <code>bin</code> folder next to the new exe to keep your models and settings.</p>
         </div>
         <div class="doc-prose">
           <h3>What you need</h3>
-          <div class="callout info"><p><strong>Requirements:</strong></p><ul><li>Windows 10 or 11 (64-bit).</li><li>The .NET 8 Desktop Runtime (x64).</li><li>The Visual C++ Redistributable (x64).</li><li><strong>CUDA build:</strong> an NVIDIA graphics card (GPU) with the CUDA 12 runtime and cuDNN 9 on your <code>PATH</code> (the list of folders Windows searches). These let the model run on your graphics card. Without them, Whales runs on the CPU, which is much slower.</li><li><strong>DirectML build:</strong> any DirectX 12 graphics card, NVIDIA, AMD or Intel. No CUDA or cuDNN needed.</li><li>A mouse device: an Arduino with a USB Host Shield, or an RP2350 board with a USB-A port. Without one, detection and overlays still work, but the mouse won't move.</li></ul></div>
+          <div class="callout info"><p><strong>Requirements:</strong></p><ul><li>Windows 10 or 11 (64-bit).</li><li>The .NET 8 Desktop Runtime (x64).</li><li>The Visual C++ Redistributable (x64).</li><li><strong>CUDA build:</strong> an NVIDIA graphics card (GPU) with the CUDA 12 runtime and cuDNN 9 on your <code>PATH</code> (the list of folders Windows searches). These let the model run on your graphics card. Whales finds them or sets them up for you when it opens (see <strong>Set up CUDA on start</strong> on the <a href="#performance">Performance</a> page). Without them, Whales runs on the CPU, which is much slower.</li><li><strong>DirectML build:</strong> any DirectX 12 graphics card, NVIDIA, AMD or Intel. No CUDA or cuDNN needed.</li><li>A mouse device: an Arduino with a USB Host Shield, or an RP2350 board with a USB-A port. Without one, detection and overlays still work, but the mouse won't move.</li></ul></div>
         </div>
       </section>
 
@@ -164,8 +165,8 @@
             <div class="opt"><dt>Aim assist</dt><dd><p>A big on/off switch for aim assist.</p><p class="opt-more">It comes with a line telling you what is still missing, for example no model loaded.</p></dd></div>
             <div class="opt"><dt>Detection speed / Engine / Mouse device</dt><dd><p>Live status: how many frames per second the model checks, what is running the model, and whether your mouse device is connected.</p><p class="opt-more">For more on each, see <strong>FPS</strong>, <strong>Engine</strong> and <strong>Port chip</strong> under <a href="#header">Header and sidebar</a>.</p></dd></div>
             <div class="opt"><dt>Live view</dt><dd><p>A live picture of the square around your crosshair as the model sees it, with a box and confidence label (how sure it is) on each detection.</p><p class="opt-more">The target it would aim at is highlighted in your theme colour, overlapping boxes are merged, and the FOV (the search area) is outlined if smaller than the view. While Home is open and Whales is in front, it runs about 15 times a second, but never aims, clicks or saves training images unless you aim. <strong>Pause</strong> stops it, and so does leaving Home, switching windows or minimising Whales. If Whales covers the middle of your screen, the model sees the preview too.</p></dd></div>
-            <div class="opt"><dt>Current setup</dt><dd><p>Shows which config (your saved settings) and model are loaded.</p><p class="opt-more"><strong>Save config</strong> saves your settings. <strong>Config codes</strong> makes or uses a config share code. <strong>Change model or config</strong> opens the Models page.</p></dd></div>
-            <div class="opt"><dt>Quick tune</dt><dd><p>Sliders for Sensitivity, FOV size and Minimum confidence, the settings people change the most.</p><p class="opt-more">They are the same settings as on the <a href="#aim">Aim</a>, <a href="#visuals">Visuals</a> and <a href="#models-page">Models</a> pages. <strong>Sensitivity</strong>: lower is faster; around 0.70 it locks on, from about 0.90 it trails like a person. <strong>FOV size</strong>: the area around your crosshair the model searches. <strong>Minimum confidence</strong>: how sure the model must be before something counts as a target.</p></dd></div>
+            <div class="opt"><dt>Current setup</dt><dd><p>Shows which config (your saved settings) and model are loaded.</p><p class="opt-more"><strong>Save config</strong> saves your settings. <strong>Config codes</strong> makes or uses a config share code (see <a href="#models-page">Models</a>). <strong>Change model or config</strong> opens the Models page.</p></dd></div>
+            <div class="opt"><dt>Quick tune</dt><dd><p>Sliders for Sensitivity, FOV size and Minimum confidence, the settings people change the most.</p><p class="opt-more">They are the same settings as on the <a href="#aim">Aim</a> and <a href="#models-page">Models</a> pages. <strong>Sensitivity</strong>: lower is faster; around 0.70 it locks on, from about 0.90 it trails like a person. <strong>FOV size</strong>: the area around your crosshair the model searches. <strong>Minimum confidence</strong>: how sure the model must be before something counts as a target.</p></dd></div>
           </dl>
         </div>
       </section>
@@ -173,7 +174,7 @@
       <section class="doc-section" id="aim">
         <div class="doc-head">
           <span class="doc-icon" aria-hidden="true"><svg><use href="assets/img/icons.svg?v=280#i-crosshair"/></svg></span>
-          <div><h2>Aim</h2><p class="doc-summary">The Aim page sets when the aim assist is on, how your crosshair moves, when it fires for you, which target it picks, where on that target it aims and how it follows moving targets.</p></div>
+          <div><h2>Aim</h2><p class="doc-summary">The Aim page sets when the aim assist is on, where it looks for targets, how your crosshair moves, which target it picks, where on that target it aims, how it follows moving targets and when it fires for you.</p></div>
         </div>
         <figure class="doc-figure"><img class="window" src="assets/img/whales_aim.png" width="1220" height="820" loading="lazy" alt="Whales Aim page screenshot."></figure>
         <div class="opt-group">
@@ -183,7 +184,18 @@
             <div class="opt"><dt>Aim assist</dt><dd><p>The main on/off switch for the aim assist.</p><p class="opt-more">You need to load a model (the AI file that finds targets on your screen) first.</p></dd></div>
             <div class="opt"><dt>Always track</dt><dd><p>Aims all the time, so you don't have to hold the aim key.</p></dd></div>
             <div class="opt"><dt>Aim key</dt><dd><p>The key you hold down to aim. By default this is the right mouse button.</p><p class="opt-more">To change it, click it, then press any key or mouse button.</p></dd></div>
-            <div class="opt"><dt>Second aim key <span class="tag">advanced</span></dt><dd><p>A second key that also aims.</p></dd></div>
+            <div class="opt"><dt>Second aim key</dt><dd><p>A second key that also aims.</p></dd></div>
+            <div class="opt"><dt>Aim assist toggle</dt><dd><p>Turns aim assist on or off each time you press it. By default this is <kbd>Delete</kbd>.</p><p class="opt-more">Called <strong>Emergency stop</strong> up to v2.6.1. To change it, click it, then press any key or mouse button. With <strong>Show on screen</strong> on (<a href="#settings">Settings → Hotkey notices</a>), a small label at the top of the screen says ON or OFF.</p></dd></div>
+          </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Search area</h3>
+          <p class="opt-intro">The FOV (field of view) is the area around your crosshair where the model looks for targets. How it's drawn on your screen is set on the <a href="#visuals">Visuals</a> page.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>FOV size</dt><dd><p>Sets how big the search area is, in pixels.</p><p class="opt-more">It can go up to the model's <a href="#models-page">Image size</a>. Smaller is more precise and ignores targets far from your crosshair; larger covers more of the screen.</p></dd></div>
+            <div class="opt"><dt>Dynamic FOV</dt><dd><p>Switches to a different FOV size while you hold a key, for example when you are scoped in.</p></dd></div>
+            <div class="opt"><dt>Dynamic FOV key</dt><dd><p>The key you hold to switch to the dynamic size.</p><p class="opt-more">Only shown when <strong>Dynamic FOV</strong> is on.</p></dd></div>
+            <div class="opt"><dt>Dynamic FOV size</dt><dd><p>The FOV size used while you hold the Dynamic FOV key.</p></dd></div>
           </dl>
         </div>
         <div class="opt-group">
@@ -195,16 +207,6 @@
             <div class="opt"><dt>Smoothing amount</dt><dd><p>How much smoothing to use. It only shows when Smoothing is on.</p><p class="opt-more">Lower is smoother, but reacts more slowly.</p></dd></div>
             <div class="opt"><dt>Jitter <span class="tag">advanced</span></dt><dd><p>Adds random movement of up to this many pixels each frame, so your aim looks less robotic.</p><p class="opt-more">Set it to 0 to turn it off.</p></dd></div>
             <div class="opt"><dt>Movement path</dt><dd><p>The route your crosshair takes to reach a new target.</p><p class="opt-more">Once it reaches the target, every path tracks it the same way. The preview under this option plays the path you picked. See <a href="#movement-paths">Movement paths</a>.</p></dd></div>
-          </dl>
-        </div>
-        <div class="opt-group">
-          <h3>Auto trigger</h3>
-          <p class="opt-intro">Lets Whales fire for you.</p>
-          <dl class="opt-list">
-            <div class="opt"><dt>Auto trigger</dt><dd><p>Clicks for you while you hold the aim key and a target is detected.</p></dd></div>
-            <div class="opt"><dt>Only when on target</dt><dd><p>Only fires when your crosshair is inside the target's box (the box the model draws around a target).</p></dd></div>
-            <div class="opt"><dt>Spray mode</dt><dd><p>Holds the mouse button down instead of clicking. Use it for automatic weapons.</p></dd></div>
-            <div class="opt"><dt>Delay</dt><dd><p>How many seconds to wait after a target appears before firing.</p></dd></div>
           </dl>
         </div>
         <div class="opt-group">
@@ -231,6 +233,16 @@
             <div class="opt"><dt>Method</dt><dd><p>How the target's next position is guessed: <strong>Kalman Filter</strong>, <strong>Shall0e's Prediction</strong> or <strong>wisethef0x's EMA Prediction</strong>.</p><p class="opt-more">Try each one and keep the one that tracks best in your game.</p></dd></div>
             <div class="opt"><dt>Lead time</dt><dd><p>For <strong>Kalman Filter</strong> and <strong>wisethef0x's EMA Prediction</strong>: how far ahead to aim, in seconds.</p><p class="opt-more">Range 0.02 to 0.30. Set it too high and the aim overshoots (goes past the target).</p></dd></div>
             <div class="opt"><dt>Lead</dt><dd><p>For <strong>Shall0e's Prediction</strong>: how many frames ahead to aim.</p><p class="opt-more">Range 1 to 10. Set it too high and the aim overshoots.</p></dd></div>
+          </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Auto trigger</h3>
+          <p class="opt-intro">Lets Whales fire for you.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Auto trigger</dt><dd><p>Clicks for you while you hold the aim key and a target is detected.</p></dd></div>
+            <div class="opt"><dt>Only when on target</dt><dd><p>Only fires when your crosshair is inside the target's box (the box the model draws around a target).</p></dd></div>
+            <div class="opt"><dt>Spray mode</dt><dd><p>Holds the mouse button down instead of clicking. Use it for automatic weapons.</p></dd></div>
+            <div class="opt"><dt>Delay</dt><dd><p>How many seconds to wait after a target appears before firing.</p></dd></div>
           </dl>
         </div>
       </section>
@@ -274,21 +286,32 @@
       <section class="doc-section" id="visuals">
         <div class="doc-head">
           <span class="doc-icon" aria-hidden="true"><svg><use href="assets/img/icons.svg?v=280#i-eye"/></svg></span>
-          <div><h2>Visuals</h2><p class="doc-summary">The Visuals page controls what Whales draws on your screen: the search area around your crosshair and the boxes on the targets it finds.</p></div>
+          <div><h2>Visuals</h2><p class="doc-summary">The Visuals page controls what Whales draws on your screen: the FOV ring around your crosshair, your own crosshair and the boxes on the targets it finds, and whether recordings and streams can see them.</p></div>
         </div>
         <figure class="doc-figure"><img class="window" src="assets/img/whales_visuals.png" width="1220" height="820" loading="lazy" alt="Whales Visuals page screenshot."></figure>
         <div class="opt-group">
-          <h3>FOV area</h3>
-          <p class="opt-intro">The FOV (field of view) is the area around your crosshair where the model looks for targets.</p>
+          <h3>FOV ring</h3>
+          <p class="opt-intro">The search area drawn on your screen. Its size is set on the <a href="#aim">Aim</a> page (<strong>Search area</strong>).</p>
           <dl class="opt-list">
             <div class="opt"><dt>Show FOV</dt><dd><p>Draws the search area around your crosshair on your screen, so you can see where the model is looking.</p></dd></div>
             <div class="opt"><dt>Reactive FOV ring <span class="tag">from v2.6.7</span></dt><dd><p>Changes the FOV ring's colour while tracking and on target, with a short pulse when it locks on.</p></dd></div>
-            <div class="opt"><dt>FOV size</dt><dd><p>Sets how big the search area is, in pixels.</p><p class="opt-more">It can go up to the model's <a href="#models-page">Image size</a>. Smaller is more precise and ignores targets far from your crosshair; larger covers more of the screen.</p></dd></div>
             <div class="opt"><dt>Shape</dt><dd><p>Makes the search area a <strong>Circle</strong> or a <strong>Rectangle</strong>.</p></dd></div>
             <div class="opt"><dt>Colour</dt><dd><p>Sets the colour of the FOV outline.</p></dd></div>
-            <div class="opt"><dt>Dynamic FOV</dt><dd><p>Switches to a different FOV size while you hold a key, for example when you are scoped in.</p></dd></div>
-            <div class="opt"><dt>Dynamic FOV key</dt><dd><p>The key you hold to switch to the dynamic size.</p><p class="opt-more">Only shown when <strong>Dynamic FOV</strong> is on.</p></dd></div>
-            <div class="opt"><dt>Dynamic FOV size</dt><dd><p>The FOV size used while you hold the Dynamic FOV key.</p></dd></div>
+          </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Crosshair <span class="tag">from v2.10.0</span></h3>
+          <p class="opt-intro">Your own crosshair, drawn over the game in the exact middle of the display the model watches. Its style, size, thickness, gap, outline and opacity are part of configs, so a config (or a game profile) can bring its own crosshair.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Show crosshair</dt><dd><p>Turns your own crosshair on or off. Off by default.</p><p class="opt-more">It's a small window that never takes focus and lets clicks through, and it's always left out of screen capture: the model never sees it in the middle of its picture, and recordings and streams don't show it either. Like every overlay it shows over borderless and windowed games, not exclusive fullscreen. The preview on this page shows it while it's on.</p></dd></div>
+            <div class="opt"><dt>Style</dt><dd><p>Picks the crosshair's shape: <strong>Cross</strong>, <strong>Cross and dot</strong>, <strong>Dot</strong>, <strong>Circle</strong> or <strong>Circle and dot</strong>.</p></dd></div>
+            <div class="opt"><dt>Colour</dt><dd><p>Sets the crosshair's colour.</p></dd></div>
+            <div class="opt"><dt>Size</dt><dd><p>How long each arm is, the dot's width, or the circle's radius.</p><p class="opt-more">1 to 40 px.</p></dd></div>
+            <div class="opt"><dt>Thickness</dt><dd><p>How thick the lines are.</p><p class="opt-more">1 to 10 px. Not used by the <strong>Dot</strong> style.</p></dd></div>
+            <div class="opt"><dt>Gap</dt><dd><p>For the cross styles only: the space between the centre and each arm.</p><p class="opt-more">0 to 30 px.</p></dd></div>
+            <div class="opt"><dt>Outline</dt><dd><p>A dark edge that keeps the crosshair visible on bright scenes.</p><p class="opt-more">0 to 3 px.</p></dd></div>
+            <div class="opt"><dt>Opacity</dt><dd><p>How solid the crosshair looks, from 10 to 100%.</p></dd></div>
+            <div class="opt"><dt>Hide while aiming</dt><dd><p>Hides the crosshair while you hold the aim key or the second aim key, so it doesn't cover your sights.</p><p class="opt-more">On by default.</p></dd></div>
           </dl>
         </div>
         <div class="opt-group">
@@ -304,25 +327,32 @@
             <div class="opt"><dt>Corner radius / Border thickness / Opacity</dt><dd><p>Change how the boxes look: how round the corners are, how thick the outline is and how see-through they are.</p></dd></div>
           </dl>
         </div>
+        <div class="opt-group">
+          <h3>Recordings and streams</h3>
+          <p class="opt-intro">What screen recordings and streams can see.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Hide from recordings</dt><dd><p>Hides the Whales window and its overlays from screen recordings and streams.</p></dd></div>
+          </dl>
+        </div>
         <div class="doc-prose">
           <h3>Preview</h3>
-          <p>The <strong>Preview</strong> card shows your FOV, boxes and tracers at their real proportions. It updates as you change the options, so you can see the result before you play.</p>
+          <p>The <strong>Preview</strong> card shows your FOV, crosshair, boxes and tracers at their real proportions. It updates as you change the options, so you can see the result before you play.</p>
         </div>
       </section>
 
       <section class="doc-section" id="models-page">
         <div class="doc-head">
           <span class="doc-icon" aria-hidden="true"><svg><use href="assets/img/icons.svg?v=280#i-box"/></svg></span>
-          <div><h2>Models</h2><p class="doc-summary">The Models page is where you choose which AI model and which saved settings to load, and how the model looks for targets.</p></div>
+          <div><h2>Models</h2><p class="doc-summary">The Models page is where you choose which AI model and which saved settings to load, how the model looks for targets, and where you save and share configs, collect training images and set up game profiles.</p></div>
         </div>
         <figure class="doc-figure"><img class="window" src="assets/img/whales_models.png" width="1220" height="820" loading="lazy" alt="Whales Models page screenshot."></figure>
         <div class="opt-group">
           <h3>Library</h3>
           <p class="opt-intro">Your own models and saved settings, plus Aimmy's models and configs you can download.</p>
           <dl class="opt-list">
-            <div class="opt"><dt>Local Models</dt><dd><p>Your <code>.onnx</code> models (the AI model files). Click one to load it.</p><p class="opt-more">To add a model, drag its <code>.onnx</code> file onto the list.</p></dd></div>
-            <div class="opt"><dt>Local Configs</dt><dd><p>Your saved <code>.cfg</code> settings files. Click one to load it.</p></dd></div>
-            <div class="opt"><dt>Aimmy Models / Configs</dt><dd><p>Models and configs from the Aimmy repository, ready to download.</p><p class="opt-more">Up to v2.6.6 these tabs were called Downloadable Models and Downloadable Configs. You can also get the files on GitHub from Aimmy's <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">models</a> and <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/configs">configs</a> folders, then drag them onto the list.</p></dd></div>
+            <div class="opt"><dt>Models</dt><dd><p>Your <code>.onnx</code> models (the AI model files). Click one to load it.</p><p class="opt-more">To add a model, drag its <code>.onnx</code> file onto the list. Up to v2.9.0 this tab was called Local Models.</p></dd></div>
+            <div class="opt"><dt>Configs</dt><dd><p>Your saved <code>.cfg</code> settings files. Click one to load it.</p><p class="opt-more">Up to v2.9.0 this tab was called Local Configs.</p></dd></div>
+            <div class="opt"><dt>Get models / Get configs</dt><dd><p>Models and configs from the Aimmy repository, ready to download.</p><p class="opt-more">Downloads come only from GitHub and are checked against GitHub's size, and a downloaded config can't change your mouse device, board, port, capture method or display. These tabs were called Downloadable Models and Downloadable Configs up to v2.6.6, and Aimmy Models and Aimmy Configs up to v2.9.0. You can also get the files on GitHub from Aimmy's <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models">models</a> and <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/configs">configs</a> folders, then drag them onto the list.</p></dd></div>
           </dl>
         </div>
         <div class="opt-group">
@@ -333,25 +363,40 @@
             <div class="opt"><dt>Target class</dt><dd><p>For models that know several kinds of target (classes, for example head and body), picks which one to aim at.</p><p class="opt-more">Choose <strong>Best Confidence</strong> to aim at whichever one the model is most sure about.</p></dd></div>
             <div class="opt"><dt>Image size</dt><dd><p>Sets the resolution the model sees. <strong>Smaller is faster, larger is more accurate.</strong></p><p class="opt-more">Goes from 160 to 1024 px. Use the size your model was trained at. Only shown for models with a dynamic input size: a fixed-size model always runs at its own size (use <strong>Scan size</strong> below to change how much it sees).</p></dd></div>
 
-            <div class="opt"><dt>Scan size <span class="tag">from v2.7.0</span></dt><dd><p>The square around your crosshair the model looks at, for <strong>any model</strong>, fixed-size ones included. Whales captures that square (160 to 1024 px) and resizes it to the model's own size. <strong>Smaller zooms in</strong> (far targets look bigger), <strong>larger covers more of the screen</strong> (targets look smaller).</p><p class="opt-more"><strong>Same as the model</strong> (the default) captures exactly the model's size, as before. The model's speed doesn't change (resizing costs about 1 ms per frame), it applies without reloading the model, and it doesn't change how strongly it aims. It's never bigger than your display, and it sets the largest <a href="#visuals">FOV size</a>: lowering it caps the FOV slider, and your FOV comes back when you raise it again.</p></dd></div>
-            <div class="opt"><dt>Graphics card <span class="tag">from v2.6.7</span></dt><dd><p>Picks which graphics card runs the model, or leaves it on automatic (the fastest card).</p><p class="opt-more">The choice stays on this PC (<code>%LOCALAPPDATA%\Whales\engine.json</code>), not in configs you share.</p></dd></div>
-            <div class="opt"><dt>Engine <span class="tag">from v2.6.7</span></dt><dd><p><strong>CUDA</strong> or <strong>TensorRT (FP16)</strong>, in the CUDA build. TensorRT is often faster on NVIDIA cards: on an RTX 4080, <strong>Benchmark models</strong> measured <code>6403.onnx</code> at 2.11 ms per frame with TensorRT against 3.69 ms with CUDA.</p><p class="opt-more">Until TensorRT is set up, its item reads <strong>TensorRT (FP16), set it up first</strong>, and picking it opens <strong>Set up TensorRT</strong>; once it's set up, the item shows its version (such as <strong>TensorRT 10.16 (FP16)</strong>). The first time a model loads with TensorRT, TensorRT optimizes it for your card, which takes a few minutes (about 3 minutes for <code>6403.onnx</code> on an RTX 4080). From v2.7.0 that happens in the background: the model starts on CUDA straight away and switches to TensorRT by itself when it's ready (the Engine chip's tooltip shows how long it has taken). After that it's cached in <code>%LOCALAPPDATA%\Whales\trt-cache</code> and loads quickly. If a model doesn't load with TensorRT, set this back to CUDA.</p></dd></div>
-            <div class="opt"><dt>Set up TensorRT <span class="tag">from v2.6.7</span></dt><dd><p>Downloads and installs TensorRT for you, in the CUDA build (from v2.6.8). It gets NVIDIA's TensorRT 10.16.1 runtime DLLs from Whales' GitHub (the <code>tensorrt-10.16.1.11</code> pre-release), checks every file against a size and SHA-256 built into Whales, and installs them in <code>%LOCALAPPDATA%\Whales\tensorrt</code>.</p><p class="opt-more">It only downloads the core DLLs and the builder file for your card's generation (its compute capability, the number NVIDIA gives each generation of cards): 404 MB for an RTX 4080 instead of 2.2 GB for every generation. Then it loads TensorRT once to check it works. The setup links NVIDIA's licence for TensorRT. <strong>Use a folder I downloaded</strong> sets it up from NVIDIA's own zip instead (TensorRT 10 for Windows and CUDA 12, 10.9 or a newer 10.x): unzip it anywhere and pick the folder, and Whales checks the files and copies the ones it needs. TensorRT needs CUDA 12 and cuDNN 9 set up first, and a card with compute capability 7.5 or newer (the GTX 16 and RTX 20 series and newer); on an older card the setup says so. From v2.6.9, once TensorRT is set up the row reads <strong>TensorRT</strong> and says which version is installed, so there is nothing to download again.</p></dd></div>
-          </dl>
-        </div>
-        <div class="opt-group">
-          <h3>Benchmark <span class="tag">from v2.6.7</span></h3>
-          <p class="opt-intro">Find the fastest model and engine for this PC.</p>
-          <dl class="opt-list">
-            <div class="opt"><dt>Benchmark models</dt><dd><p>Times every model on every engine this build has, on your graphics card, and shows the fastest.</p><p class="opt-more">The engines are CUDA, CUDA graphs and TensorRT (once it's set up) in the CUDA build, DirectML in the DirectML build, and the CPU in both. When a model can't run on an engine, it says why in plain words. Results are kept in <code>bin\benchmarks.json</code>.</p></dd></div>
+            <div class="opt"><dt>Scan size <span class="tag">from v2.7.0</span></dt><dd><p>The square around your crosshair the model looks at, for <strong>any model</strong>, fixed-size ones included. Whales captures that square (160 to 1024 px) and resizes it to the model's own size. <strong>Smaller zooms in</strong> (far targets look bigger), <strong>larger covers more of the screen</strong> (targets look smaller).</p><p class="opt-more"><strong>Same as the model</strong> (the default) captures exactly the model's size, as before. The model's speed doesn't change (resizing costs about 1 ms per frame), it applies without reloading the model, and it doesn't change how strongly it aims. It's never bigger than your display, and it sets the largest <a href="#aim">FOV size</a>: lowering it caps the FOV slider, and your FOV comes back when you raise it again.</p></dd></div>
           </dl>
         </div>
         <div class="opt-group">
           <h3>Model switching</h3>
           <p class="opt-intro">Load your next model with one key press.</p>
           <dl class="opt-list">
-            <div class="opt"><dt>Model switch key</dt><dd><p>Turns the switch hotkey below on or off.</p></dd></div>
-            <div class="opt"><dt>Switch key</dt><dd><p>Loads the next model in your library each time you press it.</p><p class="opt-more">Default: <kbd>Backslash</kbd>.</p></dd></div>
+            <div class="opt"><dt>Model switch key</dt><dd><p>Turns the next model key below on or off.</p></dd></div>
+            <div class="opt"><dt>Next model key</dt><dd><p>Loads the next model in your library each time you press it.</p><p class="opt-more">Default: <kbd>Backslash</kbd>. Called <strong>Switch key</strong> up to v2.9.0.</p></dd></div>
+          </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Training data</h3>
+          <p class="opt-intro">Collect screenshots to train your own models.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Save training images</dt><dd><p>Saves screenshots of detections while you play to <code>bin\images</code>, so you can train your own models.</p></dd></div>
+            <div class="opt"><dt>Auto-label images</dt><dd><p>When saving training images, also writes the detection boxes as YOLO label files to <code>bin\labels</code>.</p><p class="opt-more">A label file marks where each detected box is in its image.</p></dd></div>
+          </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Configs</h3>
+          <p class="opt-intro">Save your settings, or swap configs with a short code.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Save config</dt><dd><p>Saves all your current settings as a <code>.cfg</code> file you can load later from the <strong>Configs</strong> tab in the Library.</p></dd></div>
+            <div class="opt"><dt>Create config share code <span class="tag">from v2.7.0</span></dt><dd><p>Pick one of your configs (or your current settings). Whales uploads it to its config storage at <code>whales.raggy.cc</code> and shows a short code, such as <code class="nowrap">GWN3-D7FE</code>, to copy and share.</p><p class="opt-more">Your mouse device, board, COM port, capture method and display are never uploaded. Codes don't expire. Like config files, codes don't hold on/off switches such as sticky aim or predictions.</p></dd></div>
+            <div class="opt"><dt>Use a config code <span class="tag">from v2.7.0</span></dt><dd><p>Enter a code someone shared (a pasted link works too). Whales gets that config, saves it as a new file in <code>bin\configs</code> and loads it.</p><p class="opt-more">It's cleaned like a downloaded config, and it never replaces a config you have. Your mouse device, board, COM port, capture method and display don't change.</p></dd></div>
+          </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Game profiles <span class="tag">from v2.10.0</span></h3>
+          <p class="opt-intro">Load a config and a model by themselves when you switch games. Off by default.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Switch by game</dt><dd><p>When a game in your list starts, or comes to the front after another game in your list, Whales loads the config and model you picked for it.</p><p class="opt-more">With <strong>Show on screen</strong> on (<a href="#settings">Settings → Hotkey notices</a>), a small label at the top of the screen says what it loaded. Alt-tabbing out and back to the same running game doesn't load them again, so changes you make in between stay, and a model that's already loaded isn't loaded again. If another model is still loading, the game's model loads right after it. Loading a config replaces settings you haven't saved in a config.</p><p class="opt-more">Whales only asks Windows which window is in front and reads the program's name from Windows' list of running programs: it never opens the game's process.</p></dd></div>
+            <div class="opt"><dt>Add a game</dt><dd><p>Links a game to a config, a model or both.</p><p class="opt-more">It lists the programs that have a window open, or you can browse for the game's <code>.exe</code>; then pick its config and model. A config or model that was renamed or deleted shows as "(not found)". The list is saved in <code>bin\gameprofiles.json</code>.</p></dd></div>
           </dl>
         </div>
       </section>
@@ -359,26 +404,26 @@
       <section class="doc-section" id="device">
         <div class="doc-head">
           <span class="doc-icon" aria-hidden="true"><svg><use href="assets/img/icons.svg?v=280#i-usb"/></svg></span>
-          <div><h2>Device</h2><p class="doc-summary">Connect the board that moves your mouse, pick which screen the model watches, and set up your board.</p></div>
+          <div><h2>Device</h2><p class="doc-summary">Connect the board that moves your mouse, set up your board, and pick which screen the model watches.</p></div>
         </div>
         <div class="opt-group">
-          <h3>Device and screen</h3>
+          <h3>Mouse output</h3>
           <p class="opt-intro">Whales moves your mouse through a small board (an Arduino or an RP2350) that sits between your mouse and your PC. Without one, detection and overlays still work, but the mouse won't move.</p>
           <dl class="opt-list">
-            <div class="opt"><dt>Device type</dt><dd><p>Choose the board that moves your mouse: <strong>Arduino</strong> (COM port), <strong>Arduino (Raw HID)</strong>, <strong>RP2350</strong> or <strong>RP2350 (Raw HID)</strong>.</p><p class="opt-more">A COM port is the serial connection Windows gives the board; Raw HID doesn't need one. <strong>Arduino</strong> is an Arduino Leonardo with a COM-port sketch, or an RP2350 with the COM-port firmware. <strong>Arduino (Raw HID)</strong> is an Arduino Leonardo with a Raw HID sketch. <strong>RP2350</strong> is the older Logitech-ID RP2350 firmware. <strong>RP2350 (Raw HID)</strong>, new in v2.6.8, is an RP2350 with the Raw HID firmware from <strong>Set up an RP2350 board</strong>. Picking a HID board connects to it straight away, and moves only go to the kind of board the device type means. The rows below follow your choice: <strong>Set up an RP2350 board</strong> only shows for <strong>RP2350</strong> and <strong>RP2350 (Raw HID)</strong>, and <strong>Make a sketch for your board</strong> only for <strong>Arduino</strong> and <strong>Arduino (Raw HID)</strong>. To flash an RP2350 that runs the COM-port firmware, pick an RP2350 device type first.</p></dd></div>
+            <div class="opt"><dt>Device type</dt><dd><p>Choose the board that moves your mouse: <strong>Arduino</strong> (COM port), <strong>Arduino (Raw HID)</strong>, <strong>RP2350</strong> or <strong>RP2350 (Raw HID)</strong>.</p><p class="opt-more">A COM port is the serial connection Windows gives the board; Raw HID doesn't need one. <strong>Arduino</strong> is an Arduino Leonardo with a COM-port sketch, or an RP2350 with the COM-port firmware. <strong>Arduino (Raw HID)</strong> is an Arduino Leonardo with a Raw HID sketch. <strong>RP2350</strong> is the older Logitech-ID RP2350 firmware. <strong>RP2350 (Raw HID)</strong>, new in v2.6.8, is an RP2350 with the Raw HID firmware from <strong>Set up an RP2350 board</strong>. Picking a HID board connects to it straight away, and moves only go to the kind of board the device type means.</p></dd></div>
             <div class="opt"><dt>COM ports</dt><dd><p>For <strong>Arduino</strong>: lists your COM ports, each with a <strong>Connect</strong> / <strong>Disconnect</strong> button.</p></dd></div>
             <div class="opt"><dt>Raw HID status</dt><dd><p>For <strong>Arduino (Raw HID)</strong> and <strong>RP2350 (Raw HID)</strong>: shows whether your board is connected, with its firmware version and a <strong>Reconnect</strong> button.</p><p class="opt-more">The board is a Leonardo with a Raw HID sketch from the sketch builder, or an RP2350 with the Raw HID firmware from <strong>Set up an RP2350 board</strong>. Whales only connects after the board answers a handshake (a quick check that it runs the right sketch), so a board with the normal COM-port sketch is never sent Raw HID commands.</p></dd></div>
             <div class="opt"><dt>RP2350 status</dt><dd><p>For <strong>RP2350</strong>: shows whether your RP2350 board is found, with a <strong>Reconnect</strong> button.</p><p class="opt-more">This device type is for the older Logitech-ID RP2350 firmware. With the firmware from <strong>Set up an RP2350 board</strong>, pick <strong>RP2350 (Raw HID)</strong>, or <strong>Arduino</strong> for its COM-port build.</p></dd></div>
             <div class="opt"><dt>Send test move</dt><dd><p>Nudges your cursor right and back twice, so you can check the device works.</p></dd></div>
-            <div class="opt"><dt>Display</dt><dd><p>Picks which monitor the model watches, if you have more than one.</p></dd></div>
-            <div class="opt"><dt>Refresh displays</dt><dd><p>Updates the monitor list after you plug in or unplug a monitor.</p></dd></div>
-            <div class="opt"><dt>Capture method</dt><dd><p>How Whales grabs your screen: <strong>DirectX</strong> is faster, <strong>GDI+</strong> works on more systems.</p><p class="opt-more">Try <strong>GDI+</strong> if you get a black screen or no detections.</p></dd></div>
-            <div class="opt"><dt>Hide from recordings</dt><dd><p>Hides the Whales window and its overlays from screen recordings and streams.</p></dd></div>
           </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Board setup</h3>
+          <p class="opt-intro">Two buttons put the firmware Whales needs on your board: <strong>Make a sketch for your board</strong> for an Arduino Leonardo, and <strong>Set up an RP2350 board</strong>. Both are always shown, whichever device type is picked. Each is explained below.</p>
         </div>
         <div class="doc-prose">
           <h3>Make a sketch for your board</h3>
-          <p><strong>Make a sketch for your board</strong> opens the <strong>Sketch builder</strong> for an Arduino Leonardo with a USB Host Shield (the add-on board your mouse plugs into). A <em>sketch</em> is a program for the Arduino. The one you end up with passes your mouse through to the PC and lets Whales move it. It shows for the <strong>Arduino</strong> and <strong>Arduino (Raw HID)</strong> device types.</p><ul><li><strong>Set it all up</strong> (or <kbd>F9</kbd>) does the whole thing in one go. Start with your mouse plugged into the PC: Whales finds the board's COM port by itself (it never offers an RP2350's COM port as a Leonardo), installs anything missing and uploads the report logger, then a chime and a prompt tell you to move your mouse into the shield and move it or click once. After that you don't click anything in Whales, which matters because the cursor doesn't move while the report logger runs: you do each action the countdowns ask for with the mouse in the shield, and Whales records it, uploads your pass-through sketch controlled over <strong>Raw HID</strong> and connects as <strong>Arduino (Raw HID)</strong>. Your mouse stays in the shield.</li><li><strong>No Arduino software?</strong> Whales sets up the latest Arduino IDE from Arduino's GitHub (about 200 MB to download, about 530 MB unpacked, checked against GitHub's SHA-256), with a Start menu shortcut and no installer or admin rights, then the Arduino AVR boards and the libraries the sketches need (about 75 MB more to download, about 330 MB on disk). Keep about 1 GB free.</li><li>Press <kbd>Esc</kbd> while Whales is still getting the Arduino tools ready (before the report logger goes on) and it stops with nothing changed on the board. Press it while recording, or if the recording doesn't work out, and it puts the <strong>Basic sketch</strong> on so your mouse works again. An upload that has started always finishes. If the USB Host Shield itself doesn't start, Whales tells you what to check instead.</li><li>The <strong>Basic sketch</strong> works with any mouse without recording (3 buttons, wheel, 8-bit movement) and has its own button too.</li></ul><p>Prefer to go one step at a time? Follow the steps below.</p>
+          <p><strong>Make a sketch for your board</strong> opens the <strong>Sketch builder</strong> for an Arduino Leonardo with a USB Host Shield (the add-on board your mouse plugs into). A <em>sketch</em> is a program for the Arduino. The one you end up with passes your mouse through to the PC and lets Whales move it.</p><ul><li><strong>Set it all up</strong> (or <kbd>F9</kbd>) does the whole thing in one go. Start with your mouse plugged into the PC: Whales finds the board's COM port by itself (it never offers an RP2350's COM port as a Leonardo), installs anything missing and uploads the report logger, then a chime and a prompt tell you to move your mouse into the shield and move it or click once. After that you don't click anything in Whales, which matters because the cursor doesn't move while the report logger runs: you do each action the countdowns ask for with the mouse in the shield, and Whales records it, uploads your pass-through sketch controlled over <strong>Raw HID</strong> and connects as <strong>Arduino (Raw HID)</strong>. Your mouse stays in the shield.</li><li><strong>No Arduino software?</strong> Whales sets up the latest Arduino IDE from Arduino's GitHub (about 200 MB to download, about 530 MB unpacked, checked against GitHub's SHA-256), with a Start menu shortcut and no installer or admin rights, then the Arduino AVR boards and the libraries the sketches need (about 75 MB more to download, about 330 MB on disk). Keep about 1 GB free.</li><li>Press <kbd>Esc</kbd> while Whales is still getting the Arduino tools ready (before the report logger goes on) and it stops with nothing changed on the board. Press it while recording, or if the recording doesn't work out, and it puts the <strong>Basic sketch</strong> on so your mouse works again. An upload that has started always finishes. If the USB Host Shield itself doesn't start, Whales tells you what to check instead.</li><li>The <strong>Basic sketch</strong> works with any mouse without recording (3 buttons, wheel, 8-bit movement) and has its own button too.</li></ul><p>Prefer to go one step at a time? Follow the steps below.</p>
         </div>
         <div class="opt-group">
           <h3>Step by step</h3>
@@ -393,7 +438,7 @@
         </div>
         <div class="opt-group">
           <h3>Set up an RP2350 board</h3>
-          <p class="opt-intro">Tested on the Waveshare RP2350-USB-A with a Razer Basilisk V4. Leave <strong>Back up the current firmware first</strong> on so you can put the board's old firmware back. Firmware is the program that runs on the board. To see <strong>Set up an RP2350 board</strong> on the Device page, pick <strong>RP2350 (Raw HID)</strong> or <strong>RP2350</strong> as the device type.</p>
+          <p class="opt-intro">In testing. Tested on the Waveshare RP2350-USB-A with a Razer Basilisk V4. Leave <strong>Back up the current firmware first</strong> on so you can put the board's old firmware back. Firmware is the program that runs on the board.</p>
           <ol class="doc-steps">
             <li><div><strong class="step-title">Check your board</strong><p>You need an RP2350 board with a USB-A port (such as the Waveshare RP2350-USB-A). Your mouse plugs into that port and passes through to the PC.</p><p class="opt-more">The firmware reads your mouse's HID report descriptor (how your mouse describes its data) by itself, so there is nothing to record. Firmware 1.1 (from v2.6.8) passes through buttons 1 to 5, the wheel and horizontal scroll. It works with report descriptors over 256 bytes and with mice that have several mouse interfaces, and it ignores absolute pointers such as tablets and touch panels instead of treating them as movement. With the Basilisk, pass-through measured about 1000 reports a second, and each Raw HID move takes about 1 ms.</p></div></li>
             <li><div><strong class="step-title">Choose control and board</strong><p>Pick how Whales controls the board: <strong>COM port</strong> (Whales' Arduino device type) or <strong>Raw HID</strong> (RP2350 (Raw HID), no COM port needed). Then pick your <strong>Board</strong>.</p><p class="opt-more">The list has the <strong>Waveshare RP2350-USB-A</strong> (tested), the <strong>Cytron Motion 2350 Pro</strong>, the <strong>Adafruit Metro RP2350</strong> and the <strong>Adafruit Fruit Jam</strong> (these three untested). The Metro and the Fruit Jam use the bigger RP2350B chip, and Whales switches their USB-A port's 5 V on. Not in the list? Pick <strong>Other board</strong> and choose its <strong>USB-A D+ pin</strong> (GPIO 0 to 46; D- is the next pin). GPIO 30 and up only exist on the RP2350B, so Whales builds for the RP2350B when it needs them. Builds use a 2 MB flash layout, so they fit every RP2350 board.</p></div></li>
@@ -401,12 +446,21 @@
             <li><div><strong class="step-title">Check and connect</strong><p><strong>Check board</strong> shows the firmware version and which mouse it sees, or why a plugged-in USB device can't be used as a mouse. <strong>Use it in Whales</strong> switches the device type and connects.</p><p class="opt-more">Want to flash it yourself? Use <strong>Save .uf2…</strong> and <strong>Save .ino…</strong>.</p></div></li>
           </ol>
         </div>
+        <div class="opt-group">
+          <h3>Screen capture</h3>
+          <p class="opt-intro">Which screen the model watches and how Whales grabs it.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Display</dt><dd><p>Picks which monitor the model watches, if you have more than one.</p></dd></div>
+            <div class="opt"><dt>Refresh displays</dt><dd><p>Updates the monitor list after you plug in or unplug a monitor.</p></dd></div>
+            <div class="opt"><dt>Capture method</dt><dd><p>How Whales grabs your screen: <strong>DirectX</strong> is faster, <strong>GDI+</strong> works on more systems.</p><p class="opt-more">Try <strong>GDI+</strong> if you get a black screen or no detections.</p></dd></div>
+          </dl>
+        </div>
       </section>
 
       <section class="doc-section" id="performance">
         <div class="doc-head">
           <span class="doc-icon" aria-hidden="true"><svg><use href="assets/img/icons.svg?v=280#i-activity"/></svg></span>
-          <div><h2>Performance <span class="tag">from v2.6.7</span></h2><p class="doc-summary">How fast the model checks frames over time, and what your graphics card is doing.</p></div>
+          <div><h2>Performance <span class="tag">from v2.6.7</span></h2><p class="doc-summary">What your graphics card is doing, how fast the model checks frames over time, which engine runs the model, and which model and engine are fastest.</p></div>
         </div>
         <div class="opt-group">
           <dl class="opt-list">
@@ -415,33 +469,42 @@
             <div class="opt"><dt>Export CSV</dt><dd><p>Saves every frame of the chosen range as a CSV file.</p></dd></div>
           </dl>
         </div>
+        <div class="opt-group">
+          <h3>Engine</h3>
+          <p class="opt-intro">What runs the model on this PC. These settings stay on this PC; they aren't part of configs.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Graphics card <span class="tag">from v2.6.7</span></dt><dd><p>Picks which graphics card runs the model, or leaves it on automatic (the fastest card).</p><p class="opt-more">The choice stays on this PC (<code>%LOCALAPPDATA%\Whales\engine.json</code>), not in configs you share.</p></dd></div>
+            <div class="opt"><dt>Engine <span class="tag">from v2.6.7</span></dt><dd><p><strong>CUDA</strong> or <strong>TensorRT (FP16)</strong>, in the CUDA build. TensorRT is often faster on NVIDIA cards: on an RTX 4080, <strong>Benchmark models</strong> measured <code>6403.onnx</code> at 2.11 ms per frame with TensorRT against 3.69 ms with CUDA.</p><p class="opt-more">Until TensorRT is set up, its item reads <strong>TensorRT (FP16), set it up first</strong>, and picking it opens <strong>Set up TensorRT</strong>; once it's set up, the item shows its version (such as <strong>TensorRT 10.16 (FP16)</strong>). The first time a model loads with TensorRT, TensorRT optimizes it for your card, which takes a few minutes (about 3 minutes for <code>6403.onnx</code> on an RTX 4080). From v2.7.0 that happens in the background: the model starts on CUDA straight away and switches to TensorRT by itself when it's ready (the Engine chip's tooltip shows how long it has taken). After that it's cached in <code>%LOCALAPPDATA%\Whales\trt-cache</code> and loads quickly. If a model doesn't load with TensorRT, set this back to CUDA.</p></dd></div>
+            <div class="opt"><dt>Set up TensorRT <span class="tag">from v2.6.7</span></dt><dd><p>Downloads and installs TensorRT for you, in the CUDA build (from v2.6.8). It gets NVIDIA's TensorRT 10.16.1 runtime DLLs from Whales' GitHub (the <code>tensorrt-10.16.1.11</code> pre-release), checks every file against a size and SHA-256 built into Whales, and installs them in <code>%LOCALAPPDATA%\Whales\tensorrt</code>.</p><p class="opt-more">It only downloads the core DLLs and the builder file for your card's generation (its compute capability, the number NVIDIA gives each generation of cards): 404 MB for an RTX 4080 instead of 2.2 GB for every generation. Then it loads TensorRT once to check it works. The setup links NVIDIA's licence for TensorRT. <strong>Use a folder I downloaded</strong> sets it up from NVIDIA's own zip instead (TensorRT 10 for Windows and CUDA 12, 10.9 or a newer 10.x): unzip it anywhere and pick the folder, and Whales checks the files and copies the ones it needs. TensorRT needs CUDA 12 and cuDNN 9 set up first, and a card with compute capability 7.5 or newer (the GTX 16 and RTX 20 series and newer); on an older card the setup says so. From v2.6.9, once TensorRT is set up the row reads <strong>TensorRT</strong> and says which version is installed, so there is nothing to download again.</p></dd></div>
+            <div class="opt"><dt>Set up CUDA on start</dt><dd><p>CUDA build only. On by default. When Whales opens, before the model loads, it looks for NVIDIA's CUDA 12 and cuDNN 9, which let the model run on your graphics card.</p><p class="opt-more">Installed but not on your <code>PATH</code> (so Windows can't find them)? It adds their folders to it. Missing? It offers to download only what's missing from NVIDIA (about 1.4 GB at most) into <code>%LOCALAPPDATA%\Whales\cuda12</code>, with no installer windows or admin rights, then moves the model onto CUDA. If your NVIDIA driver is older than 528.33, it tells you to update it.</p></dd></div>
+            <div class="opt"><dt>Check CUDA and cuDNN</dt><dd><p>CUDA build only. Shows where CUDA and cuDNN were found, and sets them up if they're missing.</p><p class="opt-more">It can also switch a model that's still running on the CPU over to CUDA, or install Whales' own copy.</p></dd></div>
+            <div class="opt"><dt>Switch build</dt><dd><p>Installs the other build of the latest release in place of yours: <strong>DirectML</strong> if you have CUDA, <strong>CUDA</strong> if you have DirectML.</p><p class="opt-more">It opens the update window with the other build picked. <strong>Switch to DirectML</strong> / <strong>Switch to CUDA</strong> downloads its whole zip, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales. Your models and settings are kept.</p></dd></div>
+          </dl>
+        </div>
+        <div class="opt-group">
+          <h3>Benchmark <span class="tag">from v2.6.7</span></h3>
+          <p class="opt-intro">Find the fastest model and engine for this PC.</p>
+          <dl class="opt-list">
+            <div class="opt"><dt>Benchmark models</dt><dd><p>Times every model on every engine this build has, on your graphics card, and shows the fastest.</p><p class="opt-more">The engines are CUDA, CUDA graphs and TensorRT (once it's set up) in the CUDA build, DirectML in the DirectML build, and the CPU in both. When a model can't run on an engine, it says why in plain words. Results are kept in <code>bin\benchmarks.json</code>.</p></dd></div>
+          </dl>
+        </div>
       </section>
 
       <section class="doc-section" id="settings">
         <div class="doc-head">
           <span class="doc-icon" aria-hidden="true"><svg><use href="assets/img/icons.svg?v=280#i-sliders"/></svg></span>
-          <div><h2>Settings</h2><p class="doc-summary">Options for the whole app: layout, hotkeys, training images, colour, updates, CUDA setup and saving your settings.</p></div>
+          <div><h2>Settings</h2><p class="doc-summary">Options for the whole app: layout, hotkey notices, the phone remote, colour, updates and bug reports.</p></div>
         </div>
         <div class="opt-group">
           <h3>App settings</h3>
           <dl class="opt-list">
-            <div class="opt"><dt>Simple layout</dt><dd><p>Shows only the main options on each page, in one centred column, with a quieter header and plainer page descriptions.</p><p class="opt-more">Hidden in this layout: smoothing, the movement preview, prediction method and lead, Dynamic FOV, tracer start, overlay styling, capture method, Hide from recordings, the extra hotkeys, model switching and training data. Your values for them still apply. Home has a one-click button to switch either way.</p></dd></div>
-            <div class="opt"><dt>Hotkeys</dt><dd><p>All your keys in one place: <strong>Aim</strong>, <strong>Second aim</strong>, <strong>Aim assist toggle</strong>, <strong>Dynamic FOV</strong> and <strong>Next model</strong>. Click a key, then press the new key or mouse button.</p><p class="opt-more"><strong>Aim assist toggle</strong> (called <strong>Emergency stop</strong> up to v2.6.1) turns aim assist on or off each time you press it. Default: <kbd>Delete</kbd>. From v2.7.0, <strong>Show on screen</strong> puts a small label at the top of the screen when you press the aim assist toggle or next model key; it never takes focus from your game and the model never sees it (like every overlay it shows over borderless and windowed games, not exclusive fullscreen). <strong>Play a sound</strong> plays a rising tone for on, a falling one for off and two blips for the next model, in exclusive fullscreen too. From v2.8.0 the sound is off until you turn it on (if you used v2.7.0, your setting is kept).</p></dd></div>
-            <div class="opt"><dt>Save training images</dt><dd><p>Saves screenshots of detections while you play to <code>bin\images</code>, so you can train your own models.</p></dd></div>
-            <div class="opt"><dt>Auto-label images</dt><dd><p>When saving training images, also writes the detection boxes as YOLO label files to <code>bin\labels</code>.</p><p class="opt-more">A label file marks where each detected box is in its image.</p></dd></div>
-            <div class="opt"><dt>Appearance</dt><dd><p>Sets the accent colour used across the app, including the logo.</p></dd></div>
+            <div class="opt"><dt>Simple layout</dt><dd><p>Shows only the main options on each page, in one centred column (the full layout has three), with a quieter header and plainer page descriptions.</p><p class="opt-more">Hidden in this layout: smoothing, the movement preview, prediction method and lead, Dynamic FOV, tracer start, overlay styling, capture method, Hide from recordings, the extra hotkeys, model switching and training data. Your values for them still apply. Home has a one-click button to switch either way.</p></dd></div>
+            <div class="opt"><dt>Hotkey notices <span class="tag">from v2.7.0</span></dt><dd><p>What you see and hear when you press a hotkey in a game: <strong>Show on screen</strong> and <strong>Play a sound</strong>.</p><p class="opt-more">The hotkeys themselves are on the pages they belong to: the aim keys, the aim assist toggle and the Dynamic FOV key on <a href="#aim">Aim</a>, the next model key on <a href="#models-page">Models</a>. <strong>Show on screen</strong> puts a small label at the top of the screen when you press the aim assist toggle or next model key, or when a game profile loads ("Aim assist ON", "Model 6403"); it never takes focus from your game and the model never sees it (like every overlay it shows over borderless and windowed games, not exclusive fullscreen). It's on by default. <strong>Play a sound</strong> plays a rising tone for on, a falling one for off and two blips for the next model, in exclusive fullscreen too. From v2.8.0 the sound is off until you turn it on (if you used v2.7.0, your setting is kept).</p></dd></div>
+            <div class="opt"><dt>Appearance</dt><dd><p>Sets the accent colour used across the app, including the logo.</p><p class="opt-more">The <strong>&gt;</strong> at the top right of the card switches to a background picture.</p></dd></div>
             <div class="opt"><dt>Keep window on top</dt><dd><p>Keeps the Whales window above your other windows.</p></dd></div>
             <div class="opt"><dt>Check for updates on start</dt><dd><p>A few seconds after Whales opens, it checks for a newer release. If there is one, it opens the update window: pick the <strong>CUDA</strong> or <strong>DirectML</strong> build (yours is picked already) and click <strong>Update</strong>.</p><p class="opt-more">On by default. It downloads the build, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales, and you can cancel while it downloads. Your models and settings are kept. If there's no update, it stays silent.</p></dd></div>
             <div class="opt"><dt>Changelog <span class="tag">from v2.6.7</span></dt><dd><p>Every release of Whales and what changed in it, inside the app.</p></dd></div>
             <div class="opt"><dt>Report a bug <span class="tag">from v2.6.7</span></dt><dd><p>Opens a new GitHub issue with your Whales version and PC details filled in.</p><p class="opt-more">Your name, PC name and folder paths are left out.</p></dd></div>
-            <div class="opt"><dt>Set up CUDA on start</dt><dd><p>CUDA build only. On by default. When Whales opens, before the model loads, it looks for NVIDIA's CUDA 12 and cuDNN 9, which let the model run on your graphics card.</p><p class="opt-more">Installed but not on your <code>PATH</code> (so Windows can't find them)? It adds their folders to it. Missing? It offers to download only what's missing from NVIDIA (about 1.4 GB at most) into <code>%LOCALAPPDATA%\Whales\cuda12</code>, with no installer windows or admin rights, then moves the model onto CUDA. If your NVIDIA driver is older than 528.33, it tells you to update it.</p></dd></div>
-            <div class="opt"><dt>Switch build</dt><dd><p>Installs the other build of the latest release in place of yours: <strong>DirectML</strong> if you have CUDA, <strong>CUDA</strong> if you have DirectML.</p><p class="opt-more">It opens the update window with the other build picked. <strong>Switch to DirectML</strong> / <strong>Switch to CUDA</strong> downloads its whole zip, checks it against GitHub's SHA-256 checksum, installs it and restarts Whales. Your models and settings are kept.</p></dd></div>
-            <div class="opt"><dt>Check CUDA and cuDNN</dt><dd><p>CUDA build only. Shows where CUDA and cuDNN were found, and sets them up if they're missing.</p><p class="opt-more">It can also switch a model that's still running on the CPU over to CUDA, or install Whales' own copy.</p></dd></div>
-            <div class="opt"><dt>Save config</dt><dd><p>Saves all your current settings as a <code>.cfg</code> file you can load later from the <a href="#models-page">Models page</a>.</p></dd></div>
-
-            <div class="opt"><dt>Create config share code <span class="tag">from v2.7.0</span></dt><dd><p>Pick one of your configs (or your current settings). Whales uploads it to its config storage at <code>whales.raggy.cc</code> and shows a short code, such as <code class="nowrap">GWN3-D7FE</code>, to copy and share.</p><p class="opt-more">Your mouse device, board, COM port, capture method and display are never uploaded. Codes don't expire. Like config files, codes don't hold on/off switches such as sticky aim or predictions.</p></dd></div>
-
-            <div class="opt"><dt>Use a config code <span class="tag">from v2.7.0</span></dt><dd><p>Enter a code someone shared (a pasted link works too). Whales gets that config, saves it as a new file in <code>bin\configs</code> and loads it.</p><p class="opt-more">It's cleaned like a downloaded config, and it never replaces a config you have. Your mouse device, board, COM port, capture method and display don't change.</p></dd></div>
             <div class="opt"><dt>Phone remote <span class="tag">from v2.8.0</span></dt><dd><p>Off by default. Turns your phone's browser into a remote for Whales over your home Wi-Fi. The phone shows the live status (aim assist, FPS, model time, engine, GPU temperature and load, and whether your board is connected) and can turn aim assist on or off, <strong>pick and load a model or a config</strong>, and move the Quick tune sliders (sensitivity, FOV size, minimum confidence), while your game stays fullscreen.</p><p class="opt-more">When you switch it on, Windows Firewall may ask whether Whales may use the network: allow it on <strong>Private networks</strong>. <strong>Pair a phone</strong> shows a QR code to scan with the phone's camera, or an address and a 6-digit PIN to type (typing the PIN works for 10 minutes after the card opens). The phone stays paired: open the page again any time, or add it to your home screen (on an iPhone, the home-screen icon asks for the PIN once). <strong>New PIN</strong> makes a new PIN and code, and every paired phone has to pair again; after 10 wrong PINs, pairing by PIN stops until you press it.</p><p class="opt-more">Only devices on private networks (home Wi-Fi, Ethernet, or a VPN such as Tailscale) can connect, every request needs the pairing secret, and web pages can't use the remote. Nothing goes over the internet, and with the switch off nothing listens on your network. The page uses plain HTTP, so use it on a network you trust, not a café or LAN party. Anyone who sees the pairing code can control Whales, so don't show it on stream (StreamGuard hides it).</p></dd></div>
             <div class="opt"><dt>Debug mode <span class="tag">advanced</span></dt><dd><p>Logs extra details to help with troubleshooting.</p></dd></div>
             <div class="opt"><dt>About</dt><dd><p>Shows the version (click it to open its release page), a <strong>Check for Updates</strong> button, a link to the repository and the credits.</p></dd></div>
@@ -462,7 +525,7 @@
         </div>
         <div class="doc-prose">
           <h3>Train your own</h3>
-          <ul><li><strong>Train your own model:</strong> collect images with <strong>Save training images</strong> and <strong>Auto-label images</strong> (on the <a href="#settings">Settings</a> page), then follow Aimmy's <a href="https://youtu.be/i98wF4218-Q">training video</a>.</li></ul>
+          <ul><li><strong>Train your own model:</strong> collect images with <strong>Save training images</strong> and <strong>Auto-label images</strong> (under <strong>Training data</strong> on the <a href="#models-page">Models</a> page), then follow Aimmy's <a href="https://youtu.be/i98wF4218-Q">training video</a>.</li></ul>
         </div>
       </section>
 
@@ -474,9 +537,10 @@
         <div class="opt-group">
           <p class="opt-intro">Whales keeps your models, settings files and training data in a <code>bin</code> folder next to the app's exe file. Your graphics card and engine choice, and the files Whales sets up or saves for this PC, are in <code>%LOCALAPPDATA%\Whales</code>:</p>
           <dl class="opt-list">
-            <div class="opt"><dt><code>bin\models</code></dt><dd><p>Your AI models (the <code>.onnx</code> files that spot targets) are kept here.</p><p class="opt-more">They show up under <strong>Local Models</strong> on the <a href="#models-page">Models</a> page.</p></dd></div>
-            <div class="opt"><dt><code>bin\configs</code></dt><dd><p>Your saved settings files (<code>.cfg</code>) are kept here.</p><p class="opt-more">Load them from <strong>Local Configs</strong> on the <a href="#models-page">Models</a> page.</p></dd></div>
-            <div class="opt"><dt><code>bin\images</code>, <code>bin\labels</code></dt><dd><p>Screenshots and their label files (where the targets are in each one), used to train your own model. Only filled if you collect them.</p><p class="opt-more">Filled by <strong>Save training images</strong> and <strong>Auto-label images</strong> in <a href="#settings">Settings</a>.</p></dd></div>
+            <div class="opt"><dt><code>bin\models</code></dt><dd><p>Your AI models (the <code>.onnx</code> files that spot targets) are kept here.</p><p class="opt-more">They show up in the <strong>Models</strong> tab of the Library on the <a href="#models-page">Models</a> page.</p></dd></div>
+            <div class="opt"><dt><code>bin\configs</code></dt><dd><p>Your saved settings files (<code>.cfg</code>) are kept here.</p><p class="opt-more">Load them from the <strong>Configs</strong> tab of the Library on the <a href="#models-page">Models</a> page.</p></dd></div>
+            <div class="opt"><dt><code>bin\gameprofiles.json</code> <span class="tag">from v2.10.0</span></dt><dd><p>Your <strong>Game profiles</strong>: which config and model each game loads.</p><p class="opt-more">Set them up under <strong>Game profiles</strong> on the <a href="#models-page">Models</a> page.</p></dd></div>
+            <div class="opt"><dt><code>bin\images</code>, <code>bin\labels</code></dt><dd><p>Screenshots and their label files (where the targets are in each one), used to train your own model. Only filled if you collect them.</p><p class="opt-more">Filled by <strong>Save training images</strong> and <strong>Auto-label images</strong> under <strong>Training data</strong> on the <a href="#models-page">Models</a> page.</p></dd></div>
             <div class="opt"><dt><code>bin\benchmarks.json</code> <span class="tag">from v2.6.7</span></dt><dd><p>The results of <strong>Benchmark models</strong>.</p></dd></div>
             <div class="opt"><dt><code>%LOCALAPPDATA%\Whales\engine.json</code> <span class="tag">from v2.6.7</span></dt><dd><p>Your <strong>Graphics card</strong> and <strong>Engine</strong> choice.</p><p class="opt-more">Kept on this PC, not in the configs you share.</p></dd></div>
             <div class="opt"><dt><code>%LOCALAPPDATA%\Whales\tensorrt</code> <span class="tag">from v2.6.7</span></dt><dd><p>The TensorRT files <strong>Set up TensorRT</strong> installs, in the CUDA build.</p></dd></div>
@@ -494,7 +558,7 @@
         <div class="opt-group">
           <p class="opt-intro">Find the problem you're seeing, then try the fix next to it.</p>
           <dl class="opt-list problems">
-            <div class="opt"><dt>Engine shows CPU</dt><dd><p>Click the <strong>Engine</strong> chip in the <a href="#header">header</a> (or Settings → <strong>Check CUDA and cuDNN</strong>) and Whales sets up CUDA 12 and cuDNN 9 for you.</p><p class="opt-more">It means CUDA 12 or cuDNN 9 (NVIDIA's files that run the model on your graphics card) is missing, or not on your <code>PATH</code> (so Windows can't find it). If Whales says your NVIDIA driver is too old, update the driver first. In the DirectML build it means DirectML couldn't start on your graphics card: update its driver.</p></dd></div>
+            <div class="opt"><dt>Engine shows CPU</dt><dd><p>Click the <strong>Engine</strong> chip in the <a href="#header">header</a> (or <a href="#performance">Performance</a> → <strong>Check CUDA and cuDNN</strong>) and Whales sets up CUDA 12 and cuDNN 9 for you.</p><p class="opt-more">It means CUDA 12 or cuDNN 9 (NVIDIA's files that run the model on your graphics card) is missing, or not on your <code>PATH</code> (so Windows can't find it). If Whales says your NVIDIA driver is too old, update the driver first. In the DirectML build it means DirectML couldn't start on your graphics card: update its driver.</p></dd></div>
             <div class="opt"><dt>The mouse doesn't move</dt><dd><p>On the <a href="#device">Device</a> page, check that your device is connected, then click <strong>Send test move</strong> to see if it works.</p><p class="opt-more">For Arduino, make sure no other program has the COM port (the board's connection to your PC) open.</p></dd></div>
             <div class="opt"><dt>"fatal error: Usb.h: No such file or directory"</dt><dd><p>The sketch builder couldn't find the USB Host Shield library. From v2.6.5 Whales installs it, and HID-Project, by itself: update and try again.</p><p class="opt-more">On an older version, install <strong>USB Host Shield Library 2.0</strong> and <strong>HID-Project</strong> in the Arduino IDE (Sketch → Include Library → Manage Libraries).</p></dd></div>
             <div class="opt"><dt>"Didn't answer the Raw HID handshake"</dt><dd><p>Your Leonardo is running the normal COM-port sketch (the program on the board), not a Raw HID one. Pick <strong>Arduino</strong> (COM port) as the device type.</p><p class="opt-more">Or, to use Raw HID (no COM port needed), upload a Raw HID sketch from the <a href="#device">sketch builder</a>: in its step 5, set <strong>Control over</strong> to <strong>Raw HID</strong>.</p></dd></div>
@@ -502,7 +566,8 @@
             <div class="opt"><dt>FPS stays at 0</dt><dd><p>Make sure a model is loaded, aim assist is on, and you are holding the aim key.</p><p class="opt-more">FPS (frames per second) is how many screen frames the model checks each second. It's normal for it to read 0 while you aren't aiming.</p></dd></div>
             <div class="opt"><dt>No detections, or a black capture</dt><dd><p>Switch <strong>Capture method</strong> to GDI+, check the right <strong>Display</strong> (monitor) is selected, and lower <strong>Minimum confidence</strong>.</p><p class="opt-more">Capture method (how Whales grabs your screen) and Display are on the <a href="#device">Device</a> page. Minimum confidence (how sure the model must be before something counts as a target) is on the <a href="#models-page">Models</a> page.</p></dd></div>
             <div class="opt"><dt>Aim is too fast or swings past targets</dt><dd><p>Raise <strong>Sensitivity</strong> (higher is slower and smoother), or try the Classic or Ease In-Out path.</p><p class="opt-more">See <a href="#movement-paths">Movement paths</a> for how each path moves.</p></dd></div>
-            <div class="opt"><dt>Aim is too slow or lags behind</dt><dd><p>Lower <strong>Sensitivity</strong> (lower is faster), or turn on <strong>Prediction</strong> so it aims where a moving target is going.</p></dd></div>
+            <div class="opt"><dt>Aim is too slow or lags behind</dt><dd><p>Lower <strong>Sensitivity</strong> (lower is faster; around 0.70 it locks on), or turn on <strong>Prediction</strong> so it aims where a moving target is going.</p></dd></div>
+            <div class="opt"><dt>Aim swings or feels wrong after updating to v2.9.0</dt><dd><p>Sensitivity has a new scale: convert your old value with the table in the <a href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0" rel="noopener">v2.9.0 release notes</a>, then fine-tune it.</p></dd></div>
             <div class="opt"><dt>Aims at the wrong target</dt><dd><p>Turn on <strong>Stick to target</strong>, reduce <strong>FOV size</strong>, or raise <strong>Minimum confidence</strong>.</p><p class="opt-more">Stick to target stays on one target until it's gone. FOV size is the area around your crosshair the model searches. A higher Minimum confidence gives fewer false hits, but may miss some targets.</p></dd></div>
           </dl>
         </div>

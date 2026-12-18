@@ -18,7 +18,7 @@
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/AtkinsonHyperlegible-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css?v=270">
-  <script type="module" src="assets/js/site.js?v=290"></script>
+  <script type="module" src="assets/js/site.js?v=2100"></script>
   <script type="module" src="assets/js/hero.js?v=290"></script>
   <script type="module" src="assets/js/lab.js?v=290"></script>
 </head>
@@ -62,8 +62,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0" rel="noopener">
-            <b>NEW</b><span data-release-title>v2.9.0: New Sensitivity scale, steadier tracking</span>
+          <a class="pill" data-release-link href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.10.0" rel="noopener">
+            <b>NEW</b><span data-release-title>v2.10.0: Three-column layout, custom crosshair, game profiles</span>
           </a>
           <h1 id="hero-title">
             <span class="line">Lock on with CUDA.</span>
@@ -77,7 +77,7 @@
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" data-download-full href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/latest" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-windows"/></svg>
-              <span>Download <span data-version>v2.9.0</span> (<span data-hero-build>CUDA</span>)</span>
+              <span>Download <span data-version>v2.10.0</span> (<span data-hero-build>CUDA</span>)</span>
             </a>
             <a class="btn btn-lg" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK" rel="noopener">
               <svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-github"/></svg>View source
@@ -183,7 +183,7 @@
         <div class="section-head">
           <span class="eyebrow">The app</span>
           <h2 id="tour-title">A new interface, <span class="accent-text">built around what you change most</span></h2>
-          <p>A sidebar with Home, Aim, Visuals, Models, Device and Settings pages, live status chips, a quick-tune panel, and a
+          <p>A sidebar with Home, Aim, Visuals, Models, Device, Performance and Settings pages with their cards in three columns, live status chips, a quick-tune panel, and a
             <strong>Show advanced</strong> switch that hides the settings most people never touch.</p>
         </div>
 
@@ -195,15 +195,15 @@
             </button>
             <button class="tour-tab" type="button" role="tab" id="tab-aim" aria-controls="panel-aim" aria-selected="false" tabindex="-1">
               <span class="t-name"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-crosshair"/></svg>Aim</span>
-              <span class="t-desc">Activation, movement, auto trigger, targeting and prediction, with an animated preview of the chosen path.</span>
+              <span class="t-desc">Activation and aim keys, the search area, movement, targeting, prediction and auto trigger, with an animated preview of the chosen path.</span>
             </button>
             <button class="tour-tab" type="button" role="tab" id="tab-visuals" aria-controls="panel-visuals" aria-selected="false" tabindex="-1">
               <span class="t-name"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-eye"/></svg>Visuals</span>
-              <span class="t-desc">FOV area, dynamic FOV, boxes, confidence labels and tracers, with a preview at real proportions.</span>
+              <span class="t-desc">The FOV ring, your own crosshair, boxes, confidence labels and tracers, with a preview at real proportions.</span>
             </button>
             <button class="tour-tab" type="button" role="tab" id="tab-models" aria-controls="panel-models" aria-selected="false" tabindex="-1">
               <span class="t-name"><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-box"/></svg>Models</span>
-              <span class="t-desc">Your .onnx models and .cfg configs, Aimmy's downloadable models, detection settings, the scan size and a model switch key.</span>
+              <span class="t-desc">Your .onnx models and .cfg configs, Aimmy's models to download, detection settings with the scan size, a next model key, training data, config codes and game profiles.</span>
             </button>
           </div>
 
@@ -360,7 +360,7 @@
               TensorRT, and Whales <a href="#cuda-setup">sets up CUDA 12 and cuDNN 9</a> and TensorRT for you. The <strong>DirectML build</strong> runs the model
               on any DirectX 12 graphics card, NVIDIA, AMD or Intel, with nothing extra to install, on the card Windows calls
               high-performance. From v2.6.3 on, the update window asks which build to install, with yours picked already, and
-              from v2.6.4 <strong>Settings → Switch build</strong> changes it any time. Updating from a version before v2.6.3
+              from v2.6.4 <strong>Performance → Switch build</strong> changes it any time. Updating from a version before v2.6.3
               installs the CUDA build; switch afterwards, or extract the DirectML zip to a new folder and copy your
               <code>bin</code> folder (models and settings) into it.</p>
           </div>
@@ -376,7 +376,7 @@
           <div>
             <span class="tag tag-accent">From v2.7.0</span>
             <h3>Share a config <span class="accent-text">with a short code</span></h3>
-            <p><strong>Settings → Create config share code</strong> (or <strong>Config codes</strong> on Home) turns one of your
+            <p><strong>Models → Create config share code</strong> (or <strong>Config codes</strong> on Home) turns one of your
               configs into a code such as <code class="nowrap">GWN3-D7FE</code> that you can paste anywhere. Whoever gets it enters it under
               <strong>Use a config code</strong>, and Whales fetches that config, saves it as a new one and loads it. Your mouse
               device, board, COM port, capture method and display are never included, so a code can't change anyone's setup.
@@ -686,12 +686,12 @@
           <div class="card reveal reveal-delay-1">
             <h3><svg aria-hidden="true"><use href="assets/img/icons.svg?v=280#i-terminal"/></svg>Install and first run</h3>
             <ol class="steps">
-              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.9.0-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.9.0-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
+              <li><span>Download one build below (not the "Source code" zip): <strong data-asset-full-label>Whales-v2.10.0-Debug-x64.zip</strong> for NVIDIA cards, or <strong data-asset-dml-label>Whales-v2.10.0-DirectML-Debug-x64.zip</strong> for any DirectX 12 card.</span></li>
               <li><span>Extract the <strong>whole</strong> zip to a normal folder. The DLLs and the <code>runtimes</code> folder must stay next to the exe.</span></li>
               <li><div>Run <code>WhaleCumOrganizer.exe</code>, then:
                 <ol>
                   <li>Load a model on the Models page: drag in an <code>.onnx</code> file, or download one in the
-                    <strong>Aimmy Models</strong> tab (called <strong>Downloadable Models</strong> up to v2.6.6). The same models are in
+                    <strong>Get models</strong> tab (called <strong>Downloadable Models</strong> up to v2.6.6, and <strong>Aimmy Models</strong> up to v2.9.0). The same models are in
                     <a href="https://github.com/Babyhamsta/Aimmy/tree/Aimmy-V2/models" rel="noopener">Aimmy's models folder</a>.</li>
                   <li>Connect your mouse device on the Device page.</li>
                   <li>Turn on aim assist and hold your aim key (right mouse button by default). <kbd>Delete</kbd> turns it off and on.</li>
@@ -708,7 +708,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-full-name>Whales-v2.9.0-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-full-name>Whales-v2.10.0-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, CUDA build</strong> (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip: Whales finds them or sets them up for you when it opens.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-full-size>about 209 MB</span>
@@ -722,7 +722,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-dml-name>Whales-v2.9.0-DirectML-Debug-x64.zip</div>
+              <div class="dl-name" data-asset-dml-name>Whales-v2.10.0-DirectML-Debug-x64.zip</div>
               <p class="dl-desc"><strong>New installs, DirectML build</strong> (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML. No CUDA or cuDNN to install.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-dml-size>about 21 MB</span>
@@ -736,7 +736,7 @@
           </div>
           <div class="dl-row">
             <div>
-              <div class="dl-name" data-asset-app-name>Whales-v2.9.0-app-only-ort1.23.20251021.3.zip</div>
+              <div class="dl-name" data-asset-app-name>Whales-v2.10.0-app-only-ort1.23.20251021.3.zip</div>
               <p class="dl-desc"><strong>Updates.</strong> Only Whales' own files, without ONNX Runtime. Each build has one (the DirectML one is on the release page), and the built-in updater picks the right one, so you normally never download it by hand.</p>
               <div class="dl-meta">
                 <span class="tag" data-asset-app-size>about 7 MB</span>
@@ -773,8 +773,17 @@
           <li class="release latest reveal">
             <div class="card release-card">
               <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0" rel="noopener">v2.9.0</a>
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.10.0" rel="noopener">v2.10.0</a>
                 <span class="tag tag-accent">Latest</span>
+                <span class="date">18 Dec 2026</span>
+              </div>
+              <p>Three columns with every feature on the tab it belongs to, your own crosshair that the model never sees, and game profiles that load a config and model when you switch games.</p>
+            </div>
+          </li>
+          <li class="release reveal">
+            <div class="card release-card">
+              <div class="release-top">
+                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0" rel="noopener">v2.9.0</a>
                 <span class="date">17 Dec 2026</span>
               </div>
               <p>A new Sensitivity scale: around 0.70 the aim locks on, from 0.90 it trails like a person (re-adjust yours after updating). Smoother on target, and steadier tracking in long sessions when the frame rate drops.</p>
@@ -805,15 +814,6 @@
                 <span class="date">14 Dec 2026</span>
               </div>
               <p>Scan size for any model, fixed-size ones too, config share codes to swap configs with a short code, TensorRT optimizes new models in the background while CUDA runs them, and a hotkey label and sound.</p>
-            </div>
-          </li>
-          <li class="release reveal">
-            <div class="card release-card">
-              <div class="release-top">
-                <a class="ver" href="https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.6.9" rel="noopener">v2.6.9</a>
-                <span class="date">13 Dec 2026</span>
-              </div>
-              <p>Detection runs on one thread, so TensorRT and CUDA memory no longer piles up per thread, an error in a frame no longer closes Whales, and the TensorRT row says when it's set up.</p>
             </div>
           </li>
         </ol>
@@ -945,7 +945,7 @@
       <div class="container">
         <div class="cta-band reveal">
           <img src="assets/img/whales_logo.svg" alt="" width="64" height="64">
-          <h2 id="cta-title">Ready to try <span class="accent-text">Whales <span data-version>v2.6.2</span></span>?</h2>
+          <h2 id="cta-title">Ready to try <span class="accent-text">Whales <span data-version>v2.10.0</span></span>?</h2>
           <p>Free and source-available. Extract, run, load a model, connect your board.</p>
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" href="#downloads">

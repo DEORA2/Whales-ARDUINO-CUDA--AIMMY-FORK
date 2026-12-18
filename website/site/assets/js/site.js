@@ -308,6 +308,7 @@ function formatDate(iso) {
 
 // Short highlights for known versions (from the README); other releases show their GitHub title.
 const HIGHLIGHTS = {
+  "v2.10.0": "Three columns with every feature on the tab it belongs to, your own crosshair that the model never sees, and game profiles that load a config and model when you switch games.",
   "v2.9.0": "A new Sensitivity scale: around 0.70 the aim locks on, from 0.90 it trails like a person (re-adjust yours after updating). Smoother on target, and steadier tracking in long sessions when the frame rate drops.",
   "v2.8.1": "Pose and OBB models whose metadata was stripped load correctly: their keypoints and rotation angle are no longer read as hundreds of extra classes.",
   "v2.8.0": "A phone remote: your phone shows live status and switches aim assist, the model and configs, and moves Quick tune. YOLO26 loads in every export mode, and OBB models aim at the box around the rotated one.",
