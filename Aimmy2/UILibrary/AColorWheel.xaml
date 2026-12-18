@@ -278,7 +278,8 @@
                     VerticalAlignment="Top"
                     HorizontalAlignment="Right"
                     Visibility="{Binding ShowArrow, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    Click="ArrowButton_Click" Margin="0,-37,132,0"/>
+                    ToolTip="Switch between the colour wheel and a background picture"
+                    Click="ArrowButton_Click" Margin="0,-37,4,0"/>
             <Border x:Name="DragDropView" 
                             Background="#0EFFFFFF"
                             CornerRadius="0"

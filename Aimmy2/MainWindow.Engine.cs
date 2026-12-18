@@ -13,7 +13,7 @@ using LogLevel = Other.LogManager.LogLevel;
 namespace Whales2
 {
     /// <summary>
-    /// The Models page's "Graphics card" and "Engine" rows, and the Engine chip's tooltip with the GPU readout. The card
+    /// The Performance page's "Graphics card" and "Engine" rows, and the Engine chip's tooltip with the GPU readout. The card
     /// and the engine are this PC's choices (EngineSettings, not part of configs); changing one reloads the model.
     /// </summary>
     public partial class MainWindow
@@ -199,7 +199,7 @@ namespace Whales2
             }
         }
 
-        /// <summary>The Models page row that opens the TensorRT screen.</summary>
+        /// <summary>The Performance page row that opens the TensorRT screen.</summary>
         private Whales2.UILibrary.APButton BuildTensorRtSetupRow()
         {
             _trtSetupButton = new Whales2.UILibrary.APButton("Set up TensorRT");

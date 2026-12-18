@@ -31,10 +31,10 @@ namespace Whales2
         private const string CurrentSettingsName = "My settings";
         private const int MaxConfigNameLength = 60;
 
-        /// <summary>Settings → Create config share code, and Home → Config codes.</summary>
+        /// <summary>Models → Configs → Create config share code, and Home → Config codes.</summary>
         internal void OpenShareConfig() => RenderCreateCode(null);
 
-        /// <summary>Settings → Use a config code.</summary>
+        /// <summary>Models → Configs → Use a config code.</summary>
         internal void OpenUseConfigCode() => RenderUseCode(ClipboardCode());
 
         #region Create a code
@@ -171,7 +171,7 @@ namespace Whales2
             var ui = ShareUi;
             ui.SetBadge("✓", BadgeMode.Done);
             ui.Title = "Your config share code";
-            ui.Text = $"Anyone with Whales can get \"{name}\" with this code: Settings → Use a config code.";
+            ui.Text = $"Anyone with Whales can get \"{name}\" with this code: Models → Use a config code.";
             ui.SetExtra(new TextBox
             {
                 Text = code, IsReadOnly = true, FontSize = 34, Padding = new Thickness(10, 8, 10, 8),
@@ -332,7 +332,7 @@ namespace Whales2
             ui.SetBadge("✓", BadgeMode.Done);
             ui.Title = "Config loaded";
             ui.Text = $"Saved as {fileName} in bin\\configs and loaded. You can load it again any time from the Models page " +
-                      "(Local Configs). Your mouse device, board, COM port, capture method and display didn't change.";
+                      "(Library, Configs tab). Your mouse device, board, COM port, capture method and display didn't change.";
             ui.SetExtra(null);
             ui.SetNote($"{clean.Kept} setting{(clean.Kept == 1 ? "" : "s")} set." + LeftOutText(clean), null);
             ui.SetButtons(("Close", true, CloseShareConfig));

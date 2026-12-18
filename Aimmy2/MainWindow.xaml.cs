@@ -85,8 +85,56 @@ namespace Whales2
         public MainWindow()
         {
             InitializeComponent();
+            FitToScreen();
             var randomizer = new WindowRandomizer();
             randomizer.Randomize();
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out ScreenPoint point);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(ScreenPoint point, uint flags);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        private struct ScreenPoint { public int X, Y; }
+        private struct ScreenRect { public int Left, Top, Right, Bottom; }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public ScreenRect Monitor, Work;
+            public uint Flags;
+        }
+
+        /// <summary>
+        /// The window opens at its full size (room for three columns) only where the screen has room for it: on the
+        /// monitor under the mouse (where Windows opens it), centred in that monitor's work area.
+        /// </summary>
+        private void FitToScreen()
+        {
+            Rect area = SystemParameters.WorkArea;
+            if (GetCursorPos(out var cursor))
+            {
+                var info = new MonitorInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfo>() };
+                IntPtr monitor = MonitorFromPoint(cursor, 2 /* MONITOR_DEFAULTTONEAREST */);
+                if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+                {
+                    double scaleX = WinAPICaller.scalingFactorX > 0 ? WinAPICaller.scalingFactorX : 1;
+                    double scaleY = WinAPICaller.scalingFactorY > 0 ? WinAPICaller.scalingFactorY : 1;
+                    area = new Rect(info.Work.Left / scaleX, info.Work.Top / scaleY,
+                        (info.Work.Right - info.Work.Left) / scaleX, (info.Work.Bottom - info.Work.Top) / scaleY);
+                }
+            }
+            if (area.Width <= 0 || area.Height <= 0) return;
+            Width = Math.Max(MinWidth, Math.Min(Width, area.Width - 32));
+            Height = Math.Max(MinHeight, Math.Min(Height, area.Height - 32));
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = area.Left + Math.Max(0, (area.Width - Width) / 2);
+            Top = area.Top + Math.Max(0, (area.Height - Height) / 2);
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -243,6 +291,8 @@ namespace Whales2
 
             // Initialize DisplayManager FIRST before anything else that depends on display info
             DisplayManager.Initialize();
+            // The Device page's display list was built before the displays were known (it showed "No displays detected")
+            uiManager.DisplaySelector?.RefreshDisplays();
             // The scan square is capped to the display: now that it's known, cap the FOV sliders with its real size
             if (_pagesBuilt) ApplyScanSize();
 
@@ -400,6 +450,8 @@ namespace Whales2
             if (Dictionary.toggleState["UI TopMost"]) Toggle_Action("UI TopMost");
             if (Dictionary.toggleState["StreamGuard"]) Toggle_Action("StreamGuard");
             if (Dictionary.toggleState["Phone Remote"]) Toggle_Action("Phone Remote");
+            if (Dictionary.toggleState["Custom Crosshair"]) Toggle_Action("Custom Crosshair");
+            if (Dictionary.toggleState["Game Profiles"]) Toggle_Action("Game Profiles");
             // The saved smoothing switch and amount were previously only applied after touching them
             MouseManager.IsEMASmoothingEnabled = Dictionary.toggleState["EMA Smoothening"];
             if (Dictionary.sliderSettings.TryGetValue("EMA Smoothening", out var ema))
@@ -617,11 +669,13 @@ namespace Whales2
             if (_fileManager?.IsValueCreated == true)
                 fileManager.InQuittingState = true;
 
-            // First, so no phone command lands while Whales shuts down
+            // First, so no phone command or game switch lands while Whales shuts down
             StopPhoneRemote();
+            StopGameProfiles();
             DisableAllFeatures();
             CloseWindows();
             HotkeyIndicator.CloseIndicator();
+            CloseCrosshair();
             DisposePages();
 
             // Release any held button and close the HID boards
@@ -798,6 +852,15 @@ namespace Whales2
                 case "Phone Remote":
                     ApplyPhoneRemoteToggle();
                     break;
+
+                case "Custom Crosshair":
+                case "Crosshair Hide While Aiming":
+                    ApplyCrosshairToggle();
+                    break;
+
+                case "Game Profiles":
+                    ApplyGameProfilesToggle();
+                    break;
             }
         }
 
@@ -864,6 +927,9 @@ namespace Whales2
 
         private void HandleKeybindPressed(string bindingId)
         {
+            if (bindingId is "Aim Keybind" or "Second Aim Keybind")
+                UpdateCrosshairForAimKey();
+
             // The zone editor uses Delete and the mouse buttons, which are also default hotkeys
             if (Whales2.AILogic.ExclusionZones.EditorOpen) return;
 
@@ -877,6 +943,9 @@ namespace Whales2
 
         private void HandleKeybindReleased(string bindingId)
         {
+            if (bindingId is "Aim Keybind" or "Second Aim Keybind")
+                UpdateCrosshairForAimKey();
+
             if (bindingId == "Dynamic FOV Keybind")
                 ApplyDynamicFOV(false);
         }
@@ -896,7 +965,7 @@ namespace Whales2
                 AnnounceHotkey("Model", System.IO.Path.GetFileNameWithoutExtension(model), ThemeManager.ThemeColor, HotkeyTone.Neutral);
         }
 
-        /// <summary>The in-game label and tone for a hotkey, as set under Settings → Hotkeys. False when the label is off.</summary>
+        /// <summary>The in-game label and tone for a hotkey, as set under Settings → Hotkey notices. False when the label is off.</summary>
         private static bool AnnounceHotkey(string label, string value, Color accent, HotkeyTone tone)
         {
             if (IsOn("Hotkey Sound"))

@@ -40,7 +40,7 @@ namespace Whales2
         internal Task CheckForUpdatesAsync(bool quiet) => StartCheckAsync(isSwitch: false, quiet);
 
         /// <summary>
-        /// Settings → Switch build (and the DirectML Engine screen): installs the other build (CUDA or DirectML) of the
+        /// Performance → Switch build (and the DirectML Engine screen): installs the other build (CUDA or DirectML) of the
         /// latest release in place of this one, in the same window as updates.
         /// </summary>
         internal Task SwitchBuildAsync() => StartCheckAsync(isSwitch: true, quiet: false);

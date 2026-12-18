@@ -187,7 +187,7 @@
                                 BorderThickness="4"
                                 Margin="0,0,16,0" />
                     </Border>
-                    <Label Content="Can this model be found in the &quot;Downloadable Models&quot; Menu?"
+                    <Label Content="Can this model be found in the Library's &quot;Get models&quot; tab?"
                            HorizontalAlignment="Left"
                            Margin="41,82,0,0"
                            VerticalAlignment="Top"
