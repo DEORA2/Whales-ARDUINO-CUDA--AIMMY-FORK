@@ -14,7 +14,7 @@ using LogLevel = Other.LogManager.LogLevel;
 namespace Whales2
 {
     /// <summary>
-    /// Models page → Benchmark models: times every model on every engine this build has (ModelBenchmark), with the live
+    /// Performance → Benchmark models: times every model on every engine this build has (ModelBenchmark), with the live
     /// model stopped while it runs and loaded again after, then shows the results with the fastest combination marked.
     /// </summary>
     public partial class MainWindow

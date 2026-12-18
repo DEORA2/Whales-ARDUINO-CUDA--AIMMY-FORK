@@ -477,7 +477,7 @@ namespace Whales2.AILogic
                 catch (Exception ex)
                 {
                     LastCudaError = ex.Message;
-                    Log(LogLevel.Warning, $"CUDA failed, falling back to CPU (CUDA 12 / cuDNN 9 missing? Click the Engine chip or Settings → Check CUDA and cuDNN to set them up): {ex.Message}", true, 6000);
+                    Log(LogLevel.Warning, $"CUDA failed, falling back to CPU (CUDA 12 / cuDNN 9 missing? Click the Engine chip or Performance → Check CUDA and cuDNN to set them up): {ex.Message}", true, 6000);
                 }
             }
             if (provider == "CPU") options.AppendExecutionProvider_CPU();
@@ -522,7 +522,7 @@ namespace Whales2.AILogic
             var trt = Whales2.Other.TensorRtSetup.Check();
             if (!trt.Ready)
             {
-                EngineNote = "TensorRT isn't set up, so CUDA runs the model. Set it up on the Models page.";
+                EngineNote = "TensorRT isn't set up, so CUDA runs the model. Set it up on the Performance page.";
                 Log(LogLevel.Warning, $"{EngineNote} ({trt.Problem})", true, 6000);
                 return null;
             }

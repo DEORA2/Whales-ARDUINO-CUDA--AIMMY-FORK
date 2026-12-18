@@ -99,6 +99,8 @@ namespace Whales2
         {
             LoadExclusionZonesFromSettings();
             LoadCustomPathFromSettings();
+            // Also called before the pages are built: these must cope with no controls yet
+            RefreshCrosshairFromSettings();
         }
     }
 }

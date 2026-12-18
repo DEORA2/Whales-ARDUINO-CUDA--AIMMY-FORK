@@ -8,9 +8,9 @@
         theme:ThemeBehavior.AutoRegister="True"
         mc:Ignorable="d"
         Title="WOIRBGOWIBGW"
-        Height="820"
+        Height="880"
         MinHeight="640"
-        Width="1220"
+        Width="1500"
         MinWidth="1040"
         WindowStyle="None"
         ResizeMode="CanResize"
@@ -190,12 +190,17 @@
                             Background="Transparent"
                             MouseLeftButtonDown="DragArea_MouseLeftButtonDown">
                         <Grid Margin="24,0,14,0">
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="PageTitle" Style="{StaticResource UI.PageTitle}" Text="Home" />
-                                <TextBlock x:Name="PageSubtitle" Style="{StaticResource UI.Small}" FontSize="12.5" Margin="0,2,0,0" Text="Status and quick setup" />
+                            <!-- Title on the left, chips on the right: a long subtitle is cut short instead of running under the chips -->
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock x:Name="PageTitle" Style="{StaticResource UI.PageTitle}" Text="Home" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="PageSubtitle" Style="{StaticResource UI.Small}" FontSize="12.5" Margin="0,2,0,0" Text="Status and quick setup" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
 
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <!-- An update downloaded for later (MainWindow.UpdateLater.cs) -->
                                 <Border x:Name="UpdateChip"
                                         Style="{StaticResource UI.Chip}"

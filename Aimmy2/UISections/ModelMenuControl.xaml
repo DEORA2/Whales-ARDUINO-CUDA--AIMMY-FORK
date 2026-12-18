@@ -17,7 +17,7 @@
                 <TabItem Style="{StaticResource ModelsTabItem}"
                          Height="33">
                     <TabItem.Header>
-                        <TextBlock Text="Local Models"
+                        <TextBlock Text="Models"
                                    FontSize="11"
                                    Foreground="White"
                                    FontFamily="{StaticResource UIFont}" />
@@ -93,10 +93,9 @@
                     </Grid>
                 </TabItem>
                 <TabItem Style="{StaticResource ModelsTabItem}"
-                         Height="33"
-                         Width="90">
+                         Height="33">
                     <TabItem.Header>
-                        <TextBlock Text="Local Configs"
+                        <TextBlock Text="Configs"
                                    FontSize="11"
                                    Foreground="White"
                                    FontFamily="{StaticResource UIFont}" />
@@ -172,10 +171,9 @@
                 </TabItem>
                 <TabItem x:Name="AimmyModelsTab"
                          Style="{StaticResource ModelsTabItem}"
-                         Height="33"
-                         Width="100">
+                         Height="33">
                     <TabItem.Header>
-                        <TextBlock Text="Aimmy Models"
+                        <TextBlock Text="Get models"
                                    FontSize="11"
                                    Foreground="White"
                                    FontFamily="{StaticResource UIFont}"
@@ -215,10 +213,9 @@
                 </TabItem>
                 <TabItem x:Name="AimmyConfigsTab"
                          Style="{StaticResource ModelsTabItem}"
-                         Height="33"
-                         Width="100">
+                         Height="33">
                     <TabItem.Header>
-                        <TextBlock Text="Aimmy Configs"
+                        <TextBlock Text="Get configs"
                                    FontSize="11"
                                    Foreground="White"
                                    FontFamily="{StaticResource UIFont}"

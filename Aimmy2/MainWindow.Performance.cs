@@ -63,6 +63,10 @@ namespace Whales2
             AddTile(tiles, 6, "Temperature", out _perfTemp, out _perfTempSub, "");
             root.Children.Add(tiles);
 
+            // Graphs across two columns; the engine that runs the model, and the benchmark, beside them
+            var columns = MakeColumns(out var wide, out _, out var side, firstSpansTwo: true);
+            root.Children.Add(columns);
+
             var speed = new CardBuilder(this, "Detection speed",
                 "Frames the model checked while aiming. Home's live view isn't counted, and longer pauses (not aiming, a still screen) leave a gap");
 
@@ -92,13 +96,28 @@ namespace Whales2
             // One crosshair across both graphs: same insets, anchor and scale, so they line up to the pixel
             fpsChart.HoverChanged += time => timeChart.ShowLinkedHover(time);
             timeChart.HoverChanged += time => fpsChart.ShowLinkedHover(time);
-            root.Children.Add(speed.Root);
+            wide.Children.Add(speed.Root);
 
             var note = MakeSmall("FPS can't go above your monitor's refresh rate: the model only checks new screen frames. " +
                                  "Model time is how long the engine takes for one frame. Dashed lines mark model loads and engine changes. " +
                                  "Point at a graph for exact values.", 11.5);
             note.Margin = new Thickness(6, 0, 6, 14);
-            root.Children.Add(note);
+            wide.Children.Add(note);
+
+            var engine = new CardBuilder(this, "Engine", "The graphics card and engine that run the model on this PC")
+                .AddElement(BuildGraphicsCardRow())
+                .AddElement(BuildEngineRow(), when: () => !AppInfo.IsDirectML)
+                .AddElement(BuildTensorRtSetupRow(), when: () => !AppInfo.IsDirectML, simpleKey: "Set up TensorRT")
+                .AddToggle("Set Up CUDA On Start", "Set up CUDA on start",
+                    "Finds NVIDIA's CUDA 12 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing",
+                    when: () => !AppInfo.IsDirectML)
+                .AddAction("Check CUDA and cuDNN", "See where they are, or set them up for your GPU", OpenCudaSetup, when: () => !AppInfo.IsDirectML)
+                .AddAction("Switch build", AppInfo.IsDirectML
+                        ? "You have the DirectML build. Install the CUDA build (NVIDIA cards) of the latest release instead"
+                        : "You have the CUDA build. Install the DirectML build (any DirectX 12 card, no CUDA needed) of the latest release instead",
+                    () => _ = SwitchBuildAsync());
+            side.Children.Add(engine.Root);
+            side.Children.Add(BuildBenchmarkCard());
 
             _perfTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromSeconds(PerfTickSeconds) };
             _perfTimer.Tick += (_, _) => PerformanceTick();

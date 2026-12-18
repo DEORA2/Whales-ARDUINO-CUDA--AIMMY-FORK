@@ -24,7 +24,8 @@ using Path = System.IO.Path;
 namespace Whales2
 {
     /// <summary>
-    /// Sidebar layout: builds the Home, Aim, Visuals, Models, Device and Settings pages in code.
+    /// Sidebar layout: builds the Home, Aim, Visuals, Models, Device, Performance and Settings pages in code, three card
+    /// columns each (see CardColumns).
     /// Every setting keeps its original Dictionary key, so saved settings and configs still load.
     /// </summary>
     public partial class MainWindow
@@ -39,12 +40,12 @@ namespace Whales2
         private static readonly Dictionary<string, string> PageSubtitles = new()
         {
             ["Home"] = "Status and quick setup",
-            ["Aim"] = "When and how the crosshair moves",
+            ["Aim"] = "When, where and how the crosshair moves",
             ["Visuals"] = "What gets drawn on your screen",
-            ["Models"] = "Detection models, configs and detection settings",
-            ["Device"] = "Mouse hardware and screen capture",
-            ["Performance"] = "Detection speed over time, and your graphics card",
-            ["Settings"] = "Hotkeys, appearance and app options",
+            ["Models"] = "Models, configs, game profiles and detection settings",
+            ["Device"] = "Mouse hardware, board setup and screen capture",
+            ["Performance"] = "Graphics card, engine and detection speed",
+            ["Settings"] = "Layout, appearance, notices and app options",
             ["Sketch builder"] = "Record your mouse, then generate a sketch for your Arduino",
             ["RP2350 setup"] = "In testing: build and flash pass-through firmware for an RP2350 board"
         };
@@ -54,10 +55,10 @@ namespace Whales2
             ["Home"] = "See what the model sees, then switch aim on",
             ["Aim"] = "Turn aim on, pick your aim key and how fast it moves",
             ["Visuals"] = "What Whales draws on your screen",
-            ["Models"] = "Pick the AI model that finds players",
+            ["Models"] = "Pick the AI model that finds players, and your configs",
             ["Device"] = "Connect the Arduino or RP2350 board that moves your mouse",
-            ["Performance"] = "How fast detection runs, and how busy your graphics card is",
-            ["Settings"] = "Keys, colour and app options",
+            ["Performance"] = "Your graphics card, the engine, and how fast detection runs",
+            ["Settings"] = "Layout, colour and app options",
             ["Sketch builder"] = "Make the Arduino sketch that moves your mouse",
             ["RP2350 setup"] = "In testing: put Whales firmware on your RP2350 board"
         };
@@ -70,12 +71,14 @@ namespace Whales2
             "Dynamic FOV", "Dynamic FOV Keybind", "Dynamic FOV Size", "Tracer Position",
             "Screen Capture Method", "StreamGuard", "Refresh displays",
             "Second Aim Keybind", "Model Switch Keybind",
-            "Exclusion Zones", "Reactive FOV Ring", "FOV Tracking Color", "FOV Locked Color"
+            "Exclusion Zones", "Reactive FOV Ring", "FOV Tracking Color", "FOV Locked Color",
+            "Crosshair Gap", "Crosshair Outline", "Crosshair Opacity"
         };
 
         // Two-column page bodies; the Simple layout stacks them into one column
-        private readonly List<(Grid Grid, StackPanel Left, StackPanel Right)> _columnGrids = new();
-        private readonly List<FrameworkElement> _pageBodies = new();
+        private readonly List<CardColumns> _cardColumns = new();
+        // Page bodies with the widest they may get in the Full layout (sub-pages keep their own cap)
+        private readonly List<(FrameworkElement Body, double FullMaxWidth)> _pageBodies = new();
         private const double SimpleLayoutWidth = 760;
 
         private string _currentPage = "";
@@ -231,10 +234,16 @@ namespace Whales2
             PageTitle.Text = name;
             PageSubtitle.Text = (SimpleLayout ? SimplePageSubtitles : PageSubtitles).GetValueOrDefault(name, "");
 
+            // A sub-page (sketch builder, RP2350 setup, what's new) has no sidebar item: clear the highlight, so clicking the
+            // page it came from works again
+            bool inSidebar = NavPanel.Children.OfType<RadioButton>().Any(nav => (string)nav.Tag == name);
             foreach (var nav in NavPanel.Children.OfType<RadioButton>())
             {
-                if ((string)nav.Tag == name && nav.IsChecked != true)
+                bool selected = (string)nav.Tag == name;
+                if (selected && nav.IsChecked != true)
                     nav.IsChecked = true;
+                else if (!inSidebar && nav.IsChecked == true)
+                    nav.IsChecked = false;
             }
 
             if (animate)
@@ -250,7 +259,9 @@ namespace Whales2
 
         private void CyclePage(int direction)
         {
-            var index = Array.IndexOf(PageOrder, _currentPage);
+            // A sub-page steps from the sidebar page it belongs to
+            var current = _currentPage is SketchPage or Rp2350Page ? "Device" : _currentPage == ChangelogPage ? "Settings" : _currentPage;
+            var index = Array.IndexOf(PageOrder, current);
             ShowPage(PageOrder[(index + direction + PageOrder.Length) % PageOrder.Length]);
         }
 
@@ -277,16 +288,11 @@ namespace Whales2
         {
             bool simple = SimpleLayout;
 
-            foreach (var (grid, left, right) in _columnGrids)
-            {
-                grid.ColumnDefinitions[1].Width = simple ? new GridLength(0) : new GridLength(16);
-                grid.ColumnDefinitions[2].Width = simple ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-                Grid.SetColumn(right, simple ? 0 : 2);
-                Grid.SetRow(right, simple ? 1 : 0);
-            }
+            foreach (var columns in _cardColumns)
+                columns.Update();
 
-            foreach (var body in _pageBodies)
-                body.MaxWidth = simple ? SimpleLayoutWidth : double.PositiveInfinity;
+            foreach (var (body, fullMaxWidth) in _pageBodies)
+                body.MaxWidth = simple ? Math.Min(SimpleLayoutWidth, fullMaxWidth) : fullMaxWidth;
 
             var chipVisibility = simple ? Visibility.Collapsed : Visibility.Visible;
             AdvancedChip.Visibility = chipVisibility;
@@ -353,7 +359,7 @@ namespace Whales2
         {
             // Page bodies are narrowed (and centred) in the Simple layout
             if (content is FrameworkElement body)
-                _pageBodies.Add(body);
+                _pageBodies.Add((body, body.MaxWidth));
 
             return new ScrollViewer
             {
@@ -365,22 +371,110 @@ namespace Whales2
             };
         }
 
-        private Grid MakeColumns(out StackPanel left, out StackPanel right)
+        /// <summary>Three card columns: add each card to the column it belongs in (see <see cref="CardColumns"/>).
+        /// <paramref name="firstSpansTwo"/>: the first column takes the width of two (for wide cards like graphs).</summary>
+        private Grid MakeColumns(out StackPanel first, out StackPanel second, out StackPanel third, bool firstSpansTwo = false)
         {
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var columns = new CardColumns(() => SimpleLayout, firstSpansTwo);
+            _cardColumns.Add(columns);
+            first = columns.First;
+            second = columns.Second;
+            third = columns.Third;
+            return columns.Root;
+        }
 
-            left = new StackPanel();
-            right = new StackPanel();
-            Grid.SetColumn(right, 2);
-            grid.Children.Add(left);
-            grid.Children.Add(right);
-            _columnGrids.Add((grid, left, right));
-            return grid;
+        /// <summary>
+        /// Cards in three columns. While the page is wide enough every card stays in the column the page put it in; on a
+        /// narrower window the third column's cards move under the first two, and the Simple layout (or a very narrow
+        /// window) shows one column: the first column's cards, then the second's, then the third's.
+        /// </summary>
+        private sealed class CardColumns
+        {
+            private const double MinColumnWidth = 300, Gap = 16;
+
+            public readonly Grid Root = new();
+            public readonly StackPanel First = new(), Second = new(), Third = new();
+            private readonly Func<bool> _simple;
+            private readonly bool _firstSpansTwo;
+            private List<UIElement>[]? _placed;   // the cards as the page placed them, taken on the first update
+            private int _shown;
+
+            /// <summary>How many columns are showing now (3, 2 or 1; 0 before the first update).</summary>
+            public int Shown => _shown;
+
+            /// <summary>Raised after the cards moved to a different number of columns.</summary>
+            public event Action? Reflowed;
+
+            public CardColumns(Func<bool> simple, bool firstSpansTwo)
+            {
+                _simple = simple;
+                _firstSpansTwo = firstSpansTwo;
+                for (int i = 0; i < 5; i++)
+                    Root.ColumnDefinitions.Add(new ColumnDefinition { Width = i % 2 == 1 ? new GridLength(Gap) : new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(Second, 2);
+                Grid.SetColumn(Third, 4);
+                Root.Children.Add(First);
+                Root.Children.Add(Second);
+                Root.Children.Add(Third);
+                Root.SizeChanged += (_, e) =>
+                {
+                    if (e.WidthChanged) Update();
+                };
+            }
+
+            /// <summary>How many columns fit. A page that hasn't been shown yet has no width and counts as wide.</summary>
+            private int Fit()
+            {
+                if (_simple()) return 1;
+                double width = Root.ActualWidth;
+                if (width <= 0 || width >= 3 * MinColumnWidth + 2 * Gap) return 3;
+                return width >= 2 * MinColumnWidth + Gap ? 2 : 1;
+            }
+
+            public void Update()
+            {
+                int count = Fit();
+                if (count == _shown) return;
+                var panels = new[] { First, Second, Third };
+                _placed ??= panels.Select(p => p.Children.Cast<UIElement>().ToList()).ToArray();
+                _shown = count;
+
+                foreach (var panel in panels)
+                    panel.Children.Clear();
+                var defs = Root.ColumnDefinitions;
+                defs[1].Width = new GridLength(count > 1 ? Gap : 0);
+                defs[2].Width = count > 1 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                defs[3].Width = new GridLength(count > 2 ? Gap : 0);
+                defs[4].Width = count > 2 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                Grid.SetColumnSpan(First, count == 3 && _firstSpansTwo ? 3 : 1);
+
+                if (count == 3)
+                {
+                    for (int i = 0; i < 3; i++)
+                        foreach (var card in _placed[i]) panels[i].Children.Add(card);
+                }
+                else if (count == 2)
+                {
+                    // The third column's cards go under whichever column is shorter so far (heights from the last
+                    // layout; a card that hasn't been laid out yet counts as average)
+                    static double Height(UIElement card) =>
+                        card.Visibility == Visibility.Collapsed ? 0 : card.RenderSize.Height > 0 ? card.RenderSize.Height : 200;
+                    double first = 0, second = 0;
+                    foreach (var card in _placed[0]) { First.Children.Add(card); first += Height(card); }
+                    foreach (var card in _placed[1]) { Second.Children.Add(card); second += Height(card); }
+                    foreach (var card in _placed[2])
+                    {
+                        if (first <= second) { First.Children.Add(card); first += Height(card); }
+                        else { Second.Children.Add(card); second += Height(card); }
+                    }
+                }
+                else
+                {
+                    foreach (var column in _placed)
+                        foreach (var card in column) First.Children.Add(card);
+                }
+                Reflowed?.Invoke();
+            }
         }
 
         private static readonly Thickness PageMargin = new(24, 20, 24, 8);
@@ -786,11 +880,11 @@ namespace Whales2
             AddTile(tiles, 4, "Mouse device", out _homeDevice, out _homeDeviceSub, "");
             root.Children.Add(HideInSimple(tiles));
 
-            var columns = MakeColumns(out var left, out var right);
+            var columns = MakeColumns(out var first, out var second, out var third);
 
             var live = new CardBuilder(this, "Live view", "What the model sees around your crosshair, and what it detects");
             live.AddElement(BuildLiveView());
-            left.Children.Add(live.Root);
+            first.Children.Add(live.Root);
 
             // Current profile
             var profile = new CardBuilder(this, "Current setup", "What is loaded right now");
@@ -802,22 +896,26 @@ namespace Whales2
             AddProfileLine(profileGrid, 0, "Config", out _homeConfig);
             AddProfileLine(profileGrid, 1, "Model", out _homeModel);
             profile.AddElement(profileGrid);
-            var profileButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 8, 14, 6) };
-            profileButtons.Children.Add(MakeButton("Save config", () => new ConfigSaver().ShowDialog(), primary: true));
-            var shareButton = MakeButton("Config codes", OpenShareConfig);
-            shareButton.Margin = new Thickness(8, 0, 0, 0);
-            profileButtons.Children.Add(shareButton);
-            var modelsButton = MakeButton("Change model or config", () => ShowPage("Models"));
-            modelsButton.Margin = new Thickness(8, 0, 0, 0);
-            profileButtons.Children.Add(modelsButton);
+            // Wraps onto a second line in a narrow column
+            var profileButtons = new WrapPanel { Margin = new Thickness(14, 8, 6, 0) };
+            foreach (var button in new[]
+                     {
+                         MakeButton("Save config", () => new ConfigSaver().ShowDialog(), primary: true),
+                         MakeButton("Config codes", OpenShareConfig),
+                         MakeButton("Change model or config", () => ShowPage("Models"))
+                     })
+            {
+                button.Margin = new Thickness(0, 0, 8, 8);
+                profileButtons.Children.Add(button);
+            }
             profile.AddElement(profileButtons);
 
             var tune = new CardBuilder(this, "Quick tune", "The settings people change most. Same values as on the other pages.");
-            tune.AddElement(MirrorSlider(uiManager.S_MouseSensitivity, "Sensitivity", "Lower is faster and snappier, higher is slower and smoother"));
+            tune.AddElement(MirrorSlider(uiManager.S_MouseSensitivity, "Sensitivity", "Lower is faster. Around 0.70 it locks on, from about 0.90 it trails behind like a person"));
             tune.AddElement(MirrorSlider(uiManager.S_FOVSize, "FOV size", "Area searched for targets around your crosshair"));
             tune.AddElement(MirrorSlider(uiManager.S_AIMinimumConfidence, "Minimum confidence", "How sure the model must be before it aims"));
-            right.Children.Add(tune.Root);
-            right.Children.Add(profile.Root);
+            second.Children.Add(tune.Root);
+            third.Children.Add(profile.Root);
 
             root.Children.Add(columns);
 
@@ -950,7 +1048,7 @@ namespace Whales2
 
         private FrameworkElement BuildAimPage()
         {
-            var columns = MakeColumns(out var left, out var right);
+            var columns = MakeColumns(out var first, out var second, out var third);
             Func<bool> advanced = () => ShowAdvanced;
 
             var activation = new CardBuilder(this, "Activation", "When aim assist is allowed to move your mouse")
@@ -988,8 +1086,36 @@ namespace Whales2
                     };
                 })
                 .AddKey("Aim Keybind", "Aim key", "Hold this to aim")
-                .AddKey("Second Aim Keybind", "Second aim key", "Another key that also aims", when: advanced);
-            left.Children.Add(activation.Root);
+                .AddKey("Second Aim Keybind", "Second aim key", "Another key that also aims")
+                .AddKey("Emergency Stop Keybind", "Aim assist toggle", "Turns aim assist on or off each time you press it");
+            first.Children.Add(activation.Root);
+
+            // Where targets are looked for (what's drawn of it is on Visuals → FOV ring)
+            Func<bool> dynamicFov = () => IsOn("Dynamic FOV");
+            var searchArea = new CardBuilder(this, "Search area", "The region around your crosshair that is searched for targets")
+                .AddSlider("FOV Size", "FOV size", "px", 1, 1, 10, 640,
+                    "Smaller is more precise, larger covers more of the screen", s =>
+                    {
+                        uiManager.S_FOVSize = s;
+                        s.Slider.ValueChanged += (_, _) =>
+                        {
+                            ActualFOV = s.Slider.Value;
+                            PropertyChanger.PostNewFOVSize(ActualFOV);
+                        };
+                    })
+                .AddToggle("Dynamic FOV", "Dynamic FOV", "Use a different size while holding a key, e.g. when scoped in",
+                    t => uiManager.T_DynamicFOV = t)
+                .AddKey("Dynamic FOV Keybind", "Dynamic FOV key", "Hold to switch to the size below", when: dynamicFov)
+                .AddSlider("Dynamic FOV Size", "Dynamic FOV size", "px", 1, 1, 10, 640, null, s =>
+                {
+                    uiManager.S_DynamicFOVSize = s;
+                    s.Slider.ValueChanged += (_, _) =>
+                    {
+                        if (Dictionary.toggleState["Dynamic FOV"])
+                            PropertyChanger.PostNewFOVSize(s.Slider.Value);
+                    };
+                }, when: dynamicFov);
+            first.Children.Add(searchArea.Root);
 
             var movement = new CardBuilder(this, "Movement", "How fast and smooth the crosshair moves")
                 .AddSlider("Mouse Sensitivity (+/-)", "Sensitivity", "", 0.01, 0.01, 0.01, 1,
@@ -1026,7 +1152,7 @@ namespace Whales2
                     })
                 .AddElement(BuildCustomPathEditor(), when: () => SelectedText(uiManager.D_MovementPath) == PathShapes.Custom)
                 .AddElement(BuildMovementPreview(), simpleKey: "Movement Preview");
-            left.Children.Add(movement.Root);
+            second.Children.Add(movement.Root);
 
             // Replay the movement preview whenever a setting it depends on changes
             foreach (var key in new[] { "Mouse Sensitivity (+/-)", "EMA Smoothening", "Mouse Jitter" })
@@ -1044,7 +1170,6 @@ namespace Whales2
                     t => uiManager.T_SprayMode = t, when: autoTrigger)
                 .AddSlider("Auto Trigger Delay", "Delay", "s", 0.01, 0.1, 0.01, 1,
                     "Wait this long after a target appears before firing", s => uiManager.S_AutoTriggerDelay = s, when: autoTrigger);
-            left.Children.Add(trigger.Root);
 
             var targeting = new CardBuilder(this, "Targeting", "Which target to pick and where to aim on it")
                 .AddDropdown("Detection Area Type", "Pick target", "Which detected target gets aimed at",
@@ -1090,7 +1215,7 @@ namespace Whales2
                 .AddSlider("X Offset (%)", "Horizontal offset", "%", 1, 1, 0, 100,
                     "Aim point as a percentage of the box width", s => uiManager.S_XOffsetPercent = s,
                     when: () => ShowAdvanced && IsOn("X Axis Percentage Adjustment"));
-            right.Children.Add(targeting.Root);
+            third.Children.Add(targeting.Root);
 
             Func<bool> predictions = () => IsOn("Predictions");
             Func<string, Func<bool>> method = name => () => IsOn("Predictions") && SelectedText(uiManager.D_PredictionMethod) == name;
@@ -1112,7 +1237,8 @@ namespace Whales2
                 .AddSlider("Shalloe Lead Multiplier", "Lead", "frames", 0.5, 0.5, 1, 10,
                     "How many frames ahead to aim. Too high overshoots", s => uiManager.S_ShalloeLeadMultiplier = s,
                     when: method("Shall0e's Prediction"));
-            right.Children.Add(prediction.Root);
+            third.Children.Add(prediction.Root);
+            third.Children.Add(trigger.Root);
 
             columns.Margin = PageMargin;
             return MakeScrollPage(columns);
@@ -1124,21 +1250,11 @@ namespace Whales2
 
         private FrameworkElement BuildVisualsPage()
         {
-            var columns = MakeColumns(out var left, out var right);
-            Func<bool> dynamicFov = () => IsOn("Dynamic FOV");
+            var columns = MakeColumns(out var first, out var second, out var third);
 
-            var fov = new CardBuilder(this, "FOV area", "The region around your crosshair that is searched for targets")
+            // What's drawn of the search area (its size is on Aim → Search area)
+            var fov = new CardBuilder(this, "FOV ring", "The search area drawn on your screen")
                 .AddToggle("FOV", "Show FOV", "Draw the search area on screen", t => uiManager.T_FOV = t)
-                .AddSlider("FOV Size", "FOV size", "px", 1, 1, 10, 640,
-                    "Smaller is more precise, larger covers more of the screen", s =>
-                    {
-                        uiManager.S_FOVSize = s;
-                        s.Slider.ValueChanged += (_, _) =>
-                        {
-                            ActualFOV = s.Slider.Value;
-                            PropertyChanger.PostNewFOVSize(ActualFOV);
-                        };
-                    })
                 .AddDropdown("FOV Style", "Shape", null, new[] { "Circle", "Rectangle" }, d =>
                 {
                     uiManager.D_FOVSTYLE = d;
@@ -1153,20 +1269,15 @@ namespace Whales2
                 .AddColor("FOV Tracking Color", "Tracking colour", "While a target is being followed", _ => { },
                     when: () => IsOn("Reactive FOV Ring"))
                 .AddColor("FOV Locked Color", "Locked colour", "While the crosshair is on the target", _ => { },
-                    when: () => IsOn("Reactive FOV Ring"))
-                .AddToggle("Dynamic FOV", "Dynamic FOV", "Use a different size while holding a key, e.g. when scoped in",
-                    t => uiManager.T_DynamicFOV = t)
-                .AddKey("Dynamic FOV Keybind", "Dynamic FOV key", "Hold to switch to the size below", when: dynamicFov)
-                .AddSlider("Dynamic FOV Size", "Dynamic FOV size", "px", 1, 1, 10, 640, null, s =>
-                {
-                    uiManager.S_DynamicFOVSize = s;
-                    s.Slider.ValueChanged += (_, _) =>
-                    {
-                        if (Dictionary.toggleState["Dynamic FOV"])
-                            PropertyChanger.PostNewFOVSize(s.Slider.Value);
-                    };
-                }, when: dynamicFov);
-            left.Children.Add(fov.Root);
+                    when: () => IsOn("Reactive FOV Ring"));
+            first.Children.Add(fov.Root);
+
+            var recordings = new CardBuilder(this, "Recordings and streams", "What screen recordings and streams can see")
+                .AddToggle("StreamGuard", "Hide from recordings", "Hide this window and the overlays from recordings and streams",
+                    t => uiManager.T_StreamGuard = t);
+            first.Children.Add(HideInSimple(recordings.Root));
+
+            second.Children.Add(BuildCrosshairCard());
 
             Func<bool> boxes = () => IsOn("Show Detected Player");
             Func<bool> boxesAdvanced = () => IsOn("Show Detected Player") && ShowAdvanced;
@@ -1225,8 +1336,8 @@ namespace Whales2
 
             var preview = new CardBuilder(this, "Preview", "Updates as you change the settings on this page")
                 .AddElement(BuildVisualPreview());
-            right.Children.Add(preview.Root);
-            right.Children.Add(overlay.Root);
+            third.Children.Add(preview.Root);
+            third.Children.Add(overlay.Root);
 
             // Redraw the preview whenever a visual setting changes (toggles redraw via RefreshConditionalRows)
             foreach (var key in new[] { "FOV Size", "Dynamic FOV Size", "AI Confidence Font Size", "Corner Radius", "Border Thickness", "Opacity" })
@@ -1389,7 +1500,8 @@ namespace Whales2
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             AddAt(canvas, label, boxX + boxW / 2 - label.DesiredSize.Width / 2, boxY - label.DesiredSize.Height - 2);
 
-            // Crosshair marks the screen centre
+            // Crosshair marks the screen centre: the custom one while it's on, otherwise a plain white one
+            if (DrawCustomCrosshairInPreview(canvas, cx, cy, onePixel)) return;
             double arm = 9 * onePixel, gap = 3 * onePixel, crossWidth = 1.5 * onePixel;
             canvas.Children.Add(new Line { X1 = cx - arm, Y1 = cy, X2 = cx - gap, Y2 = cy, Stroke = PreviewCrosshair, StrokeThickness = crossWidth });
             canvas.Children.Add(new Line { X1 = cx + gap, Y1 = cy, X2 = cx + arm, Y2 = cy, Stroke = PreviewCrosshair, StrokeThickness = crossWidth });
@@ -1434,10 +1546,7 @@ namespace Whales2
 
         private FrameworkElement BuildModelsPage()
         {
-            var grid = new Grid { Margin = new Thickness(24, 20, 24, 24) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(370) });
+            var columns = MakeColumns(out var first, out var second, out var third);
 
             // Library (existing model/config lists and store)
             var library = new DockPanel();
@@ -1451,15 +1560,17 @@ namespace Whales2
             });
             library.Children.Add(header);
             library.Children.Add(_modelMenu);
-            grid.Children.Add(new Border
+            // The lists need a fixed height: with three columns the card fills the visible page; in fewer columns other
+            // cards sit under it, so it keeps a fixed height that leaves them in reach (set below)
+            var libraryCard = new Border
             {
                 Style = Res<Style>("UI.Card"),
-                Margin = new Thickness(0),
                 Padding = new Thickness(12, 12, 12, 4),
+                Height = 600,
                 Child = library
-            });
+            };
+            first.Children.Add(libraryCard);
 
-            var side = new StackPanel();
             var detection = new CardBuilder(this, "Detection", "How the loaded model looks for targets")
                 .AddSlider("AI Minimum Confidence", "Minimum confidence", "%", 1, 1, 1, 100,
                     "Higher means fewer false hits but may miss targets", s =>
@@ -1483,29 +1594,49 @@ namespace Whales2
                         d.DropdownBox.SelectionChanged += ImageSize_SelectionChanged;
                     })
                 .AddDropdown("Scan Size", "Scan size",
-                    "The square around your crosshair the model looks at, resized to the model's own size. Smaller zooms in " +
-                    "(far targets look bigger), larger covers more of the screen (targets look smaller). Works with any model",
+                    "The square around your crosshair the model looks at. Smaller zooms in on far targets, larger covers more of the screen",
                     ScanSizes, d =>
                     {
                         uiManager.D_ScanSize = d;
                         d.DropdownBox.SelectionChanged += ScanSize_SelectionChanged;
-                    })
-                .AddElement(BuildGraphicsCardRow())
-                .AddElement(BuildEngineRow(), when: () => !AppInfo.IsDirectML)
-                .AddElement(BuildTensorRtSetupRow(), when: () => !AppInfo.IsDirectML, simpleKey: "Set up TensorRT");
-            side.Children.Add(detection.Root);
-            side.Children.Add(BuildBenchmarkCard());
+                    });
+            second.Children.Add(detection.Root);
 
             var switching = new CardBuilder(this, "Model switching", "Cycle through your models with a hotkey")
                 .AddToggle("Enable Model Switch Keybind", "Model switch key", "Press the key below to load the next model",
                     t => uiManager.T_EnableModelSwitchKeybind = t)
-                .AddKey("Model Switch Keybind", "Switch key", null, when: () => IsOn("Enable Model Switch Keybind"));
-            side.Children.Add(HideInSimple(switching.Root));
+                .AddKey("Model Switch Keybind", "Next model key", null, when: () => IsOn("Enable Model Switch Keybind"));
+            second.Children.Add(HideInSimple(switching.Root));
 
-            var sideScroll = MakeScrollPage(side);
-            Grid.SetColumn(sideScroll, 2);
-            grid.Children.Add(sideScroll);
-            return grid;
+            var training = new CardBuilder(this, "Training data", "Collect screenshots to train your own models")
+                .AddToggle("Collect Data While Playing", "Save training images", "Save screenshots of detections while you play",
+                    t => uiManager.T_CollectDataWhilePlaying = t)
+                .AddToggle("Auto Label Data", "Auto-label images", "Write the detection boxes next to each saved image",
+                    t => uiManager.T_AutoLabelData = t, when: () => IsOn("Collect Data While Playing"));
+            second.Children.Add(HideInSimple(training.Root));
+
+            var configs = new CardBuilder(this, "Configs", "Save your settings, or swap configs with a short code")
+                .AddAction("Save config", "Save your current settings as a config you can load later",
+                    () => new ConfigSaver().ShowDialog())
+                .AddAction("Create config share code", "Upload one of your configs and get a short code anyone with Whales can use",
+                    OpenShareConfig)
+                .AddAction("Use a config code", "Enter a code someone shared: Whales gets that config, saves it and loads it",
+                    OpenUseConfigCode);
+            third.Children.Add(configs.Root);
+            third.Children.Add(BuildGameProfilesCard());
+
+            columns.Margin = PageMargin;
+            var page = MakeScrollPage(columns);
+            var cardColumns = _cardColumns[^1];
+            void SizeLibrary() => libraryCard.Height = cardColumns.Shown == 3
+                ? Math.Max(460, page.ActualHeight - PageMargin.Top - PageMargin.Bottom - 16)
+                : 460;
+            page.SizeChanged += (_, e) =>
+            {
+                if (e.HeightChanged) SizeLibrary();
+            };
+            cardColumns.Reflowed += SizeLibrary;
+            return page;
         }
 
         private async void ImageSize_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1707,7 +1838,7 @@ namespace Whales2
 
         private FrameworkElement BuildDevicePage()
         {
-            var columns = MakeColumns(out var left, out var right);
+            var columns = MakeColumns(out var first, out var second, out var third);
 
             // Arduino: list of COM ports with Connect buttons (also available from the header PORT chip)
             var arduinoPanel = new StackPanel { Margin = new Thickness(14, 6, 14, 8) };
@@ -1784,12 +1915,15 @@ namespace Whales2
                 .AddElement(arduinoHidPanel, when: () => UsesRawHid)
                 .AddElement(hidPanel, when: () => UsesRp2350)
                 .AddAction("Send test move", "Nudges your cursor right and back to check the device works",
-                    () => _ = MouseManager.SendTestMoveAsync())
-                .AddAction("Make a sketch for your board", "Step by step: record your mouse, then generate and upload a COM or Raw HID sketch",
-                    () => ShowPage(SketchPage), when: () => !UsesAnyRp2350)
-                .AddAction("Set up an RP2350 board (in testing)", "Builds and flashes pass-through firmware for an RP2350 with a USB-A port, controlled over COM or Raw HID",
-                    () => ShowPage(Rp2350Page), when: () => UsesAnyRp2350);
-            left.Children.Add(output.Root);
+                    () => _ = MouseManager.SendTestMoveAsync());
+            first.Children.Add(output.Root);
+
+            var boards = new CardBuilder(this, "Board setup", "Put the firmware Whales needs on your board")
+                .AddAction("Make a sketch for your board", "Arduino with a USB Host Shield. Step by step: record your mouse, then generate and upload a COM or Raw HID sketch",
+                    () => ShowPage(SketchPage))
+                .AddAction("Set up an RP2350 board", "In testing. Builds and flashes pass-through firmware for an RP2350 with a USB-A port, controlled over COM or Raw HID",
+                    () => ShowPage(Rp2350Page));
+            second.Children.Add(boards.Root);
 
             // Screen capture
             uiManager.DisplaySelector = new ADisplaySelector();
@@ -1810,10 +1944,8 @@ namespace Whales2
                     }
                 })
                 .AddDropdown("Screen Capture Method", "Capture method", "DirectX is faster. GDI+ works on more systems",
-                    new[] { "DirectX", "GDI+" }, d => uiManager.D_ScreenCaptureMethod = d)
-                .AddToggle("StreamGuard", "Hide from recordings", "Hide this window and the overlays from recordings and streams",
-                    t => uiManager.T_StreamGuard = t);
-            right.Children.Add(capture.Root);
+                    new[] { "DirectX", "GDI+" }, d => uiManager.D_ScreenCaptureMethod = d);
+            third.Children.Add(capture.Root);
 
             UpdateHidStatus();
             columns.Margin = PageMargin;
@@ -1827,7 +1959,7 @@ namespace Whales2
                 _hidStatusText.Text = MouseManager.HidDevice != null
                     ? "RP2350 connected"
                     : "RP2350 not found. Plug it in, then press Reconnect. (This option is for the Logitech-ID RP2350 firmware; " +
-                      "with the firmware from \"Set up an RP2350 board (in testing)\", pick RP2350 (Raw HID), or Arduino for its COM build.)";
+                      "with the firmware from \"Set up an RP2350 board\", pick RP2350 (Raw HID), or Arduino for its COM build.)";
             }
 
             if (_arduinoHidStatusText != null)
@@ -1837,8 +1969,8 @@ namespace Whales2
                 _arduinoHidStatusText.Text = DeviceConnected
                     ? $"{(rp2350 ? "RP2350" : "Arduino")} (Raw HID) connected, firmware {hid!.FirmwareVersion}"
                     : rp2350
-                        ? "RP2350 not found. Flash its Raw HID firmware with \"Set up an RP2350 board\" below, plug it in, then press Reconnect."
-                        : "Leonardo not found. Upload a Raw HID sketch with \"Make a sketch for your board\" below, plug it in, then press Reconnect.";
+                        ? "RP2350 not found. Flash its Raw HID firmware with \"Set up an RP2350 board\" in Board setup, plug it in, then press Reconnect."
+                        : "Leonardo not found. Upload a Raw HID sketch with \"Make a sketch for your board\" in Board setup, plug it in, then press Reconnect.";
             }
         }
 
@@ -1917,33 +2049,22 @@ namespace Whales2
         private FrameworkElement BuildSettingsPage()
         {
             var root = new StackPanel { Margin = PageMargin };
-            var columns = MakeColumns(out var left, out var right);
+            var columns = MakeColumns(out var first, out var second, out var third);
 
             var layout = new CardBuilder(this, "Layout", "How much is shown on each page")
                 .AddToggle("Simple Layout", "Simple layout",
                     "Shows only the main options, in one column, with a quieter header. Switch off to see every option");
-            left.Children.Add(layout.Root);
+            first.Children.Add(layout.Root);
 
-            var hotkeys = new CardBuilder(this, "Hotkeys", "Click a key, then press the new key or mouse button")
-                .AddKey("Aim Keybind", "Aim", "Hold to aim")
-                .AddKey("Second Aim Keybind", "Second aim", "Another key that also aims")
-                .AddKey("Emergency Stop Keybind", "Aim assist toggle", "Turns aim assist on or off each time you press it")
-                .AddKey("Dynamic FOV Keybind", "Dynamic FOV", "Hold to use the dynamic FOV size")
-                .AddKey("Model Switch Keybind", "Next model", "Loads the next model when model switching is on")
+            // The keys themselves are on the pages they belong to (aim keys on Aim, Dynamic FOV on Aim, next model on Models)
+            var hotkeys = new CardBuilder(this, "Hotkey notices", "What you see and hear when you press a hotkey in a game")
                 .AddToggle("Show Hotkey Notice", "Show on screen",
-                    "The aim assist toggle and next model keys show a small label at the top of the screen. The model never sees it")
+                    "The aim assist toggle and next model keys, and game profiles, show a small label at the top of the screen. The model never sees it")
                 .AddToggle("Hotkey Sound", "Play a sound",
                     "A rising tone when aim assist turns on, a falling one when it turns off, two blips for the next model. Works in exclusive fullscreen too");
-            left.Children.Add(hotkeys.Root);
+            first.Children.Add(hotkeys.Root);
 
-            left.Children.Add(BuildPhoneRemoteCard().Root);
-
-            var training = new CardBuilder(this, "Training data", "Collect screenshots to train your own models")
-                .AddToggle("Collect Data While Playing", "Save training images", "Save screenshots of detections while you play",
-                    t => uiManager.T_CollectDataWhilePlaying = t)
-                .AddToggle("Auto Label Data", "Auto-label images", "Write the detection boxes next to each saved image",
-                    t => uiManager.T_AutoLabelData = t, when: () => IsOn("Collect Data While Playing"));
-            left.Children.Add(HideInSimple(training.Root));
+            first.Children.Add(BuildPhoneRemoteCard().Root);
 
             // Theme colour wheel (existing control)
             uiManager.ThemeColorWheel = new AColorWheel { Margin = new Thickness(8, 0, 8, 4) };
@@ -1951,32 +2072,18 @@ namespace Whales2
                 arrowButton.Visibility = Visibility.Visible;
             var appearance = new CardBuilder(this, "Appearance", "Accent colour used across the app")
                 .AddElement(uiManager.ThemeColorWheel);
-            right.Children.Add(appearance.Root);
+            second.Children.Add(appearance.Root);
 
             var app = new CardBuilder(this, "App", "Window and troubleshooting options")
                 .AddToggle("UI TopMost", "Keep window on top", "Stay above other windows",
                     t => uiManager.T_UITopMost = t)
                 .AddToggle("Check For Updates On Start", "Check for updates on start",
                     "Look for a new version on GitHub each time Whales opens. You're asked before anything is downloaded")
-                .AddToggle("Set Up CUDA On Start", "Set up CUDA on start",
-                    "Finds NVIDIA's CUDA 12 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing",
-                    when: () => !AppInfo.IsDirectML)
-                .AddAction("Check CUDA and cuDNN", "See where they are, or set them up for your GPU", OpenCudaSetup, when: () => !AppInfo.IsDirectML)
-                .AddAction("Switch build", AppInfo.IsDirectML
-                        ? "You have the DirectML build. Install the CUDA build (NVIDIA cards) of the latest release instead"
-                        : "You have the CUDA build. Install the DirectML build (any DirectX 12 card, no CUDA needed) of the latest release instead",
-                    () => _ = SwitchBuildAsync())
-                .AddAction("Save config", "Save your current settings as a config you can load later",
-                    () => new ConfigSaver().ShowDialog())
-                .AddAction("Create config share code", "Upload one of your configs and get a short code anyone with Whales can use",
-                    OpenShareConfig)
-                .AddAction("Use a config code", "Enter a code someone shared: Whales gets that config, saves it and loads it",
-                    OpenUseConfigCode)
                 .AddAction("Changelog", "Every release of Whales and what changed in it", () => ShowChangelog())
                 .AddAction("Report a bug", "Opens a new GitHub issue with your Whales version and PC details filled in", OpenBugReport)
                 .AddToggle("Debug Mode", "Debug mode", "Log extra details for troubleshooting",
                     t => uiManager.T_DebugMode = t, when: () => ShowAdvanced);
-            right.Children.Add(app.Root);
+            third.Children.Add(app.Root);
 
             root.Children.Add(columns);
 

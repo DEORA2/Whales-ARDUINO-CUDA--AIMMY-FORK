@@ -26,7 +26,7 @@ namespace Whales2
         private bool _trtCopying;
         private CancellationTokenSource? _trtCts;
 
-        /// <summary>Models page → Set up TensorRT, the Engine dropdown, and the button on the "CUDA is set up" screen.</summary>
+        /// <summary>Performance → Set up TensorRT, the Engine dropdown, and the button on the "CUDA is set up" screen.</summary>
         internal void OpenTensorRtSetup()
         {
             if (AppInfo.IsDirectML)
@@ -146,7 +146,7 @@ namespace Whales2
             Trt.Title = "TensorRT is set up";
             bool inUse = EngineSettings.UseTensorRt;
             Trt.Text = $"TensorRT {check.VersionText} is ready" + (check.OwnCopy ? " in Whales' own folder." : ", found on your PATH.") +
-                       (inUse ? " It's the chosen engine." : " Pick it as the Engine on the Models page, or switch to it here.") +
+                       (inUse ? " It's the chosen engine." : " Pick it as the Engine on the Performance page, or switch to it here.") +
                        "\n\nThe first time a model loads with TensorRT it's optimized for your card, which takes a few minutes. After that it loads quickly.";
             Trt.SetExtra(null);
             Trt.ClearRows();
@@ -264,7 +264,7 @@ namespace Whales2
             Trt.SetBadge("0%", TrtBadge.Progress);
             Trt.Title = "Setting up TensorRT";
             Trt.Text = $"Downloading NVIDIA's TensorRT {package.ShortVersion} runtime from Whales' GitHub and checking every file. " +
-                       "You can keep using Whales: hide this and it carries on. The TensorRT row on the Models page brings it back.";
+                       "You can keep using Whales: hide this and it carries on. The TensorRT row on the Performance page brings it back.";
             Trt.SetExtra(null);
             Trt.ClearRows();
             AddTrtDownloadRows(TensorRtDownloader.Missing(plan.Files).Sum(f => f.AssetSize));
@@ -485,7 +485,7 @@ namespace Whales2
             Trt.Title = "TensorRT is set up";
             bool inUse = EngineSettings.UseTensorRt;
             Trt.Text = $"TensorRT {check.VersionText} is ready. " +
-                       (inUse ? "It's the chosen engine, so it's used the next time the model loads." : "Pick it as the Engine on the Models page, or switch to it now.") +
+                       (inUse ? "It's the chosen engine, so it's used the next time the model loads." : "Pick it as the Engine on the Performance page, or switch to it now.") +
                        "\n\nThe first time a model loads with TensorRT it's optimized for your card, which takes a few minutes. After that it loads quickly.";
             Trt.SetBar(1);
             Trt.Footer = "";

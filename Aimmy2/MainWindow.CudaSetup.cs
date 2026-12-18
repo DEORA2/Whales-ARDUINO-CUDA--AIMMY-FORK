@@ -78,7 +78,7 @@ namespace Whales2
             }
         }
 
-        /// <summary>Settings → Check CUDA and cuDNN, and a click on the Engine chip.</summary>
+        /// <summary>Performance → Check CUDA and cuDNN, and a click on the Engine chip.</summary>
         internal void OpenCudaSetup()
         {
             if (AppInfo.IsDirectML)
@@ -130,7 +130,7 @@ namespace Whales2
                          : provider == "CPU" ? "DirectML couldn't start on this PC, so the model is running on the CPU. The log says why; updating your graphics driver often helps."
                          : "Load a model on the Models page and it runs on your graphics card.");
             ClearCudaRows();
-            SetCudaNote("Want the CUDA build instead (NVIDIA cards only)? Switch to it here or in Settings → Switch build.", null);
+            SetCudaNote("Want the CUDA build instead (NVIDIA cards only)? Switch to it here or in Performance → Switch build.", null);
             SetCudaBar(null);
             Cuda.Footer = $"Whales v{AppInfo.Version}, DirectML build";
             SetCudaButtons(("Switch to CUDA", false, () => { CloseCudaOverlay(); _ = SwitchBuildAsync(); }), ("Close", true, CloseCudaOverlay));
@@ -168,7 +168,7 @@ namespace Whales2
                 {
                     TurnOffCudaOnStart();
                     CloseCudaOverlay();
-                    new NoticeBar("Turn \"Set up CUDA on start\" back on in Settings any time.", 4000).Show();
+                    new NoticeBar("Turn \"Set up CUDA on start\" on again any time on the Performance page.", 4000).Show();
                 }));
         }
 
@@ -332,7 +332,7 @@ namespace Whales2
             Cuda.Show();
             SetCudaBadge("0%", CudaBadge.Progress);
             Cuda.Title = "Setting up CUDA";
-            Cuda.Text = "Downloading NVIDIA's CUDA 12 and cuDNN 9 files. You can keep using Whales: hide this and it carries on. The Engine chip shows how far it is; it or Settings → Check CUDA and cuDNN brings this back.";
+            Cuda.Text = "Downloading NVIDIA's CUDA 12 and cuDNN 9 files. You can keep using Whales: hide this and it carries on. The Engine chip shows how far it is; it or Performance → Check CUDA and cuDNN brings this back.";
             ClearCudaRows();
             foreach (var p in packages) AddCudaRow(p.Key, p.Label, CudaSetup.Mb(p.Size), RowState.Waiting);
             AddCudaRow("path", "Add to your PATH", "", RowState.Waiting);

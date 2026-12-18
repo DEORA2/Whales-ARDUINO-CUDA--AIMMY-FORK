@@ -43,7 +43,13 @@ namespace Whales2.Class
             // Strings, so they travel with configs: zones as "x,y,w,h;..." (0..1 of the display),
             // the Custom movement path as "x1,y1,x2,y2,bow,random side"
             { "Exclusion Zones", "" },
-            { "Custom Path", "0.25,0.1,0.25,1,0.12,0" }
+            { "Custom Path", "0.25,0.1,0.25,1,0.12,0" },
+            // Custom crosshair (Visuals): sizes in screen pixels, opacity in %
+            { "Crosshair Size", 10 },
+            { "Crosshair Thickness", 2 },
+            { "Crosshair Gap", 4 },
+            { "Crosshair Outline", 1 },
+            { "Crosshair Opacity", 100 }
         };
 
         // Make sure the Settings Name is the EXACT Same as the Toggle Name or I will smack you :joeangy:
@@ -94,7 +100,12 @@ namespace Whales2.Class
             { "Show Hotkey Notice", true },
             { "Hotkey Sound", false },
             // Settings → Phone remote: a page on the home network (off: nothing listens)
-            { "Phone Remote", false }
+            { "Phone Remote", false },
+            // Visuals → Crosshair: Whales' own crosshair, kept out of the model's capture
+            { "Custom Crosshair", false },
+            { "Crosshair Hide While Aiming", true },
+            // Models → Game profiles: load a config and model when a listed game comes to the front
+            { "Game Profiles", false }
         };
 
         public static Dictionary<string, dynamic> minimizeState = new()
@@ -132,7 +143,8 @@ namespace Whales2.Class
             // The square captured around the crosshair, resized to the model's size ("Same as the model" or 160-1024)
             { "Scan Size", "Same as the model" },
             { "Target Class", "Best Confidence" },
-            { "FOV Style", "Circle" }
+            { "FOV Style", "Circle" },
+            { "Crosshair Style", "Cross" }
         };
 
         public static Dictionary<string, dynamic> colorState = new()
@@ -141,7 +153,8 @@ namespace Whales2.Class
             { "Detected Player Color", "#FF00FFFF"},
             { "Theme Color", "#FFD7264B" },
             { "FOV Tracking Color", "#FFFFB03B" },
-            { "FOV Locked Color", "#FF3DDC84" }
+            { "FOV Locked Color", "#FF3DDC84" },
+            { "Crosshair Color", "#FF3DDC84" }
         };
 
         public static Dictionary<string, dynamic> filelocationState = new()

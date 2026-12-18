@@ -96,8 +96,10 @@ namespace Whales2
 
             _changelogList = new StackPanel();
             root.Children.Add(_changelogList);
-            root.MaxWidth = SimpleLayout ? SimpleLayoutWidth : double.PositiveInfinity;
-            return MakeScrollPage(root);
+            // Registered with no cap (its Full-layout width), then narrowed if it opens in the Simple layout
+            var page = MakeScrollPage(root);
+            if (SimpleLayout) root.MaxWidth = SimpleLayoutWidth;
+            return page;
         }
 
         /// <summary>The release list, from the saved copy while it's fresh; one request at a time for the page and "What's new".</summary>

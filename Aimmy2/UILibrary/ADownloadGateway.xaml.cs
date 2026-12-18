@@ -65,8 +65,8 @@ namespace Whales2.UILibrary
                 {
                     case DownloadStatus.Done:
                         LogManager.Log(LogManager.LogLevel.Info, kind == DownloadKind.Config
-                            ? $"Downloaded {_file.Name}. Find it under Local Configs; it doesn't change your device settings."
-                            : $"Downloaded {_file.Name}. Find it under Local Models.", true);
+                            ? $"Downloaded {_file.Name}. Find it in the Library's Configs tab; it doesn't change your device settings."
+                            : $"Downloaded {_file.Name}. Find it in the Library's Models tab.", true);
                         RemoveFromParent();
                         break;
                     case DownloadStatus.AlreadyThere:
