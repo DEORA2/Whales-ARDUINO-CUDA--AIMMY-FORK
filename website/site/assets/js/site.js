@@ -1,6 +1,6 @@
-// ?v= changes whenever config.js gains settings site.js needs (Cloudflare lets browsers keep JS for 4 hours)
+// ?v= changes whenever config.js or gpu.js changes (Cloudflare lets browsers keep JS for 4 hours)
 import { SITE } from "./config.js?v=267";
-import { recommendBuild, recommendationText } from "./gpu.js?v=267";
+import { recommendBuild, recommendationText } from "./gpu.js?v=2101";
 
 document.documentElement.classList.add("js");
 
@@ -308,6 +308,7 @@ function formatDate(iso) {
 
 // Short highlights for known versions (from the README); other releases show their GitHub title.
 const HIGHLIGHTS = {
+  "v2.10.1": "An audio radar that shows where gunfire and footsteps in the game's sound come from, the CUDA build on CUDA 13 with every common layer on the graphics card, capture on the GPU, and no more silent fallback to the CPU.",
   "v2.10.0": "Three columns with every feature on the tab it belongs to, your own crosshair that the model never sees, and game profiles that load a config and model when you switch games.",
   "v2.9.0": "A new Sensitivity scale: around 0.70 the aim locks on, from 0.90 it trails like a person (re-adjust yours after updating). Smoother on target, and steadier tracking in long sessions when the frame rate drops.",
   "v2.8.1": "Pose and OBB models whose metadata was stripped load correctly: their keypoints and rotation angle are no longer read as hundreds of extra classes.",
@@ -366,7 +367,9 @@ function fillHero() {
     const link = document.createElement("a");
     link.href = "#downloads";
     link.textContent = "CUDA build";
-    alt.replaceChildren("NVIDIA card? Get the ", link, ".");
+    // An NVIDIA card the CUDA build can't run is sent to DirectML too: the CUDA build is only for newer ones
+    const question = recommended.reason === "old-nvidia" ? "NVIDIA GTX 16, RTX 20 or newer card? Get the " : "NVIDIA card? Get the ";
+    alt.replaceChildren(question, link, ".");
   }
 }
 

@@ -27,48 +27,40 @@ export function gpuName(renderer) {
 const GEFORCE_NUMBER = /\b(?:GeForce\s*(?:(?:GTX|GTS|GT|GS|Go|G)\s*)?|(?:GTX|GTS|GT)\s*)(\d{3,4})(?!\d)(?:\s*(MX|M|A)(?![a-z]))?/i;
 
 /**
- * Whether CUDA 12 runs on this NVIDIA card: "ok" (Maxwell and newer), "old" (Kepler, Fermi and older, which CUDA 12
- * dropped), or "unsure" when the name doesn't say (the same name was sold with an old and a newer chip, or there
- * is no model number). Desktop Maxwell starts at the GTX 745/750 and the GTX 900s; mobile Maxwell at the 830M, and
- * the 910M, 920M and 870M/880M are still Kepler. Quadro K620/K1200/K2200 (and K620M/K2200M) are Maxwell.
+ * Whether the CUDA build (ONNX Runtime 1.32 on CUDA 13) runs on this NVIDIA card. It has code for compute capability
+ * 7.5, 8.x and 12.x only (the app's CudaDevices.RunsCudaBuild): Turing and newer, so the GTX 16 and RTX 20, 30, 40
+ * and 50 series and the workstation cards of those generations. "ok" for those; "old" for the cards it has no code
+ * for: Maxwell, Pascal and older (GTX 900 and 10 series, GT 1030, MX 110 to 350, Quadro K, M and P), Volta (TITAN V,
+ * Quadro GV100, Tesla V100) and the compute 9 to 11 data-centre cards (H100, H200, B200); "unsure" when the name
+ * doesn't say which generation it is (no model number).
  */
 function nvidiaSupport(name) {
-  if (/\bRTX\b/i.test(name)) return "ok";
-  if (/\bTITAN\b/i.test(name)) return /\bGTX\s*TITAN\b(?!\s*X)/i.test(name) ? "old" : "ok";
-  if (/\bMX\s*\d{3}\b/i.test(name)) return "ok";
+  if (/\bRTX\b/i.test(name)) return "ok"; // RTX 20 to 50, TITAN RTX, Quadro RTX, RTX A and Ada workstation cards
+  if (/\bTITAN\b/i.test(name)) return "old"; // GTX TITAN to TITAN Xp (Kepler to Pascal) and TITAN V (Volta)
+  const mx = /\bMX\s*(\d{3})\b/i.exec(name);
+  if (mx) return Number(mx[1]) >= 400 ? "ok" : "old"; // MX 450, 550 and 570 are Turing and Ampere; MX 110 to 350 older
 
-  const quadroK = /\bQuadro\s*K(\d{3,4})(M?)\b/i.exec(name);
-  if (quadroK) {
-    const maxwell = quadroK[2] ? ["620", "2200"] : ["620", "1200", "2200"];
-    return maxwell.includes(quadroK[1]) ? "ok" : "old";
-  }
-  if (/\bQuadro\s*(FX\b|\d)/i.test(name)) return "old";
-  const nvs = /\bNVS\s*(\d{3,4})/i.exec(name);
-  if (nvs) return nvs[1] === "810" ? "ok" : "old";
-  if (/\bTesla\s*([KCS]\d|M\d{4})/i.test(name) || /\bGRID\s*K\d/i.test(name) || /\bION\b/i.test(name)) return "old";
-  if (/\b(Quadro|Tesla|GRID)\b/i.test(name)) return "ok";
+  // Quadro K, M and P (Kepler, Maxwell, Pascal), GP100 and GV100, Fermi's Quadro 600 to 6000 and the FX cards
+  if (/\bQuadro\s*(K|M|P|GP|GV|FX\b|\d)/i.test(name)) return "old";
+  if (/\bNVS\s*\d{3,4}/i.test(name)) return "old"; // Fermi to Maxwell (NVS 810)
+  if (/\bTesla\s*[KCSMPV]\d/i.test(name) || /\bGRID\s*[KM]\d/i.test(name) || /\bION\b/i.test(name)) return "old";
+  if (/\bG?[HB]\d{2,3}\b/i.test(name)) return "old"; // H100, H200, GH200, B200: compute 9 to 11, no code in this build
+  if (/\bT\d{1,4}\b/i.test(name)) return "ok"; // Turing: T400 to T1200, Quadro T1000/T2000, Tesla T4
+  if (/\b(Quadro|Tesla|GRID)\b/i.test(name)) return "unsure";
 
   const geforce = GEFORCE_NUMBER.exec(name);
-  if (!geforce) return /GeForce|\bGTX?\b|\bGTS\b/i.test(name) ? "unsure" : "ok";
+  if (!geforce) return /GeForce|\bGTX?\b|\bGTS\b/i.test(name) ? "unsure" : "ok"; // A2 to A100, L4, L40: Ampere, Ada
   const number = Number(geforce[1]);
-  const mobile = (geforce[2] || "").toUpperCase();
   if (number >= 6000) return "old"; // GeForce 6, 7, 8 and 9 series (9800 GT, 8600M GT)
-  if (number >= 1000) return "ok"; // GT 1030, GTX 1050 to 1660
-  if (number < 700) return "old"; // GeForce 200 to 600, desktop and mobile
-  if (number < 800) return !mobile && (number === 745 || number === 750) ? "ok" : "old";
-  if (number < 900) {
-    if (!mobile) return "unsure";
-    if (number <= 825) return "old";
-    if (number <= 850) return "ok";
-    return number === 860 ? "unsure" : "old"; // the GTX 860M came with Kepler or Maxwell chips
-  }
-  return (number === 910 || number === 920) && mobile && mobile !== "MX" ? "old" : "ok";
+  if (number >= 1600) return "ok"; // GTX 1630, 1650 and 1660 (Turing)
+  return "old"; // GeForce 200 to 900, GT 1030 and GTX 1050 to 1080 Ti, desktop and mobile (Pascal and older)
 }
 
 /**
  * build: "cuda", "directml" or null (no recommendation). confident: false for integrated GPUs, which may sit next to
- * an NVIDIA card the browser doesn't use, and for NVIDIA cards too old for CUDA 12. An NVIDIA card whose name
- * doesn't tell its generation gets no recommendation rather than a wrong one.
+ * an NVIDIA card the browser doesn't use. An NVIDIA card the CUDA build can't run (older than the GTX 16 and RTX 20
+ * series) gets a firm DirectML recommendation; one whose name doesn't tell its generation gets no recommendation
+ * rather than a wrong one.
  */
 export function classifyGpu(renderer, vendor = "", platform = "") {
   const none = (reason) => ({ build: null, confident: false, gpu: "", reason });
@@ -85,7 +77,8 @@ export function classifyGpu(renderer, vendor = "", platform = "") {
 
   if (/nvidia|geforce|quadro|tesla|titan|\bRTX\b|\bGTX\b/i.test(all)) {
     const support = nvidiaSupport(gpu);
-    if (support === "old") return { build: "directml", confident: false, gpu, reason: "old-nvidia" };
+    // The CUDA build has no code for these cards at all, so DirectML is a firm recommendation
+    if (support === "old") return { build: "directml", confident: true, gpu, reason: "old-nvidia" };
     if (support === "unsure") return { build: null, confident: false, gpu, reason: "nvidia-unsure" };
     return { build: "cuda", confident: true, gpu, reason: "nvidia" };
   }
@@ -106,14 +99,14 @@ export function recommendationText(reco) {
   if (!reco || !reco.build) return "";
   switch (reco.reason) {
     case "nvidia":
-      return `Your graphics card: ${reco.gpu}. Take the CUDA build.`;
+      return `Your graphics card: ${reco.gpu}. Take the CUDA build (it needs NVIDIA driver 580 or newer).`;
     case "amd":
     case "intel-arc":
       return `Your graphics card: ${reco.gpu}. Take the DirectML build: the CUDA build only runs on NVIDIA cards.`;
     case "old-nvidia":
-      return `Your graphics card: ${reco.gpu}. CUDA 12 doesn't support cards this old, so try the DirectML build.`;
+      return `Your graphics card: ${reco.gpu}. The CUDA build runs on GTX 16 and RTX 20 series cards and newer, not on this one, so take the DirectML build.`;
     default:
-      return `Your browser is drawing with ${reco.gpu}, which runs the DirectML build. If this PC also has an NVIDIA card, take the CUDA build.`;
+      return `Your browser is drawing with ${reco.gpu}, which runs the DirectML build. If this PC also has an NVIDIA GTX 16, RTX 20 or newer card, take the CUDA build.`;
   }
 }
 
