@@ -39,7 +39,7 @@
 
   <!--
     Which ONNX Runtime the app runs the model with. Every release ships both builds.
-      CUDA (default): NVIDIA GPUs, CUDA 12 + cuDNN 9 (Whales can set them up), CUDA graphs.
+      CUDA (default): NVIDIA GPUs, CUDA 13 + cuDNN 9 (Whales can set them up), CUDA graphs.
       DirectML: any DirectX 12 GPU (NVIDIA, AMD, Intel), nothing extra to install.
     dotnet build Aimmy2\Aimmy2.csproj -c Debug -p:Platform=x64 -p:WhalesBuild=DirectML -o C:\temp\whales-directml
     Without -o a DirectML build goes to bin\x64\Debug-DirectML, never into the CUDA build's folder.
@@ -52,7 +52,7 @@
     <OutputPath>bin\$(Platform)\$(Configuration)-DirectML\</OutputPath>
   </PropertyGroup>
   <ItemGroup Condition="'$(WhalesBuild)' == 'CUDA'">
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.23.2" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.32.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(WhalesBuild)' == 'DirectML'">
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.23.0" />

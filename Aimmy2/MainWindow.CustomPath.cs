@@ -101,6 +101,7 @@ namespace Whales2
             LoadCustomPathFromSettings();
             // Also called before the pages are built: these must cope with no controls yet
             RefreshCrosshairFromSettings();
+            RefreshRadarFromSettings();
         }
     }
 }

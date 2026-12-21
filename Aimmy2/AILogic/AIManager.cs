@@ -108,6 +108,8 @@ namespace Whales2.AILogic
         private readonly object _inferenceLock = new();
         private bool _disposed;
         private string _modelName = "";
+        /// <summary>The file this load's sessions open (an opset copy, see <see cref="OnnxOpset"/>), and why.</summary>
+        private OnnxOpset.SessionModel? _sessionModel;
 
 #if !WHALES_DIRECTML
         // TensorRT for a model with no saved engine yet: CUDA runs the model while a background thread builds the engine,
@@ -184,6 +186,56 @@ namespace Whales2.AILogic
         /// <summary>Why the model isn't on the chosen engine (e.g. TensorRT fell back to CUDA); null when it is.</summary>
         public static string? EngineNote { get; private set; }
 
+        /// <summary>CUDA build running the last model on the CPU: why, in plain words (null when it's on the GPU).</summary>
+        public static string? CpuFallbackReason { get; private set; }
+
+        /// <summary>What kind of problem put the model on the CPU, so the right fix can be offered.</summary>
+        public static CpuFallbackKind CpuFallback { get; private set; }
+
+        /// <summary>The model runs on CUDA, but some of its layers run on the CPU every frame (and CUDA graphs can't be used).</summary>
+        public static bool PartlyOnCpu { get; private set; }
+
+        /// <summary>What <see cref="PartlyOnCpu"/> means for the user (kept apart from <see cref="EngineNote"/>, which TensorRT rewrites).</summary>
+        public static string? PartlyOnCpuNote { get; private set; }
+
+        /// <summary>The last CUDA load got as far as loading the CUDA provider (its DLLs were fine), whatever happened after.</summary>
+        public static bool CudaProviderLoaded { get; private set; }
+
+        /// <summary>
+        /// ONNX Runtime's CUDA provider tried to load cuDNN in this run and couldn't. It tries only once per run and
+        /// remembers the failure, so CUDA can't use cuDNN until Whales restarts, even after it's set up.
+        /// </summary>
+        public static bool CudnnFailedThisRun { get; private set; }
+
+        /// <summary>"the CUDA 12 build" for a cuDNN folder of another CUDA version's build.</summary>
+        internal static string CudnnBuildName(string dir) =>
+            Whales2.Other.CudaBuildOfDll.Cudnn(dir) is int major ? $"the CUDA {major} build" : "a build for another CUDA version";
+
+        /// <summary>The cuDNN folder in use when ONNX Runtime couldn't load cuDNN, and when (null: unknown).</summary>
+        public static string? CudnnFailedFolder { get; private set; }
+        public static DateTime CudnnFailedAtUtc { get; private set; }
+
+        /// <summary>
+        /// The cuDNN Whales would use now differs from the one ONNX Runtime failed to load earlier in this run (another
+        /// folder, or its files were written since): only then does a restart pick up something new.
+        /// </summary>
+        public static bool CudnnChangedSinceFailure(Whales2.Other.CudaCheck now)
+        {
+            if (!CudnnFailedThisRun || !now.Found.TryGetValue("cudnn64_9.dll", out var path)) return false;
+            string? dir = System.IO.Path.GetDirectoryName(path);
+            if (dir == null) return false;
+            if (CudnnFailedFolder == null || !string.Equals(dir, CudnnFailedFolder, StringComparison.OrdinalIgnoreCase)) return true;
+            try
+            {
+                return System.IO.Directory.EnumerateFiles(dir, "cudnn*64_9.dll")
+                    .Any(f => System.IO.File.GetLastWriteTimeUtc(f) > CudnnFailedAtUtc);
+            }
+            catch { return false; }
+        }
+
+        /// <summary>How often the live view on Home checks a frame at most (it is paced on purpose).</summary>
+        public static double LiveViewTargetFps => 1000.0 / LivePreviewIntervalMs;
+
         /// <summary>What a load in progress is busy with when it takes long (building a TensorRT engine); null otherwise.</summary>
         public static string? LoadStage { get; private set; }
 
@@ -192,41 +244,61 @@ namespace Whales2.AILogic
         // CUDA device the session runs on (stays 0 in the DirectML build)
         private int _cudaDevice = 0;
         private long _lastInferenceTicks;
-        private int _fpsFrames;
-        private long _fpsWindowStart = Stopwatch.GetTimestamp();
-        private long _lastFrameTimestamp;
-        private double _fps;
 
         /// <summary>True once the model session started and the inference loop is running.</summary>
         public bool IsRunning => _isAiLoopRunning;
 
-        /// <summary>Inference frames per second over the last second; 0 when the loop is idle.</summary>
-        public double CurrentFps =>
-            Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastFrameTimestamp)).TotalSeconds > 1.5 ? 0 : _fps;
+        /// <summary>
+        /// Detection frames per second (aiming, tracking, the overlay, auto trigger) over the last second; 0 when idle.
+        /// The live view's own runs don't count: it checks a frame every 66 ms on purpose, which read as "15 FPS".
+        /// </summary>
+        public double CurrentFps => _detectionRate.Current;
 
-        private void CountFrame()
+        /// <summary>How often the live view on Home checks a frame (about 15 a second by design); 0 when it isn't running.</summary>
+        public double CurrentLiveViewFps => _liveViewRate.Current;
+
+        private readonly RateMeter _detectionRate = new(), _liveViewRate = new();
+
+        /// <summary>Frames per second over windows of half a second, written by the AI thread and read by the UI.</summary>
+        private sealed class RateMeter
         {
-            long now = Stopwatch.GetTimestamp();
-            long last = Interlocked.Exchange(ref _lastFrameTimestamp, now);
+            private int _frames;
+            private long _windowStart = Stopwatch.GetTimestamp();
+            private long _lastFrame;
+            private double _rate;
 
-            // After a break in detection (not aiming, live view paused, or a still screen) start a fresh window.
-            // Otherwise the first rate after the break is divided by the whole idle time and reads ~0.
-            if (last == 0 || Stopwatch.GetElapsedTime(last, now).TotalSeconds > 0.5)
-            {
-                _fps = 0;
-                _fpsFrames = 0;
-                _fpsWindowStart = now;
-                return;
-            }
+            public double Current => Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastFrame)).TotalSeconds > 1.5 ? 0 : _rate;
 
-            _fpsFrames++;
-            double elapsed = Stopwatch.GetElapsedTime(_fpsWindowStart, now).TotalSeconds;
-            if (elapsed >= 0.5)
+            public void Count()
             {
-                _fps = _fpsFrames / elapsed;
-                _fpsFrames = 0;
-                _fpsWindowStart = now;
+                long now = Stopwatch.GetTimestamp();
+                long last = Interlocked.Exchange(ref _lastFrame, now);
+
+                // After a break (not aiming, live view paused, or a still screen) start a fresh window. Otherwise the
+                // first rate after the break is divided by the whole idle time and reads ~0.
+                if (last == 0 || Stopwatch.GetElapsedTime(last, now).TotalSeconds > 0.5)
+                {
+                    _rate = 0;
+                    _frames = 0;
+                    _windowStart = now;
+                    return;
+                }
+
+                _frames++;
+                double elapsed = Stopwatch.GetElapsedTime(_windowStart, now).TotalSeconds;
+                if (elapsed >= 0.5)
+                {
+                    _rate = _frames / elapsed;
+                    _frames = 0;
+                    _windowStart = now;
+                }
             }
+        }
+
+        private void CountFrame(bool previewOnly)
+        {
+            if (previewOnly) _liveViewRate.Count();
+            else _detectionRate.Count();
         }
 
         private int detectedX { get; set; }
@@ -379,6 +451,7 @@ namespace Whales2.AILogic
         {
             using (Benchmark("ModelInitialization"))
             {
+                // LoadModelAsync reports its own failures, and already falls back to the CPU when the GPU can't run the model
                 try
                 {
                     await LoadModelAsync(modelPath);
@@ -386,15 +459,6 @@ namespace Whales2.AILogic
                 catch (Exception ex)
                 {
                     Log(LogLevel.Error, $"Error starting the model: {ex.Message}", true);
-
-                    try
-                    {
-                        await LoadModelAsync(modelPath);
-                    }
-                    catch (Exception e)
-                    {
-                        Log(LogLevel.Error, $"Error starting the model via CPU: {e.Message}, you won't be able to aim assist at all.", true);
-                    }
                 }
 
                 FileManager.CurrentlyLoadingModel = false;
@@ -409,33 +473,77 @@ namespace Whales2.AILogic
         private InferenceSession CreateSession(string modelPath, HashSet<string> available, out string provider)
         {
 #if WHALES_DIRECTML
-            using var options = SessionFactory.CreateSessionOptions();
             provider = "CPU";
             // DirectML build: the chosen (or high-performance) graphics card through DirectX 12, CPU as last resort.
             if (available.Contains("DmlExecutionProvider"))
             {
+                using var dmlOptions = SessionFactory.CreateSessionOptions();
+                bool appended = false;
                 try
                 {
                     var adapter = DirectMLAdapter.Pick(Whales2.Other.EngineSettings.GpuKey);
-                    options.AppendExecutionProvider_DML(adapter.DeviceId);
+                    dmlOptions.AppendExecutionProvider_DML(adapter.DeviceId);
                     DirectMLAdapterName = adapter.Name;
                     GpuName = adapter.Name;
                     ActiveGpu = adapter.Adapter is { } info ? GpuTarget.From(info) : null;
                     Log(LogLevel.Info, $"DirectML on {adapter.Name} (device {adapter.DeviceId})");
-                    provider = "DirectML";
+                    appended = true;
                 }
                 catch (Exception ex)
                 {
                     Log(LogLevel.Warning, $"DirectML failed, falling back to CPU: {ex.Message}", true, 6000);
                 }
+                if (appended)
+                {
+                    SessionFactory.SetCpuThreads(dmlOptions, onCpu: false);
+                    var session = new InferenceSession(modelPath, dmlOptions);
+                    provider = "DirectML";
+                    return session;
+                }
             }
-            if (provider == "CPU") options.AppendExecutionProvider_CPU();
-            SessionFactory.SetCpuThreads(options, onCpu: provider == "CPU");
-            return new InferenceSession(modelPath, options);
+            // The CPU runs the model itself: CPU-tuned options (memory pool, spinning inside a run)
+            using var cpuSessionOptions = SessionFactory.CreateSessionOptions(onCpu: true);
+            cpuSessionOptions.AppendExecutionProvider_CPU();
+            SessionFactory.SetCpuThreads(cpuSessionOptions, onCpu: true);
+            return new InferenceSession(modelPath, cpuSessionOptions);
 #else
             var (ordinal, device) = CudaDevices.Resolve(Whales2.Other.EngineSettings.GpuKey);
-            _cudaDevice = ordinal;
             bool cuda = available.Contains("CUDAExecutionProvider");
+            // A card this CUDA build has no code for fails inside ONNX Runtime (at load, or on every frame), even though
+            // CUDA itself starts. With no card chosen, take a supported one if the PC has one; else run on the CPU and say why.
+            if (cuda && CudaDevices.TooOldForCuda(device) is { } tooOld)
+            {
+                var supported = CudaDevices.FirstSupported();
+                if (supported != null && string.IsNullOrEmpty(Whales2.Other.EngineSettings.GpuKey))
+                {
+                    Log(LogLevel.Info, $"{tooOld} Using {supported.Name} instead.");
+                    (ordinal, device) = (supported.Ordinal, supported);
+                }
+                else
+                {
+                    cuda = false;
+                    LastCudaError = supported != null
+                        ? $"{tooOld} {supported.Name} in this PC is supported: pick it as the graphics card on the Performance page."
+                        : tooOld;
+                    Log(LogLevel.Warning, LastCudaError);
+                }
+            }
+            _cudaDevice = ordinal;
+
+            // ONNX Runtime loads cuDNN when a layer first needs it, tries only once per run and remembers a failure: never
+            // let it try while Whales hasn't found a CUDA 13 cuDNN (which it preloads), or setting CUDA up later in this
+            // run couldn't take effect without a restart
+            if (cuda)
+            {
+                Whales2.Other.CudaCheck? setup = null;
+                try { setup = Whales2.Other.CudaSetup.Check(); } catch { }
+                if (setup != null && setup.Missing.Any(d => Whales2.Other.CudaSetup.CudnnDlls.Contains(d, StringComparer.OrdinalIgnoreCase)))
+                {
+                    cuda = false;
+                    LastCudaError = "cuDNN 9 for CUDA 13 isn't set up on this PC.";
+                    Log(LogLevel.Warning, $"CUDA wasn't tried: {LastCudaError}");
+                }
+            }
 
             if (cuda && Whales2.Other.EngineSettings.UseTensorRt)
             {
@@ -464,41 +572,147 @@ namespace Whales2.AILogic
                 }
             }
 
-            using var options = SessionFactory.CreateSessionOptions();
-            provider = "CPU";
-            // CUDA (needs the NVIDIA CUDA 12 + cuDNN 9 runtime on PATH), CPU as last resort.
+            // CUDA (needs the NVIDIA CUDA 13 + cuDNN 9 runtime), then the CPU. MainWindow tells the user when it's the
+            // CPU (about 30 times slower) and offers the fix, so these logs carry ONNX Runtime's full text only.
             if (cuda)
             {
+                SessionOptions? cudaOptions = SessionFactory.CreateSessionOptions();
                 try
                 {
-                    SessionFactory.AppendCuda(options, ordinal);
-                    provider = "CUDA";
+                    SessionFactory.AppendCuda(cudaOptions, ordinal);
+                    CudaProviderLoaded = true;
                 }
                 catch (Exception ex)
                 {
+                    // The provider couldn't load: a CUDA / cuDNN DLL is missing or the wrong version, or no GPU
+                    cudaOptions.Dispose();
+                    cudaOptions = null;
                     LastCudaError = ex.Message;
-                    Log(LogLevel.Warning, $"CUDA failed, falling back to CPU (CUDA 12 / cuDNN 9 missing? Click the Engine chip or Performance → Check CUDA and cuDNN to set them up): {ex.Message}", true, 6000);
+                    SafeLog(LogLevel.Warning, $"CUDA couldn't be used, so the CPU runs the model: {ex.Message}");
                 }
-            }
-            if (provider == "CPU") options.AppendExecutionProvider_CPU();
-            SessionFactory.SetCpuThreads(options, onCpu: provider == "CPU");
-            try
-            {
-                var session = new InferenceSession(modelPath, options);
-                if (provider == "CUDA")
+
+                if (cudaOptions != null)
                 {
-                    UseGpu(device);
-                    Log(LogLevel.Info, $"CUDA on {device?.Name ?? "the default GPU"} (device {ordinal})");
+                    InferenceSession? session = null;
+                    using (cudaOptions)
+                    {
+                        SessionFactory.SetCpuThreads(cudaOptions, onCpu: false);
+                        try
+                        {
+                            session = new InferenceSession(modelPath, cudaOptions);
+                            // One run now: a card ONNX Runtime has no code for, or a cuDNN that only fails once a layer
+                            // runs, would otherwise load fine and then fail on every frame
+                            ProbeRun(session);
+                        }
+                        catch (Exception ex)
+                        {
+                            // CUDA loaded but couldn't run this model (card, driver, graphics memory): the CPU still can,
+                            // instead of leaving no model at all
+                            session?.Dispose();
+                            session = null;
+                            LastCudaError = ex.Message;
+                            // ONNX Runtime 1.32 loads cuDNN only when a layer first needs it: a missing or wrong cuDNN shows
+                            // up here, not when the provider loads. That's a files problem, so the CUDA setup can fix it.
+                            if (EngineErrorText.CudnnUnavailable(ex.Message))
+                            {
+                                CudaProviderLoaded = false;
+                                CudnnFailedThisRun = true;
+                                CudnnFailedAtUtc = DateTime.UtcNow;
+                                try
+                                {
+                                    CudnnFailedFolder = Whales2.Other.CudaSetup.Check().Found.TryGetValue("cudnn64_9.dll", out var cudnn)
+                                        ? System.IO.Path.GetDirectoryName(cudnn) : null;
+                                }
+                                catch { CudnnFailedFolder = null; }
+                            }
+                            SafeLog(LogLevel.Warning, $"CUDA couldn't start the model, so the CPU runs it: {ex.Message}");
+                        }
+                    }
+                    if (session != null)
+                    {
+                        provider = "CUDA";
+                        UseGpu(device);
+                        SafeLog(LogLevel.Info, $"CUDA on {device?.Name ?? "the default GPU"} (device {ordinal})");
+                        return session;
+                    }
                 }
-                return session;
             }
-            catch (Exception ex) when (provider == "CUDA")
-            {
-                LastCudaError = ex.Message;
-                throw;
-            }
+
+            // Notes about TensorRT handing over to CUDA don't apply any more: neither runs this model
+            EngineNote = null;
+            _tensorRtPlan = null;
+            provider = "CPU";
+            using var cpuOptions = SessionFactory.CreateSessionOptions(onCpu: true);
+            cpuOptions.AppendExecutionProvider_CPU();
+            SessionFactory.SetCpuThreads(cpuOptions, onCpu: true);
+            return new InferenceSession(modelPath, cpuOptions);
 #endif
         }
+
+#if !WHALES_DIRECTML
+        /// <summary>Logging must never decide the engine: a log write that fails (debug.txt busy) is ignored here.</summary>
+        private static void SafeLog(LogLevel level, string message)
+        {
+            try { Log(level, message); } catch { }
+        }
+
+        /// <summary>
+        /// Runs the model once on zeros (float inputs only; other input types are left to the first frame). Throws what
+        /// ONNX Runtime throws, e.g. "no kernel image is available" on a card the provider has no code for.
+        /// </summary>
+        private void ProbeRun(InferenceSession session)
+        {
+            string name = session.InputNames[0];
+            var meta = session.InputMetadata[name];
+            if (meta.ElementType != typeof(float)) return;
+            int[] dims = meta.Dimensions.ToArray();
+            if (dims.Length != 4) return;
+            int[] shape =
+            {
+                1,
+                dims[1] > 0 ? dims[1] : 3,
+                dims[2] > 0 ? dims[2] : IMAGE_SIZE,
+                dims[3] > 0 ? dims[3] : IMAGE_SIZE,
+            };
+            var zeros = new DenseTensor<float>(shape);
+            using var _ = session.Run(new[] { NamedOnnxValue.CreateFromTensor(name, zeros) }, new[] { session.OutputNames[0] });
+        }
+
+        /// <summary>
+        /// Why the CUDA build ended up on the CPU, in words a user can act on, and what kind of fix fits: switching to the
+        /// DirectML build (no NVIDIA card, or one too old), the driver, setting up CUDA, or the error itself.
+        /// </summary>
+        private static (CpuFallbackKind Kind, string Reason) DescribeCpuFallback(bool hasCudaProvider)
+        {
+            Whales2.Other.CudaCheck? check = null;
+            try { check = Whales2.Other.CudaSetup.Check(); } catch { }
+
+            if (check?.State == Whales2.Other.CudaState.NoNvidiaGpu)
+                return (CpuFallbackKind.NoNvidiaGpu, "This PC has no NVIDIA graphics card, and the CUDA build needs one. " +
+                    "The DirectML build runs the model on your graphics card, with nothing to install.");
+            if (LastCudaError is { } own && own.Contains(CudaDevices.UnsupportedMarker, StringComparison.Ordinal))
+                return (CpuFallbackKind.GpuTooOld, own);
+            if (LastCudaError is { } kernel && (kernel.Contains("no kernel image", StringComparison.OrdinalIgnoreCase) ||
+                                                kernel.Contains("cudaErrorNoKernelImageForDevice", StringComparison.OrdinalIgnoreCase)))
+                return (CpuFallbackKind.GpuTooOld, $"{GpuName ?? "This graphics card"} {CudaDevices.UnsupportedMarker}, which runs on GTX 16 " +
+                    "and RTX 20 series and newer gaming cards. The DirectML build runs on it.");
+            if (check?.State == Whales2.Other.CudaState.DriverTooOld)
+                return (CpuFallbackKind.Driver, $"Your NVIDIA driver ({check.DriverVersion}) is too old for CUDA 13 (it needs {Whales2.Other.CudaSetup.MinDriver:0} or newer).");
+            if (check?.State == Whales2.Other.CudaState.NoDriver)
+                return (CpuFallbackKind.Driver, "Your NVIDIA card's driver isn't installed, so CUDA can't run.");
+            if (check?.State == Whales2.Other.CudaState.Missing)
+            {
+                string missing = string.Join(", ", check.Missing.Take(3)) + (check.Missing.Count > 3 ? ", …" : "");
+                string wrongBuild = check.WrongBuildCudnnDirs.Count > 0
+                    ? $" The cuDNN 9 found on this PC is {CudnnBuildName(check.WrongBuildCudnnDirs[0])}, which this version can't use."
+                    : "";
+                return (CpuFallbackKind.CudaNotSetUp, $"CUDA 13 and cuDNN 9 aren't set up on this PC ({missing} missing).{wrongBuild}");
+            }
+            if (!hasCudaProvider)
+                return (CpuFallbackKind.CudaFailed, "This copy of ONNX Runtime has no CUDA provider.");
+            return (CpuFallbackKind.CudaFailed, $"CUDA didn't start: {EngineErrorText.Explain(LastCudaError, "CUDA").TrimEnd('.', '…')}.");
+        }
+#endif
 
         private static void UseGpu(CudaDeviceInfo? device)
         {
@@ -531,9 +745,12 @@ namespace Whales2.AILogic
             {
                 var (inputName, dims) = SessionFactory.ReadInput(modelPath);
                 int size = dims.Length == 4 && dims[2] > 0 ? dims[2] : IMAGE_SIZE;
-                var file = new FileInfo(modelPath);
+                // Keyed on the model as exported (an opset copy made again keeps its engine), tagged when it runs as a copy
+                var (file, tag) = _sessionModel is { } source && string.Equals(source.Path, modelPath, StringComparison.OrdinalIgnoreCase)
+                    ? source.EngineCacheKey
+                    : (new FileInfo(modelPath), "");
                 string cache = Path.Combine(Whales2.Other.TensorRtSetup.CacheRoot, SessionFactory.EngineCacheFolderName(
-                    file.Name, file.Length, file.LastWriteTimeUtc, size, device?.Name ?? $"cuda{ordinal}", trt.CacheId, ModelBenchmark.OrtVersion() ?? ""));
+                    file.Name, file.Length, file.LastWriteTimeUtc, size, device?.Name ?? $"cuda{ordinal}", trt.CacheId, (ModelBenchmark.OrtVersion() ?? "") + tag));
                 Directory.CreateDirectory(cache);
                 return new TensorRtPlan(modelPath, ordinal, device, trt, inputName, dims, size, cache,
                     Whales2.Other.TensorRtSetup.HasEngine(cache));
@@ -697,6 +914,24 @@ namespace Whales2.AILogic
         }
 
         /// <summary>
+        /// Binds the TensorRT session to fixed GPU buffers (no CUDA graph: TensorRT runs its own engine), so the GPU capture
+        /// can hand it the picture in graphics memory and the CPU path copies from page-locked memory. The runner owns the
+        /// session then. When it can't, TensorRT keeps running from CPU buffers as before.
+        /// </summary>
+        private void BindTensorRtToGpu()
+        {
+            if (_onnxModel == null || _graphRunner != null) return;
+            var runner = CudaGraphRunner.ForSession(_onnxModel, IMAGE_SIZE, _cudaDevice, out var reason);
+            if (runner == null)
+            {
+                Log(LogLevel.Info, $"TensorRT runs from CPU buffers: {reason}");
+                return;
+            }
+            _graphRunner = runner;
+            Log(LogLevel.Info, "TensorRT runs from GPU buffers");
+        }
+
+        /// <summary>
         /// On the AI loop thread, between frames: the TensorRT session replaces the CUDA one (or CUDA graph). Only here is no
         /// output of the old session still in use (graph outputs and results are read after the inference lock is let go).
         /// </summary>
@@ -722,12 +957,16 @@ namespace Whales2.AILogic
                     _onnxModel?.Dispose();
                 }
                 _onnxModel = session;
+                BindTensorRtToGpu();
             }
 
             _handOverLoopThread = true;
             TensorRtBuildStartedUtc = null;
             ExecutionProvider = "TensorRT";
             EngineNote = null;
+            // TensorRT built its own engine for the whole model: the CUDA partitioning that put layers on the CPU is gone
+            PartlyOnCpu = false;
+            PartlyOnCpuNote = null;
             _perfEngine = PerfHistory.EngineOf("TensorRT", false);
             PerfHistory.Mark($"Engine changed to {PerfHistory.EngineName(_perfEngine)} ({_modelName})");
             _lastLoadedEngine = _perfEngine;
@@ -748,6 +987,23 @@ namespace Whales2.AILogic
             if (runner == null)
             {
                 Log(LogLevel.Info, $"CUDA graphs not used for this model, running normal CUDA: {reason}");
+                // ONNX Runtime refuses CUDA graphs when it put some layers on the CPU: those run there every frame, with
+                // copies back and forth, so the model is slower than its size says (some community exports do this)
+                if (reason != null && reason.Contains("have not been partitioned to the CUDAExecutionProvider", StringComparison.OrdinalIgnoreCase))
+                {
+                    PartlyOnCpu = true;
+                    // Re-exporting only helps a model newer than opset 21 that Whales couldn't run as opset 21 itself
+                    string advice = _sessionModel is { Blocked: { } blocked, Opset: > OnnxOpset.GpuOpset } exported
+                        ? $"It's exported at ONNX opset {exported.Opset}, and ONNX Runtime has no CUDA code yet for some layers newer " +
+                          $"than opset {OnnxOpset.GpuOpset}. Whales can't run it as opset {OnnxOpset.GpuOpset} itself ({blocked}), so " +
+                          $"exporting it again at opset {OnnxOpset.GpuOpset} or lower usually fixes it; the DirectML build may also run it faster."
+                        : "The DirectML build may run it faster.";
+                    PartlyOnCpuNote = "Some of this model's layers can't run on CUDA, so they run on the CPU every frame and CUDA graphs " +
+                                 $"can't be used: expect lower FPS than its size suggests. {advice}";
+                    Log(LogLevel.Warning, $"{_modelName} runs partly on the CPU: {PartlyOnCpuNote}");
+                    ShowProviderNotice("USING CUDA (PARTLY CPU)");
+                    return;
+                }
                 ShowProviderNotice("USING CUDA");
                 return;
             }
@@ -799,6 +1055,11 @@ namespace Whales2.AILogic
             ExecutionProvider = "N/A";
             LastCudaError = null;
             EngineNote = null;
+            CpuFallbackReason = null;
+            CpuFallback = CpuFallbackKind.None;
+            PartlyOnCpu = false;
+            PartlyOnCpuNote = null;
+            CudaProviderLoaded = false;
             GpuName = null;
             ActiveGpu = null;
 
@@ -826,9 +1087,44 @@ namespace Whales2.AILogic
             }
             catch { /* empty set => we fall through to CPU */ }
 
+            // A model exported at opset 22-24 runs from an opset 21 copy when its layers are the same there: ONNX Runtime
+            // has no GPU code yet for some of the newer layer versions, and runs those on the CPU
+            var sessionModel = _sessionModel = OnnxOpset.ForSession(modelPath);
+            if (sessionModel.Note != null)
+            {
+                try { Log(sessionModel.Relabelled ? LogLevel.Info : LogLevel.Warning, sessionModel.Note); } catch { }
+            }
+            string sessionPath = sessionModel.Path;
+
             try
             {
-                _onnxModel = CreateSession(modelPath, available, out provider);
+                try
+                {
+                    _onnxModel = CreateSession(sessionPath, available, out provider);
+                }
+                catch (Exception copyFailed) when (sessionModel.Relabelled && OnnxOpset.Classify(copyFailed) != OnnxOpset.CopyFailure.Unrelated)
+                {
+                    // Something the check can't see (a layer given a number type opset 21 doesn't have), or the copy's
+                    // file went missing: the model as exported may still load. Only a graph error that the model as
+                    // exported doesn't have sets the copy aside for later loads; a device error (graphics memory, a
+                    // driver reset) isn't caught here at all, since it isn't the copy's fault.
+                    try { Log(LogLevel.Warning, $"{_modelName}'s opset {OnnxOpset.GpuOpset} copy didn't load, so it runs as exported: {copyFailed.Message}"); } catch { }
+                    sessionModel = _sessionModel = sessionModel with
+                    {
+                        Path = modelPath, Relabelled = false, Blocked = $"its opset {OnnxOpset.GpuOpset} copy didn't load",
+                    };
+                    sessionPath = modelPath;
+                    provider = "CPU";
+                    LastCudaError = null;
+                    EngineNote = null;
+                    CudaProviderLoaded = false;
+#if !WHALES_DIRECTML
+                    _tensorRtPlan = null;
+#endif
+                    _onnxModel = CreateSession(sessionPath, available, out provider);
+                    if (OnnxOpset.Classify(copyFailed) == OnnxOpset.CopyFailure.Graph)
+                        OnnxOpset.Reject(modelPath, copyFailed.Message);
+                }
                 if (_disposed)
                 {
                     // This manager was replaced while the session was being created: don't keep it running
@@ -846,10 +1142,29 @@ namespace Whales2.AILogic
                     return Task.CompletedTask;
                 }
 
+#if !WHALES_DIRECTML
+                if (provider == "CPU")
+                {
+                    var (kind, reason) = DescribeCpuFallback(available.Contains("CUDAExecutionProvider"));
+                    CpuFallbackReason = reason;
+                    CpuFallback = kind;   // set last: MainWindow reads the reason once it sees the kind
+                    Log(LogLevel.Warning, $"The model runs on the CPU: {reason}");
+                }
+#endif
                 if (provider == "CUDA")
-                    EnableCudaGraphUnlessBuilding(modelPath);
+                    EnableCudaGraphUnlessBuilding(sessionPath);
                 else
+                {
+#if !WHALES_DIRECTML
+                    // Under the inference lock, like the TensorRT swap: Dispose can't free the session while it's being bound
+                    if (provider == "TensorRT")
+                        lock (_inferenceLock)
+                        {
+                            if (!_disposed) BindTensorRtToGpu();
+                        }
+#endif
                     ShowProviderNotice(provider switch { "DirectML" => "USING DIRECTML", "TensorRT" => "USING TENSORRT", _ => "USING CPU" });
+                }
 
                 _perfEngine = PerfHistory.EngineOf(provider, _graphRunner != null);
                 string engineName = PerfHistory.EngineName(_perfEngine);
@@ -1461,7 +1776,7 @@ namespace Whales2.AILogic
                             return ranFrame;
                         }
 
-                        CountFrame();
+                        CountFrame(previewOnly);
                         ranFrame = true;
                         PublishAimState(aimEngaged, closestPrediction);
 
@@ -2038,9 +2353,22 @@ namespace Whales2.AILogic
                 }
 
                 CaptureStatus status;
+                bool inputOnGpu = false;
                 using (Benchmark("ScreenGrab"))
                 {
-                    status = _captureManager.CaptureInto(detectionBox, input, IMAGE_SIZE, keepFrame);
+#if !WHALES_DIRECTML
+                    // Straight into the model's input in graphics memory when it can (not for the live view or training
+                    // images, which need the pixels on the CPU); otherwise, and whenever the GPU path can't, the CPU path
+                    bool gpuCapture = Dictionary.toggleState.TryGetValue("GPU Capture", out var gpuToggle) && gpuToggle == true;
+                    if (graph != null && gpuCapture && !keepFrame && !LivePreview.Active &&
+                        _captureManager.CaptureIntoGpu(detectionBox, IMAGE_SIZE, graph.InputDevicePointer, graph.DeviceId) is { } gpuStatus)
+                    {
+                        status = gpuStatus;
+                        inputOnGpu = true;
+                    }
+                    else
+#endif
+                        status = _captureManager.CaptureInto(detectionBox, input, IMAGE_SIZE, keepFrame);
                 }
                 if (status != CaptureStatus.NewFrame) return status;
 
@@ -2052,7 +2380,20 @@ namespace Whales2.AILogic
                     long inferenceStart = Stopwatch.GetTimestamp();
                     if (graph != null)
                     {
-                        graph.Run();
+                        try
+                        {
+                            if (inputOnGpu) graph.RunPrepared();
+                            else graph.Run();
+                        }
+                        catch (Exception ex) when (!graph.UsesCudaGraph)
+                        {
+                            // A TensorRT session that stopped working with fixed buffers: run it normally from now on
+                            graph.DetachSession();
+                            graph.Dispose();
+                            _graphRunner = null;
+                            Log(LogLevel.Warning, $"TensorRT runs from CPU buffers from now on: {ex.Message}");
+                            return CaptureStatus.Failed;
+                        }
                         outputTensor = graph.Output;
                     }
                     else

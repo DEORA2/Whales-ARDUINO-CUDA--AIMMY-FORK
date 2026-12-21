@@ -31,6 +31,18 @@ namespace Whales2
         private CudaCheck? _cudaCheckAtStart;
         private bool _cudaSetupRunning;
         private CancellationTokenSource? _cudaCts;
+        // The fix for a model on the CPU is offered once per run (at start, or when a model first falls back)
+        private bool _cpuFallbackOffered;
+
+        /// <summary>The Engine chip's colour while the model runs on the CPU (or partly): many times slower.</summary>
+        private static readonly SolidColorBrush SlowEngineBrush = CreateSlowEngineBrush();
+
+        private static SolidColorBrush CreateSlowEngineBrush()
+        {
+            var brush = new SolidColorBrush(StepOverlay.Amber);
+            brush.Freeze();
+            return brush;
+        }
 
         private StepOverlay? _cudaUi;
         private StepOverlay Cuda => _cudaUi ??= new StepOverlay(this, () => (Panel)Content);
@@ -51,6 +63,7 @@ namespace Whales2
                 LogManager.Log(LogManager.LogLevel.Info,
                     $"CUDA check: {check.State}, driver {check.DriverVersion ?? "none"}" +
                     (check.Missing.Count > 0 ? $", missing {string.Join(", ", check.Missing)}" : "") +
+                    (check.WrongBuildCudnnDirs.Count > 0 ? $", cuDNN of another CUDA version in {string.Join("; ", check.WrongBuildCudnnDirs)}" : "") +
                     (check.DirsToAdd.Count > 0 ? $", added to PATH for this session: {string.Join("; ", check.DirsToAdd)}" : ""));
             }
             catch (Exception ex)
@@ -65,6 +78,16 @@ namespace Whales2
             var check = _cudaCheckAtStart;
             if (AppInfo.IsDirectML || check == null || !Dictionary.toggleState.TryGetValue(CudaToggleKey, out var on) || on != true) return;
             await Task.Delay(800);   // let the window settle first
+            // Never over another card (What's new, an update): wait for it, then skip if a CUDA screen was offered meanwhile
+            for (int i = 0; i < 240 && OverlayShown(); i++) await Task.Delay(500);
+            if (OverlayShown() || _cudaSetupRunning || (_cpuFallbackOffered && check.State != CudaState.NotOnPath)) return;
+            // A card this build can't use: setting CUDA up wouldn't help, the DirectML build would
+            if (check.State != CudaState.NoNvidiaGpu && TooOldCardMessage() is { } tooOld)
+            {
+                _cpuFallbackOffered = true;
+                RenderCudaGpuTooOld(tooOld);
+                return;
+            }
             switch (check.State)
             {
                 case CudaState.NotOnPath:
@@ -73,8 +96,42 @@ namespace Whales2
                 case CudaState.Missing:
                 case CudaState.DriverTooOld:
                 case CudaState.NoDriver:
+                case CudaState.NoNvidiaGpu:
+                    _cpuFallbackOffered = true;
                     ShowCudaOverlay(check, fromStart: true);
                     break;
+            }
+        }
+
+        /// <summary>Why the card CUDA would use is too old for this CUDA build, or null (fine, or no NVIDIA driver to ask).</summary>
+        private static string? TooOldCardMessage()
+        {
+            try { return CudaDevices.TooOldForCuda(CudaDevices.Resolve(EngineSettings.GpuKey).Device); }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// A model just fell back to the CPU in the CUDA build: once per run, open the screen with the fix (set up CUDA,
+        /// update the driver, or switch to the DirectML build). With "Set up CUDA on start" turned off, only a notice.
+        /// </summary>
+        private void OfferCpuFallbackFix()
+        {
+            if (_cpuFallbackOffered || AppInfo.IsDirectML) return;
+            if (OverlayShown() || _cudaSetupRunning) return;   // another card is up (or a setup runs): try again after it closes
+            _cpuFallbackOffered = true;
+
+            string reason = AIManager.CpuFallbackReason ?? "CUDA couldn't run the model.";
+            bool mayAsk = Dictionary.toggleState.TryGetValue(CudaToggleKey, out var on) && on == true;
+            if (!mayAsk)
+            {
+                new NoticeBar($"The model runs on the CPU, many times slower. {reason} Click the Engine chip to fix it.", 9000).Show();
+                return;
+            }
+            switch (AIManager.CpuFallback)
+            {
+                case CpuFallbackKind.NoNvidiaGpu: RenderCudaNoGpu(); break;
+                case CpuFallbackKind.GpuTooOld: RenderCudaGpuTooOld(reason); break;
+                default: ShowCudaOverlay(CudaSetup.Check(), fromStart: false); break;
             }
         }
 
@@ -101,6 +158,12 @@ namespace Whales2
 
         private void ShowCudaOverlay(CudaCheck check, bool fromStart)
         {
+            // An NVIDIA card too old for this build: no CUDA setup or driver update makes it run
+            if (check.State != CudaState.NoNvidiaGpu && TooOldCardMessage() is { } tooOld)
+            {
+                RenderCudaGpuTooOld(tooOld);
+                return;
+            }
             switch (check.State)
             {
                 case CudaState.Missing: RenderCudaOffer(check); break;
@@ -146,9 +209,13 @@ namespace Whales2
             Cuda.Show();
             SetCudaBadge("CUDA", CudaBadge.Info);
             Cuda.Title = "Set up CUDA for your GPU";
+            // A cuDNN that is there but built for CUDA 12 isn't "not on this PC": say why it can't be used
+            string wrongBuild = check.WrongBuildCudnnDirs.Count > 0
+                ? $" (the cuDNN 9 in {ShortDir(check.WrongBuildCudnnDirs[0])} is {AIManager.CudnnBuildName(check.WrongBuildCudnnDirs[0])}, which this version can't use)"
+                : "";
             Cuda.Text =
-                "Whales runs the AI model on your NVIDIA GPU with CUDA 12 and cuDNN 9. " +
-                (check.Found.Count > 0 ? "Some of their files aren't on this PC" : "They aren't on this PC") +
+                "Whales runs the AI model on your NVIDIA GPU with CUDA 13 and cuDNN 9. " +
+                (check.Found.Count > 0 ? "Some of their files aren't on this PC" : "They aren't on this PC") + wrongBuild +
                 ", so the model runs on the CPU, which is much slower.\n\n" +
                 $"Whales can set them up for you now: it downloads NVIDIA's files (about {CudaSetup.Mb(download)}), checks them against NVIDIA's checksums " +
                 "and adds them to your PATH. No installer windows and no admin rights needed.";
@@ -156,20 +223,61 @@ namespace Whales2
             foreach (var p in packages) AddCudaRow(p.Key, p.Label, CudaSetup.Mb(p.Size), RowState.Waiting);
             AddCudaRow("path", "Add to your PATH", "", RowState.Waiting);
             AddCudaRow("gpu", "Check your GPU", "", RowState.Waiting);
+            long? oldCopy = CudaSetup.LegacyCopySize();
             SetCudaNote($"Goes in {CudaSetup.InstallRoot}. Needs about {CudaSetup.Mb(need)} free on {drive} ({CudaSetup.Mb(free)} free). " +
-                        "These are NVIDIA's files under NVIDIA's licence (CUDA Toolkit EULA, cuDNN licence); setting them up means you accept it.",
+                        "These are NVIDIA's files under NVIDIA's licence (CUDA Toolkit EULA, cuDNN licence); setting them up means you accept it." +
+                        (oldCopy is long size ? $"\n\nThe CUDA 12 copy an earlier Whales set up ({ShortDir(CudaSetup.LegacyRoot)}, {CudaSetup.Mb(size)}) " +
+                                                "isn't used by this version: you can remove it." : ""),
                         free < need ? CudaAmber : (Color?)null);
             SetCudaBar(null);
             Cuda.Footer = "";
-            SetCudaButtons(
+            var buttons = new List<(string, bool, Action)>
+            {
                 ("Set up now", true, () => _ = RunCudaInstallAsync(check, packages)),
+                ("Switch to DirectML", false, SwitchToDirectMLFromCuda),
                 ("Not now", false, CloseCudaOverlay),
                 ("Don't ask again", false, () =>
                 {
                     TurnOffCudaOnStart();
                     CloseCudaOverlay();
                     new NoticeBar("Turn \"Set up CUDA on start\" on again any time on the Performance page.", 4000).Show();
-                }));
+                })
+            };
+            if (LegacyCudaButton(() => RenderCudaOffer(CudaSetup.Check())) is { } remove) buttons.Insert(1, remove);
+            SetCudaButtons(buttons.ToArray());
+        }
+
+        /// <summary>
+        /// "Remove the old CUDA 12 copy" when an earlier Whales' CUDA 12 copy is still there (null otherwise): this version
+        /// can't use it. <paramref name="after"/> redraws the screen once it's gone.
+        /// </summary>
+        private (string, bool, Action)? LegacyCudaButton(Action after) =>
+            CudaSetup.LegacyCopySize() is long size
+                ? ($"Remove the old CUDA 12 copy ({CudaSetup.Mb(size)})", false, () => _ = RemoveLegacyCudaCopyAsync(after))
+                : null;
+
+        private async Task RemoveLegacyCudaCopyAsync(Action after)
+        {
+            long left;
+            try { left = await Task.Run(CudaSetup.RemoveLegacyCopy); }
+            catch (Exception ex)
+            {
+                LogManager.Log(LogManager.LogLevel.Warning, $"Removing the old CUDA 12 copy failed: {ex.Message}");
+                new NoticeBar($"Couldn't remove the old CUDA 12 copy: {ex.Message}", 6000).Show();
+                return;
+            }
+            LogManager.Log(LogManager.LogLevel.Info, $"Removed the old CUDA 12 copy in {CudaSetup.LegacyRoot}" + (left > 0 ? $", except {CudaSetup.Mb(left)} in use" : ""));
+            new NoticeBar(left > 0
+                ? $"Removed the old CUDA 12 copy, except {CudaSetup.Mb(left)} of files in use (an older Whales may still have them open)."
+                : "Removed the old CUDA 12 copy.", 5000).Show();
+            after();
+        }
+
+        /// <summary>The DirectML build runs on any DirectX 12 card with nothing to install: the way out when CUDA can't be.</summary>
+        private void SwitchToDirectMLFromCuda()
+        {
+            CloseCudaOverlay();
+            _ = SwitchBuildAsync();
         }
 
         private void RenderCudaDriver(CudaCheck check)
@@ -179,16 +287,17 @@ namespace Whales2
             bool tooOld = check.State == CudaState.DriverTooOld;
             Cuda.Title = tooOld ? "Update your NVIDIA driver" : "Install your NVIDIA driver";
             Cuda.Text = tooOld
-                ? $"CUDA 12 needs NVIDIA driver {CudaSetup.MinDriver:0.00} or newer, and this PC has {check.DriverVersion}. " +
+                ? $"CUDA 13 needs NVIDIA driver {CudaSetup.MinDriver:0} or newer, and this PC has {check.DriverVersion}. " +
                   "Whales can't update the driver for you: install the latest one from NVIDIA (or with the NVIDIA App), then restart Whales."
                 : "Your NVIDIA GPU's driver isn't installed, so CUDA can't run and the model uses the CPU. " +
                   "Install the driver from NVIDIA (or with the NVIDIA App), then restart Whales.";
             ClearCudaRows();
-            SetCudaNote("", null);
+            SetCudaNote("Or use the DirectML build: it runs on your graphics card without CUDA.", null);
             SetCudaBar(null);
             Cuda.Footer = "";
             SetCudaButtons(
                 ("Get the driver", true, () => OpenUrl("https://www.nvidia.com/en-us/drivers/")),
+                ("Switch to DirectML", false, SwitchToDirectMLFromCuda),
                 ("Not now", false, CloseCudaOverlay),
                 ("Don't ask again", false, () => { TurnOffCudaOnStart(); CloseCudaOverlay(); }));
         }
@@ -202,42 +311,82 @@ namespace Whales2
         private void RenderCudaNoGpu()
         {
             Cuda.Show();
-            SetCudaBadge("CPU", CudaBadge.Info);
+            SetCudaBadge("CPU", CudaBadge.Warning);
             Cuda.Title = "No NVIDIA GPU found";
-            Cuda.Text = "CUDA needs an NVIDIA graphics card, so the model runs on the CPU.";
+            Cuda.Text = "This is the CUDA build of Whales, and CUDA needs an NVIDIA graphics card, so the model runs on the CPU: " +
+                        "usually 10 to 40 times slower.\n\n" +
+                        "The DirectML build runs the model on your graphics card (AMD, Intel or NVIDIA) with nothing to install. " +
+                        "Switching keeps your settings, configs and models.";
             ClearCudaRows();
             SetCudaNote("", null);
             SetCudaBar(null);
             Cuda.Footer = "";
-            SetCudaButtons(("Close", true, CloseCudaOverlay));
+            SetCudaButtons(
+                ("Switch to DirectML", true, SwitchToDirectMLFromCuda),
+                ("Not now", false, CloseCudaOverlay),
+                ("Don't ask again", false, () => { TurnOffCudaOnStart(); CloseCudaOverlay(); }));
+        }
+
+        /// <summary>An NVIDIA card older than this CUDA build supports (CudaDevices.RunsCudaBuild): only DirectML uses it.</summary>
+        private void RenderCudaGpuTooOld(string reason)
+        {
+            Cuda.Show();
+            SetCudaBadge("CPU", CudaBadge.Warning);
+            Cuda.Title = "Your graphics card isn't supported by the CUDA build";
+            bool modelOnCpu = FileManager.AIManager?.IsRunning == true && AIManager.ExecutionProvider == "CPU";
+            Cuda.Text = reason + (modelOnCpu ? "\n\nUntil you switch, the model runs on the CPU, usually 10 to 40 times slower." : "") +
+                        "\n\nSwitching to the DirectML build keeps your settings, configs and models.";
+            ClearCudaRows();
+            SetCudaNote("Setting up CUDA or updating the driver doesn't change this: the CUDA build has no code for this card.", null);
+            SetCudaBar(null);
+            Cuda.Footer = "";
+            SetCudaButtons(
+                ("Switch to DirectML", true, SwitchToDirectMLFromCuda),
+                ("Not now", false, CloseCudaOverlay),
+                ("Don't ask again", false, () => { TurnOffCudaOnStart(); CloseCudaOverlay(); }));
         }
 
         private void RenderCudaReady(CudaCheck check)
         {
             Cuda.Show();
-            SetCudaBadge("✓", CudaBadge.Done);
-            Cuda.Title = "CUDA is set up";
             bool cpu = FileManager.AIManager != null && AIManager.ExecutionProvider == "CPU";
-            Cuda.Text = $"CUDA 12 and cuDNN 9 are on your PATH, and your NVIDIA driver is {check.DriverVersion}." +
-                              (cpu ? "\n\nThe model is still running on the CPU: switch it to CUDA below." : "");
+            // The files are there, but CUDA failed on this model: say that, not "set up" with a tick
+            bool failed = cpu && AIManager.CpuFallbackReason != null;
+            // ONNX Runtime couldn't load cuDNN earlier in this run and never tries again: the files are there now, so a
+            // restart is the fix, not another copy
+            bool restartFixes = failed && AIManager.CudnnChangedSinceFailure(check);
+            SetCudaBadge(failed ? "!" : "✓", failed ? CudaBadge.Warning : CudaBadge.Done);
+            Cuda.Title = failed ? "CUDA didn't start" : "CUDA is set up";
+            Cuda.Text = failed
+                ? $"{AIManager.CpuFallbackReason}\n\nSo the model runs on the CPU, usually 10 to 40 times slower. " +
+                  $"CUDA 13 and cuDNN 9 were found, and your NVIDIA driver is {check.DriverVersion}." +
+                  (restartFixes ? "\n\nONNX Runtime only looks for cuDNN once per run: restart Whales to use the files found now." : "")
+                : $"CUDA 13 and cuDNN 9 are on your PATH, and your NVIDIA driver is {check.DriverVersion}." +
+                  (cpu ? "\n\nThe model is still running on the CPU: switch it to CUDA below." : "");
             ClearCudaRows();
             foreach (var group in check.Found.GroupBy(f => IOPath.GetDirectoryName(f.Value) ?? "", StringComparer.OrdinalIgnoreCase))
             {
                 bool cudnn = group.Any(f => f.Key.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
                 bool cuda = group.Any(f => !f.Key.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
-                string what = cuda && cudnn ? "CUDA 12 and cuDNN 9" : cudnn ? "cuDNN 9" : "CUDA 12";
+                string what = cuda && cudnn ? "CUDA 13 and cuDNN 9" : cudnn ? "cuDNN 9" : "CUDA 13";
                 AddCudaRow("found:" + group.Key, what, ShortDir(group.Key), RowState.Done);
             }
             SetCudaNote("", null);
             SetCudaBar(null);
             Cuda.Footer = "";
             var buttons = new List<(string, bool, Action)>();
-            if (cpu) buttons.Add(("Switch the model to CUDA", true, () => _ = SwitchToCudaFromReadyAsync()));
-            buttons.Add(("Close", !cpu, CloseCudaOverlay));
-            // Offer Whales' own copy only when it isn't the one already in use
+            // Offer Whales' own copy only when it isn't the one already in use. After a failure it's the likeliest fix
+            // when ONNX Runtime couldn't load the files found (another copy that doesn't match)
             bool usingOwn = check.Found.Values.All(f => f.StartsWith(CudaSetup.InstallBin, StringComparison.OrdinalIgnoreCase));
-            if (!usingOwn) buttons.Add(("Install Whales' own copy", false, () => _ = RunCudaInstallAsync(check, CudaSetup.Packages.ToList())));
+            bool ownCopyHelps = failed && !restartFixes && !usingOwn && !AIManager.CudaProviderLoaded;
+            if (restartFixes) buttons.Add(("Restart Whales", true, RestartWhales));
+            if (ownCopyHelps) buttons.Add(("Install Whales' own copy", true, () => _ = RunCudaInstallAsync(check, CudaSetup.Packages.ToList())));
+            if (cpu && !restartFixes) buttons.Add((failed ? "Try CUDA again" : "Switch the model to CUDA", !failed, () => _ = SwitchToCudaFromReadyAsync()));
+            if (failed) buttons.Add(("Switch to DirectML", !ownCopyHelps && !restartFixes, SwitchToDirectMLFromCuda));
+            buttons.Add(("Close", !cpu, CloseCudaOverlay));
+            if (!usingOwn && !ownCopyHelps) buttons.Add(("Install Whales' own copy", false, () => _ = RunCudaInstallAsync(check, CudaSetup.Packages.ToList())));
             buttons.Add(("Set up TensorRT", false, () => { CloseCudaOverlay(); OpenTensorRtSetup(); }));
+            if (LegacyCudaButton(() => RenderCudaReady(CudaSetup.Check())) is { } remove) buttons.Add(remove);
             SetCudaButtons(buttons.ToArray());
         }
 
@@ -258,14 +407,14 @@ namespace Whales2
             Cuda.Show();
             SetCudaBadge("", CudaBadge.Progress);
             Cuda.Title = "Setting up CUDA";
-            Cuda.Text = "CUDA 12 and cuDNN 9 are installed, but Windows can't find them because they aren't on your PATH. Adding them.";
+            Cuda.Text = "CUDA 13 and cuDNN 9 are installed, but Windows can't find them because they aren't on your PATH. Adding them.";
             ClearCudaRows();
             foreach (var dir in check.DirsToAdd)
             {
                 var dlls = check.Found.Where(f => string.Equals(IOPath.GetDirectoryName(f.Value), dir, StringComparison.OrdinalIgnoreCase)).Select(f => f.Key).ToList();
                 bool cudnn = dlls.Any(d => d.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
                 bool cuda = dlls.Any(d => !d.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
-                AddCudaRow("found:" + dir, cuda && cudnn ? "Found CUDA 12 and cuDNN 9" : cudnn ? "Found cuDNN 9" : "Found CUDA 12", ShortDir(dir), RowState.Waiting);
+                AddCudaRow("found:" + dir, cuda && cudnn ? "Found CUDA 13 and cuDNN 9" : cudnn ? "Found cuDNN 9" : "Found CUDA 13", ShortDir(dir), RowState.Waiting);
             }
             AddCudaRow("path", "Add to your PATH", "", RowState.Waiting);
             SetCudaNote("", null);
@@ -306,7 +455,7 @@ namespace Whales2
                 return;
             }
 
-            ShowCudaDone("CUDA is ready", "CUDA 12 and cuDNN 9 are on your PATH, so the model runs on your GPU.");
+            ShowCudaDone("CUDA is ready", "CUDA 13 and cuDNN 9 are on your PATH, so the model runs on your GPU.");
             if (autoClose)
             {
                 int shown = Cuda.Generation;
@@ -321,9 +470,14 @@ namespace Whales2
             long need = CudaSetup.SpaceStillNeeded(packages), free = CudaSetup.FreeSpace();
             if (free < need)
             {
-                ShowCudaError("Not enough free space",
-                    $"Setting up CUDA needs about {CudaSetup.Mb(need)} free on the drive of {CudaSetup.InstallRoot}, and it has {CudaSetup.Mb(free)}. Free some space and try again.",
-                    retry: () => _ = RunCudaInstallAsync(check, packages));
+                string text = $"Setting up CUDA needs about {CudaSetup.Mb(need)} free on the drive of {CudaSetup.InstallRoot}, and it has {CudaSetup.Mb(free)}. Free some space and try again.";
+                if (CudaSetup.LegacyCopySize() is long old)
+                    ShowCudaError("Not enough free space",
+                        text + $"\n\nThe CUDA 12 copy an earlier Whales set up ({ShortDir(CudaSetup.LegacyRoot)}, {CudaSetup.Mb(old)}) isn't used by this version.",
+                        retryLabel: "Remove it and try again",
+                        retry: () => _ = RemoveLegacyCudaCopyAsync(() => _ = RunCudaInstallAsync(CudaSetup.Check(), packages)));
+                else
+                    ShowCudaError("Not enough free space", text, retry: () => _ = RunCudaInstallAsync(check, packages));
                 return;
             }
 
@@ -332,7 +486,7 @@ namespace Whales2
             Cuda.Show();
             SetCudaBadge("0%", CudaBadge.Progress);
             Cuda.Title = "Setting up CUDA";
-            Cuda.Text = "Downloading NVIDIA's CUDA 12 and cuDNN 9 files. You can keep using Whales: hide this and it carries on. The Engine chip shows how far it is; it or Performance → Check CUDA and cuDNN brings this back.";
+            Cuda.Text = "Downloading NVIDIA's CUDA 13 and cuDNN 9 files. You can keep using Whales: hide this and it carries on. The Engine chip shows how far it is; it or Performance → Check CUDA and cuDNN brings this back.";
             ClearCudaRows();
             foreach (var p in packages) AddCudaRow(p.Key, p.Label, CudaSetup.Mb(p.Size), RowState.Waiting);
             AddCudaRow("path", "Add to your PATH", "", RowState.Waiting);
@@ -398,7 +552,9 @@ namespace Whales2
                 if (problem != null)
                 {
                     SetCudaRow("gpu", RowState.Failed, problem);
-                    ShowCudaError("CUDA doesn't work yet", problem);
+                    // A file just unpacked can be held for a moment (an antivirus scan): checking again often works
+                    ShowCudaError("CUDA doesn't work yet", problem, retryLabel: "Check again",
+                        retry: () => { var again = CudaSetup.Check(); _ = RunCudaInstallAsync(again, CudaSetup.PackagesFor(again.Missing)); });
                     return;
                 }
                 SetCudaRow("gpu", RowState.Done, "Your GPU works with CUDA");
@@ -449,6 +605,27 @@ namespace Whales2
                 return;
             }
 
+            // ONNX Runtime already failed to load cuDNN in this run, and it never tries again: new files need a restart,
+            // and the same files would fail again, so offer what can change them instead
+            if (AIManager.CudnnFailedThisRun)
+            {
+                SetCudaRow("model", RowState.Skipped, "After a restart");
+                if (AIManager.CudnnChangedSinceFailure(now))
+                    ShowCudaError("Restart Whales to use CUDA",
+                        "CUDA is set up. Earlier in this run ONNX Runtime couldn't load cuDNN, and it only tries once per run, " +
+                        "so it uses the new files after a restart.",
+                        retryLabel: "Restart Whales", retry: RestartWhales);
+                else if (!now.Found.Values.All(f => f.StartsWith(CudaSetup.InstallBin, StringComparison.OrdinalIgnoreCase)))
+                    ShowCudaError("ONNX Runtime couldn't load cuDNN",
+                        $"ONNX Runtime couldn't load the cuDNN in {ShortDir(AIManager.CudnnFailedFolder ?? "")}. Whales' own copy is known to work.",
+                        retryLabel: "Install Whales' own copy", retry: () => _ = RunCudaInstallAsync(CudaSetup.Check(), CudaSetup.Packages.ToList()));
+                else
+                    ShowCudaError("ONNX Runtime couldn't load cuDNN",
+                        "ONNX Runtime couldn't load Whales' own cuDNN. Restart Whales and try again, or switch to the DirectML build.",
+                        retryLabel: "Switch to DirectML", retry: SwitchToDirectMLFromCuda);
+                return;
+            }
+
             string result = await SwitchModelToCudaAsync();
             switch (result)
             {
@@ -474,11 +651,18 @@ namespace Whales2
                     SetCudaRow("model", RowState.Failed, "Still on the CPU");
                     string why = AIManager.LastCudaError is { } error ? $"\n\nONNX Runtime said: {error}" : "";
                     bool usingOwn = CudaSetup.Check().Found.Values.All(f => f.StartsWith(CudaSetup.InstallBin, StringComparison.OrdinalIgnoreCase));
-                    if (usingOwn)
+                    // The CUDA files loaded, but the model still couldn't run (card, driver, graphics memory): another
+                    // copy of the same files can't help, so say what went wrong instead of offering a download
+                    if (AIManager.CudaProviderLoaded)
+                        ShowCudaError("The model still runs on the CPU",
+                            (AIManager.CpuFallbackReason ?? "CUDA loaded, but the model couldn't start on it.") +
+                            " Close other programs that use the graphics card and try again, or switch to the DirectML build.",
+                            retryLabel: "Switch to DirectML", retry: SwitchToDirectMLFromCuda);
+                    else if (usingOwn)
                         ShowCudaError("The model still runs on the CPU", "CUDA is set up, but ONNX Runtime couldn't use it." + why);
                     else
                         ShowCudaError("The model still runs on the CPU",
-                            "ONNX Runtime couldn't use the CUDA files on this PC. Whales' own copy (about 1.4 GB) is known to work." + why,
+                            $"ONNX Runtime couldn't use the CUDA files on this PC. Whales' own copy (about {CudaSetup.Mb(CudaSetup.Packages.Sum(p => p.Size))}) is known to work." + why,
                             retryLabel: "Install Whales' own copy", retry: () => _ = RunCudaInstallAsync(CudaSetup.Check(), CudaSetup.Packages.ToList()));
                     break;
             }
@@ -564,7 +748,9 @@ namespace Whales2
             Cuda.Text = text;
             SetCudaBar(1);
             Cuda.Footer = "";
-            SetCudaButtons(("Close", true, CloseCudaOverlay));
+            var buttons = new List<(string, bool, Action)> { ("Close", true, CloseCudaOverlay) };
+            if (LegacyCudaButton(() => ShowCudaDone(title, text)) is { } remove) buttons.Add(remove);
+            SetCudaButtons(buttons.ToArray());
         }
 
         private void ShowCudaError(string title, string text, Action? retry = null, string retryLabel = "Try again")

@@ -42,6 +42,12 @@ namespace Whales2
 
             var cuda = CudaSetup.Check();
             if (cuda.State == CudaState.NoNvidiaGpu) { RenderTrtNoGpu(); return; }
+            // No card here that the CUDA build runs on: TensorRT (on top of CUDA) can't help, the DirectML build can
+            if (CudaDevices.List().Count > 0 && CudaDevices.FirstSupported() == null && TooOldCardMessage() is { } tooOld)
+            {
+                RenderCudaGpuTooOld(tooOld);
+                return;
+            }
             if (cuda.State is not (CudaState.Ready or CudaState.NotOnPath)) { RenderTrtNeedsCuda(); return; }
 
             var check = TensorRtSetup.Check();
@@ -50,9 +56,14 @@ namespace Whales2
             else RenderTrtOffer(check, plan);
         }
 
-        /// <summary>What this PC's NVIDIA cards need from Whales' TensorRT download (every card's builder resource).</summary>
+        /// <summary>
+        /// What this PC's NVIDIA cards need from Whales' TensorRT download (every card's builder resource). Cards the CUDA
+        /// build can't run on (CudaDevices.RunsCudaBuild) need nothing: TensorRT never runs on them either.
+        /// </summary>
         private static TensorRtCardPlan TrtCardPlan() =>
-            TensorRtSetup.Package.PlanFor(CudaDevices.List().Select(d => (d.Name, d.Compute)));
+            TensorRtSetup.Package.PlanFor(CudaDevices.List()
+                .Where(d => d.Compute is not { } c || CudaDevices.RunsCudaBuild(c))
+                .Select(d => (d.Name, d.Compute)));
 
         #region Screens
 
@@ -107,7 +118,7 @@ namespace Whales2
             Trt.Text = "TensorRT optimizes the model for your NVIDIA card and often runs it faster than CUDA. " + why + " Three steps:";
             Trt.SetExtra(TrtLicenceLine());
             Trt.ClearRows();
-            Trt.AddRow("download", "Download TensorRT 10 for Windows and CUDA 12", "the zip, 10.9 or a newer 10.x", RowState.Waiting);
+            Trt.AddRow("download", "Download TensorRT 10 for Windows and CUDA 13", "the zip for CUDA 13.x", RowState.Waiting);
             Trt.AddRow("unzip", "Unzip it anywhere", "", RowState.Waiting);
             Trt.AddRow("pick", "Choose the unzipped folder here", "", RowState.Waiting);
             Trt.SetNote(
@@ -130,7 +141,7 @@ namespace Whales2
             Trt.Title = "TensorRT doesn't support this card";
             string cards = string.Join(" and ", plan.Cards.Select(c => $"{c.Name} (compute capability {c.Compute})"));
             Trt.Text = $"TensorRT 10 doesn't support your {cards}. It needs an NVIDIA card with compute capability 7.5 or newer " +
-                       "(the GTX 16 and RTX 20 series and newer). CUDA keeps running the model.";
+                       "(the GTX 16 and RTX 20 series and newer).";
             Trt.SetExtra(null);
             Trt.ClearRows();
             Trt.SetNote("", null);
@@ -180,7 +191,7 @@ namespace Whales2
             Trt.Show();
             Trt.SetBadge("!", TrtBadge.Warning);
             Trt.Title = "Set up CUDA first";
-            Trt.Text = "TensorRT runs on top of CUDA 12 and cuDNN 9, and they aren't ready on this PC yet. Set them up first, then come back here.";
+            Trt.Text = "TensorRT runs on top of CUDA 13 and cuDNN 9, and they aren't ready on this PC yet. Set them up first, then come back here.";
             Trt.SetExtra(null);
             Trt.ClearRows();
             Trt.SetNote("", null);

@@ -109,7 +109,12 @@ namespace Whales2
                 .AddElement(BuildEngineRow(), when: () => !AppInfo.IsDirectML)
                 .AddElement(BuildTensorRtSetupRow(), when: () => !AppInfo.IsDirectML, simpleKey: "Set up TensorRT")
                 .AddToggle("Set Up CUDA On Start", "Set up CUDA on start",
-                    "Finds NVIDIA's CUDA 12 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing",
+                    "Finds NVIDIA's CUDA 13 and cuDNN 9 when Whales opens: adds them to your PATH if Windows can't find them, and offers to download them if they're missing",
+                    when: () => !AppInfo.IsDirectML)
+                .AddToggle("GPU Capture", "Capture on the GPU",
+                    "Keeps the screen picture in graphics memory: DirectX capture is resized and converted on your NVIDIA card and handed " +
+                    "straight to CUDA or TensorRT, instead of going through the CPU. Used when the display runs on the same card as the model; " +
+                    "the live view and saving training images still use the CPU",
                     when: () => !AppInfo.IsDirectML)
                 .AddAction("Check CUDA and cuDNN", "See where they are, or set them up for your GPU", OpenCudaSetup, when: () => !AppInfo.IsDirectML)
                 .AddAction("Switch build", AppInfo.IsDirectML

@@ -143,6 +143,14 @@ namespace Whales2
             {
                 SaveDictionary.EnsureDirectoriesExist();
 
+                // The CUDA and TensorRT checks read a few MB of some NVIDIA DLLs the first time (which CUDA build they are):
+                // that happens here, off the UI thread, so the checks the window makes below are only file lookups
+                if (!AppInfo.IsDirectML)
+                    await Task.Run(() =>
+                    {
+                        try { Whales2.Other.CudaSetup.Check(); Whales2.Other.TensorRtSetup.Check(); } catch { }
+                    });
+
                 // Before any model loads: put installed CUDA / cuDNN on this process's PATH if Windows can't find them
                 PrepareCudaOnStart();
 
@@ -452,6 +460,8 @@ namespace Whales2
             if (Dictionary.toggleState["Phone Remote"]) Toggle_Action("Phone Remote");
             if (Dictionary.toggleState["Custom Crosshair"]) Toggle_Action("Custom Crosshair");
             if (Dictionary.toggleState["Game Profiles"]) Toggle_Action("Game Profiles");
+            if (Dictionary.toggleState["Radar Overlay"]) Toggle_Action("Radar Overlay");
+            if (Dictionary.toggleState["Audio Radar"]) Toggle_Action("Audio Radar");
             // The saved smoothing switch and amount were previously only applied after touching them
             MouseManager.IsEMASmoothingEnabled = Dictionary.toggleState["EMA Smoothening"];
             if (Dictionary.sliderSettings.TryGetValue("EMA Smoothening", out var ema))
@@ -676,6 +686,7 @@ namespace Whales2
             CloseWindows();
             HotkeyIndicator.CloseIndicator();
             CloseCrosshair();
+            CloseRadar();
             DisposePages();
 
             // Release any held button and close the HID boards
@@ -755,16 +766,41 @@ namespace Whales2
                                  || InputBindingManager.IsHoldingBinding("Aim Keybind")
                                  || InputBindingManager.IsHoldingBinding("Second Aim Keybind"));
 
+        /// <summary>The FPS as the header chip, the Home tile and the live view show it: text, sub-label and tooltip.</summary>
+        internal readonly record struct FpsReading(string Text, string Sub, string Tip);
+
+        /// <summary>
+        /// Detection frames per second while aiming. When only Home's live view runs, its paced rate (about 15 checks a
+        /// second on purpose) isn't the detection speed, so no number: unless the model can't even keep up with that pace
+        /// (on the CPU, say), when that rate is the model's top speed and is shown.
+        /// </summary>
+        private FpsReading ReadFps(Whales2.AILogic.AIManager? ai, bool aimOn)
+        {
+            double fps = ai?.CurrentFps ?? 0;
+            double live = ai?.CurrentLiveViewFps ?? 0;
+            if (fps > 0)
+                return new(Math.Round(fps).ToString(), "frames per second",
+                    "New screen frames the model checked per second while aiming. It can't go above the game's own frame rate or your monitor's refresh rate (0 while idle)");
+            if (live > 0 && live < 0.85 * Whales2.AILogic.AIManager.LiveViewTargetFps)
+                return new(Math.Round(live).ToString(), "the model's top speed",
+                    $"The model can't keep up even with the live view's {Math.Round(Whales2.AILogic.AIManager.LiveViewTargetFps)} checks a second: about {Math.Round(live)} a second is its top speed here. The Engine chip says what it runs on.");
+            if (live > 0)
+                return new("–", "live view only · aim to measure",
+                    $"Only the live view is running: it checks about {Math.Round(Whales2.AILogic.AIManager.LiveViewTargetFps)} frames a second on purpose, so that isn't your detection speed. Aim (in a game) to see it.");
+            bool aiming = IsAimingNow(ai?.IsRunning == true, aimOn);
+            return new("0", aiming ? "waiting for the screen to change" : "frames per second",
+                aiming ? "0 because the screen isn't changing: the model only checks new frames. In a game this shows your detection rate."
+                       : "New screen frames the model checked per second while aiming. It can't go above the game's own frame rate or your monitor's refresh rate (0 while idle)");
+        }
+
         /// <summary>Refreshes the header chips, the sidebar aim card and the Home page.</summary>
         internal void UpdateStatus()
         {
             var aiManager = FileManager.AIManager;
             var fps = aiManager?.CurrentFps ?? 0;
-            FpsText.Text = fps > 0 ? Math.Round(fps).ToString() : "0";
-            // The model only checks new screen frames: aiming at a still screen (e.g. the desktop) reads 0
-            FpsChip.ToolTip = fps <= 0 && IsAimingNow(aiManager?.IsRunning == true, Dictionary.toggleState["Aim Assist"])
-                ? "0 because the screen isn't changing: the model only checks new frames. In a game this shows your detection rate."
-                : "New screen frames the model checked per second. It can't go above your monitor's refresh rate (0 while idle)";
+            var reading = ReadFps(aiManager, Dictionary.toggleState["Aim Assist"]);
+            FpsText.Text = reading.Text;
+            FpsChip.ToolTip = reading.Tip;
             if (fps > 0)
                 FpsText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeColor");
             else
@@ -773,11 +809,18 @@ namespace Whales2
             bool running = aiManager?.IsRunning == true;
             // Only building a TensorRT engine is "Optimizing" (minutes, first load only); a saved engine just loads
             ProviderText.Text = _cudaSetupRunning ? $"Setup {Math.Floor(_cudaOverall * 100)}%"
-                : running ? Whales2.AILogic.AIManager.ExecutionProvider
+                : running ? (Whales2.AILogic.AIManager.PartlyOnCpu ? $"{Whales2.AILogic.AIManager.ExecutionProvider} · part CPU" : Whales2.AILogic.AIManager.ExecutionProvider)
                 : FileManager.CurrentlyLoadingModel && Whales2.AILogic.AIManager.LoadStage is { } loadStage
                     ? (loadStage.StartsWith("Optimizing", StringComparison.Ordinal) ? "Optimizing" : "Loading")
                     : "N/A";
+            // The CPU (or a model partly on it) is many times slower than the graphics card: never let it look normal
+            bool slowEngine = !_cudaSetupRunning && running &&
+                (Whales2.AILogic.AIManager.ExecutionProvider == "CPU" || Whales2.AILogic.AIManager.PartlyOnCpu);
+            if (slowEngine) ProviderText.Foreground = SlowEngineBrush;
+            else ProviderText.ClearValue(TextBlock.ForegroundProperty);
             UpdateEngineChipTooltip();
+            if (running && Whales2.AILogic.AIManager.CpuFallback != Whales2.AILogic.CpuFallbackKind.None)
+                OfferCpuFallbackFix();
 
             var model = Dictionary.lastLoadedModel;
             bool hasModel = !string.IsNullOrEmpty(model) && model != "N/A";
@@ -807,7 +850,7 @@ namespace Whales2
             StatusText.ToolTip = StatusText.Text;
 
             _sidebarAimSwitch?.Set(aimOn);
-            UpdateHomePage(fps, running, hasModel, modelName, aimOn);
+            UpdateHomePage(reading, running, hasModel, modelName, aimOn);
             UpdateWhaleStatus(hasModel, running, aimOn);
             PublishRemoteStatus(fps, running, hasModel, modelName, aimOn);
         }
@@ -860,6 +903,28 @@ namespace Whales2
 
                 case "Game Profiles":
                     ApplyGameProfilesToggle();
+                    break;
+
+                case "Audio Radar":
+                    ApplyRadarListening();
+                    break;
+
+                case "Radar Overlay":
+                    UpdateRadarOverlay(switchedOn: true);
+                    break;
+
+                case "Radar Popout On Top":
+                    if (_radarPopout != null) _radarPopout.Topmost = IsOn("Radar Popout On Top");
+                    break;
+
+                case "Radar Sweep":
+                case "Radar Labels":
+                case "Radar Trails":
+                    ApplyRadarStyle();
+                    break;
+
+                case "Radar Ignore Centered":
+                    UpdateRadarSettings();
                     break;
             }
         }

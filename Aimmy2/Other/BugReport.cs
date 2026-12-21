@@ -89,7 +89,8 @@ namespace Whales2.Other
                 cuda = Try(() =>
                 {
                     var check = CudaSetup.Check();
-                    return check.Missing.Count > 0 ? $"{check.State}, missing {string.Join(", ", check.Missing)}" : check.State.ToString();
+                    return (check.Missing.Count > 0 ? $"{check.State}, missing {string.Join(", ", check.Missing)}" : check.State.ToString()) +
+                           (check.WrongBuildCudnnDirs.Count > 0 ? $"; cuDNN of another CUDA version in {check.WrongBuildCudnnDirs.Count} folder(s)" : "");
                 });
 
             string engine = app.Engine;

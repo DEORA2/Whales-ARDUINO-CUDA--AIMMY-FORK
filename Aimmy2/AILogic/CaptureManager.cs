@@ -39,6 +39,18 @@ namespace AILogic
         /// <summary>Time the last successful capture spent copying and converting pixels (Stopwatch ticks, excludes waiting).</summary>
         public long LastCopyTicks { get; private set; }
 
+#if !WHALES_DIRECTML
+        // GPU capture (CUDA build): the converter for the current D3D11 device. Made, used and disposed on the AI loop
+        // thread; a display change on another thread only retires it (DisposeDxgiResources), and the loop disposes it.
+        private GpuFrameConverter? _gpuConverter;
+        private readonly List<GpuFrameConverter> _retiredConverters = new();
+        private ID3D11Device? _gpuConverterFor;
+        private int _gpuConverterCuda = -1;
+        // Why the GPU path isn't used with this device (said once; a new device, e.g. after a display change, tries again)
+        private ID3D11Device? _gpuUnavailableFor;
+        private string? _gpuUnavailable;
+#endif
+
 
         // Display change handling
         public readonly object _displayLock = new();
@@ -278,7 +290,11 @@ namespace AILogic
         /// model input (resized to <paramref name="modelSize"/> when the scan size differs). Returns NoNewFrame when the
         /// picture hasn't changed, so the model isn't run on the same image twice.
         /// </summary>
-        private unsafe CaptureStatus DirectXInto(Rectangle detectionBox, Span<float> input, int modelSize, bool keepFrame)
+        private unsafe CaptureStatus DirectXInto(Rectangle detectionBox, Span<float> input, int modelSize, bool keepFrame
+#if !WHALES_DIRECTML
+            , GpuFrameConverter? gpu = null, ID3D11Device? gpuDevice = null, IntPtr gpuDestination = default
+#endif
+            )
         {
             int w = detectionBox.Width;
             int h = detectionBox.Height;
@@ -305,11 +321,20 @@ namespace AILogic
                         return CaptureStatus.Failed;
                     }
                 }
+#if !WHALES_DIRECTML
+                // The device was rebuilt since the GPU path chose its converter (a display change on another thread): the
+                // converter belongs to the old device, and a frame of the new one must not go through it. Skip this frame.
+                if (gpu != null && !ReferenceEquals(gpuDevice, _dxDevice)) return CaptureStatus.Failed;
+#endif
 
-                // Staging texture always matches the requested size
-                if (_stagingTex == null ||
+                // Staging texture always matches the requested size (the GPU path doesn't use one)
+                bool needsStaging = true;
+#if !WHALES_DIRECTML
+                needsStaging = gpu == null;
+#endif
+                if (needsStaging && (_stagingTex == null ||
                     _stagingTex.Description.Width != w ||
-                    _stagingTex.Description.Height != h)
+                    _stagingTex.Description.Height != h))
                 {
                     _stagingTex?.Dispose();
                     _stagingTex = _dxDevice.CreateTexture2D(new Texture2DDescription
@@ -377,6 +402,26 @@ namespace AILogic
                         return CaptureStatus.Failed;
                     }
 
+#if !WHALES_DIRECTML
+                    if (gpu != null)
+                    {
+                        // Cropped, resized and converted on the graphics card, straight into the model's input there
+                        var visible = new Box(srcLeft, srcTop, 0, srcRight, srcBottom, 1);
+                        try
+                        {
+                            gpu.Convert(screenTexture, visible, srcLeft - relativeDetectionLeft, srcTop - relativeDetectionTop, w, modelSize,
+                                Dictionary.toggleState["Third Person Support"], gpuDestination);
+                        }
+                        catch (Exception ex)
+                        {
+                            GpuUnavailable($"the GPU capture failed: {ex.Message}", gpuDevice);
+                            LogManager.Log(LogLevel.Warning, $"GPU capture: {ex}");
+                            return CaptureStatus.Failed;
+                        }
+                        LastCopyTicks = Stopwatch.GetTimestamp() - copyStart;
+                        return CaptureStatus.NewFrame;
+                    }
+#endif
                     if (srcLeft != relativeDetectionLeft || srcTop != relativeDetectionTop ||
                         srcRight != relativeDetectionRight || srcBottom != relativeDetectionBottom)
                     {
@@ -626,6 +671,84 @@ namespace AILogic
                 : GdiInto(detectionBox, input, modelSize);
         }
 
+#if !WHALES_DIRECTML
+        /// <summary>
+        /// DirectX capture straight into the model's input in GPU memory (<paramref name="destination"/>, CUDA device
+        /// <paramref name="cudaDevice"/>, 3 x modelSize x modelSize floats). Null when the GPU path can't be used now (another
+        /// capture method, the display on another card, a failure, DirectX not started yet): use <see cref="CaptureInto"/>.
+        /// </summary>
+        public CaptureStatus? CaptureIntoGpu(Rectangle detectionBox, int modelSize, IntPtr destination, int cudaDevice)
+        {
+            DisposeRetiredConverters();
+            if (detectionBox.Width != detectionBox.Height || detectionBox.Width < 1 || destination == IntPtr.Zero) return null;
+            // Method switches, first starts and display changes go through the CPU path, which handles them
+            if (_directXFailedPermanently || _currentCaptureMethod != "DirectX" || Dictionary.dropdownState["Screen Capture Method"] != "DirectX")
+                return null;
+            var device = _dxDevice;
+            if (device == null || _deskDuplication == null || _displayChangesPending) return null;
+
+            if (_gpuConverter == null || _gpuConverterFor != device || _gpuConverterCuda != cudaDevice)
+            {
+                if (_gpuUnavailableFor == device && _gpuUnavailable != null) return null;
+                RetireConverter();
+                var converter = GpuFrameConverter.TryCreate(device, cudaDevice, out string? reason);
+                if (converter == null)
+                {
+                    GpuUnavailable(reason ?? "unknown reason", device);
+                    return null;
+                }
+                _gpuConverter = converter;
+                _gpuConverterFor = device;
+                _gpuConverterCuda = cudaDevice;
+                _gpuUnavailableFor = null;
+                _gpuUnavailable = null;
+                LogManager.Log(LogLevel.Info, "Screen capture runs on the GPU: the picture goes from the display straight into the model's input in graphics memory.");
+            }
+
+            // Snapshots: a display change on another thread can retire the converter and replace the device meanwhile
+            var gpu = _gpuConverter;
+            var gpuDevice = _gpuConverterFor;
+            if (gpu == null || gpuDevice == null) return null;
+            var status = DirectXInto(detectionBox, Span<float>.Empty, modelSize, keepFrame: false, gpu, gpuDevice, destination);
+            if (_gpuUnavailable != null && _gpuUnavailableFor == gpuDevice) RetireConverter();   // it failed: the CPU path from now on
+            if (_gpuConverterFor != null && !ReferenceEquals(_gpuConverterFor, _dxDevice)) RetireConverter();   // made for an old device
+            return status;
+        }
+
+        /// <summary>The GPU path isn't used with <paramref name="device"/> (said once; another device tries again).</summary>
+        private void GpuUnavailable(string reason, ID3D11Device? device)
+        {
+            _gpuUnavailableFor = device;
+            _gpuUnavailable = reason;
+            LogManager.Log(LogLevel.Info, $"Screen capture uses the CPU path: {reason}");
+        }
+
+        /// <summary>Moves the converter aside; the AI loop disposes it at its next capture (it may be using it right now).</summary>
+        private void RetireConverter()
+        {
+            lock (_retiredConverters)
+            {
+                if (_gpuConverter != null) _retiredConverters.Add(_gpuConverter);
+                _gpuConverter = null;
+                _gpuConverterFor = null;
+                _gpuConverterCuda = -1;
+            }
+        }
+
+        private void DisposeRetiredConverters()
+        {
+            lock (_retiredConverters)
+            {
+                foreach (var c in _retiredConverters)
+                {
+                    try { c.Dispose(); }
+                    catch (Exception ex) { LogManager.Log(LogLevel.Warning, $"GPU capture: releasing an old converter failed: {ex.Message}"); }
+                }
+                _retiredConverters.Clear();
+            }
+        }
+#endif
+
         /// <summary>A copy of the last captured picture (DirectX keeps one only while keepFrame is set), or null.</summary>
         public Bitmap? CopyLastFrame()
         {
@@ -658,6 +781,9 @@ namespace AILogic
                         catch { }
                     }
 
+#if !WHALES_DIRECTML
+                    RetireConverter();   // the AI loop may be in the middle of a frame with it: it disposes it next time
+#endif
                     _deskDuplication?.Dispose();
                     _stagingTex?.Dispose();
                     _blankTex?.Dispose();
@@ -683,6 +809,9 @@ namespace AILogic
         {
             DisplayManager.DisplayChanged -= OnDisplayChanged;
             DisposeDxgiResources();
+#if !WHALES_DIRECTML
+            DisposeRetiredConverters();   // the AI loop has stopped: nothing uses them any more
+#endif
             screenCaptureBitmap?.Dispose();
         }
         #endregion

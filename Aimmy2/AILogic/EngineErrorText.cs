@@ -11,6 +11,16 @@ namespace Whales2.AILogic
     /// </summary>
     internal static class EngineErrorText
     {
+        /// <summary>
+        /// ONNX Runtime's CUDA provider (1.28 and later) loads cuDNN when a layer first needs it and fails that layer with
+        /// "cuDNN is unavailable or disabled for CUDA Execution Provider" when cuDNN is missing or the wrong build.
+        /// </summary>
+        public static bool CudnnUnavailable(string? text) =>
+            text != null && (text.Contains("cuDNN is unavailable", StringComparison.OrdinalIgnoreCase) ||
+                             // its cuDNN stand-in's error text, when a cuDNN call comes before the check
+                             text.Contains("cuDNN is not available", StringComparison.OrdinalIgnoreCase) ||
+                             text.Contains("cuDNN library was not found", StringComparison.OrdinalIgnoreCase));
+
         /// <summary>A short reason why an engine couldn't run a model. Plain text passes through (scrubbed), so it's safe to
         /// run again on a note that was already explained.</summary>
         public static string Explain(string? raw, string engine)
@@ -27,6 +37,18 @@ namespace Whales2.AILogic
 
             if (Has("have not been partitioned to the CUDAExecutionProvider"))
                 return "parts of it don't run on CUDA";
+            if (Has("no kernel image", "cudaErrorNoKernelImageForDevice", CudaDevices.UnsupportedMarker))
+                return "this graphics card isn't supported by the CUDA build (use DirectML)";
+            if (Has("no CUDA-capable device", "CUDA failure 100"))
+                return "CUDA doesn't see an NVIDIA graphics card";
+            if (Has("driver version is insufficient", "CUDA failure 35", "CUDA_ERROR_INSUFFICIENT_DRIVER"))
+                return "the NVIDIA driver is too old for CUDA 13";
+            if (CudnnUnavailable(text))
+                return trt ? "TensorRT couldn't load cuDNN (check the CUDA setup)" : "cuDNN couldn't be loaded (check the CUDA setup)";
+            // ONNX Runtime's CUDA call failures carry the library's own error: "CUBLAS failure 3: CUBLAS_STATUS_ALLOC_FAILED"
+            var call = Regex.Match(text, @"\b(CUDA|CUBLAS|CUDNN|CUFFT) failure (\d+): ([^;\r\n]+)", RegexOptions.IgnoreCase);
+            if (call.Success)
+                return $"CUDA couldn't start on this graphics card ({call.Groups[1].Value.ToUpperInvariant()} error {call.Groups[2].Value}: {call.Groups[3].Value.Trim()})";
             if (Has("during capture", "cudaStreamEndCapture", "cudaErrorStreamCapture", "graph capture"))
                 return "CUDA graphs couldn't record it";
             if (Has("out of memory", "OUT_OF_MEMORY", "Failed to allocate", "CUDNN_STATUS_ALLOC_FAILED", "cudaErrorMemoryAllocation"))

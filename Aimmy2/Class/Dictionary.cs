@@ -49,7 +49,23 @@ namespace Whales2.Class
             { "Crosshair Thickness", 2 },
             { "Crosshair Gap", 4 },
             { "Crosshair Outline", 1 },
-            { "Crosshair Opacity", 100 }
+            { "Crosshair Opacity", 100 },
+            // Radar: what counts as a sound (dBFS, ms, Hz), its look, and the in-game radar (screen pixels, %)
+            { "Radar Noise Floor", -75 },
+            { "Radar Onset", 6 },
+            { "Radar Shot Threshold", 0.5 },
+            { "Radar Distance Range", 28 },
+            { "Radar Suppression", 300 },
+            { "Radar Low Cut", 150 },
+            { "Radar High Cut", 6000 },
+            { "Radar Rings", 4 },
+            { "Radar Blip Size", 100 },
+            { "Radar Fade", 2.5 },
+            { "Radar Background", 85 },
+            { "Radar Overlay Size", 260 },
+            { "Radar Overlay X", 24 },
+            { "Radar Overlay Y", 24 },
+            { "Radar Overlay Opacity", 90 }
         };
 
         // Make sure the Settings Name is the EXACT Same as the Toggle Name or I will smack you :joeangy:
@@ -81,8 +97,10 @@ namespace Whales2.Class
             { "Debug Mode", false },
             { "UI TopMost", false },
             { "Check For Updates On Start", true },
-            // Find CUDA 12 / cuDNN 9 on start: put them on PATH, or offer to download them
+            // Find CUDA 13 / cuDNN 9 on start: put them on PATH, or offer to download them
             { "Set Up CUDA On Start", true },
+            // CUDA build: DirectX capture resized and converted on the graphics card and handed to CUDA / TensorRT in VRAM
+            { "GPU Capture", true },
             //--
             { "StreamGuard", false },
             //--
@@ -105,7 +123,18 @@ namespace Whales2.Class
             { "Custom Crosshair", false },
             { "Crosshair Hide While Aiming", true },
             // Models → Game profiles: load a config and model when a listed game comes to the front
-            { "Game Profiles", false }
+            { "Game Profiles", false },
+            // Radar: listening, the in-game radar and pop-out, the look, and which sounds show
+            { "Audio Radar", false },
+            { "Radar Overlay", false },
+            { "Radar Popout On Top", true },
+            { "Radar Sweep", true },
+            { "Radar Labels", true },
+            { "Radar Trails", true },
+            { "Radar Ignore Centered", true },
+            { "Radar Show Shots", true },
+            { "Radar Show Steps", true },
+            { "Radar Show Sounds", true }
         };
 
         public static Dictionary<string, dynamic> minimizeState = new()
@@ -144,7 +173,9 @@ namespace Whales2.Class
             { "Scan Size", "Same as the model" },
             { "Target Class", "Best Confidence" },
             { "FOV Style", "Circle" },
-            { "Crosshair Style", "Cross" }
+            { "Crosshair Style", "Cross" },
+            { "Radar Theme", "Whales" },
+            { "Radar Overlay Position", "Top right" }
         };
 
         public static Dictionary<string, dynamic> colorState = new()

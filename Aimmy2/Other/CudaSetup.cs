@@ -24,7 +24,7 @@ namespace Whales2.Other
         NotOnPath,
         /// <summary>Some DLLs aren't on this PC: they can be downloaded.</summary>
         Missing,
-        /// <summary>NVIDIA driver too old for CUDA 12.</summary>
+        /// <summary>NVIDIA driver too old for CUDA 13.</summary>
         DriverTooOld,
         /// <summary>An NVIDIA GPU, but its driver (with CUDA) isn't installed.</summary>
         NoDriver,
@@ -39,13 +39,19 @@ namespace Whales2.Other
     /// <param name="Preload">Every chosen DLL, in load order (empty when some are missing). Loading these by full path
     /// before ONNX Runtime asks for them by name keeps matched sets together (cuBLAS + cuBLASLt, all of cuDNN) even
     /// when Windows would take them from different folders, e.g. a lone cudnn64_9.dll copied into System32.</param>
+    /// <param name="WrongBuildCudnn">Folders with a complete cuDNN 9 that is another CUDA version's build (e.g. CUDA 12's),
+    /// so it can't be used: said in the log and on the setup screen, so "missing" doesn't read as "not installed".</param>
     internal sealed record CudaCheck(
         CudaState State,
         string? DriverVersion,
         IReadOnlyDictionary<string, string> Found,
         IReadOnlyList<string> Missing,
         IReadOnlyList<string> DirsToAdd,
-        IReadOnlyList<string> Preload);
+        IReadOnlyList<string> Preload,
+        IReadOnlyList<string>? WrongBuildCudnn = null)
+    {
+        public IReadOnlyList<string> WrongBuildCudnnDirs => WrongBuildCudnn ?? Array.Empty<string>();
+    }
 
     /// <summary>One NVIDIA redistributable archive (from NVIDIA's redistrib_*.json manifests).</summary>
     internal sealed record CudaPackage(
@@ -79,14 +85,16 @@ namespace Whales2.Other
         double BytesPerSecond);
 
     /// <summary>
-    /// Finds the NVIDIA CUDA 12 and cuDNN 9 DLLs that ONNX Runtime's CUDA provider loads, puts their folders on PATH,
+    /// Finds the NVIDIA CUDA 13 and cuDNN 9 DLLs that ONNX Runtime's CUDA provider loads, puts their folders on PATH,
     /// and when they're missing installs them headless: NVIDIA's redistributable zips (no installer, no admin) are
     /// downloaded, checked against NVIDIA's SHA-256, and only the needed DLLs are unpacked into a per-user folder.
     /// </summary>
     internal static class CudaSetup
     {
-        // onnxruntime_providers_cuda.dll (ONNX Runtime 1.23) imports exactly these (dumpbin /dependents)...
-        public static readonly string[] CudaDlls = { "cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll", "cufft64_11.dll" };
+        // onnxruntime_providers_cuda.dll (ONNX Runtime 1.32, CUDA 13 build) imports cuBLAS and cuBLASLt and loads cuDNN
+        // when a layer needs it (Conv does). cudart64_13.dll is for Whales' own calls (CudaGraphRunner's copies, the GPU
+        // test). cuFFT is only for FFT layers, which detection models don't have, so it isn't set up.
+        public static readonly string[] CudaDlls = { "cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll" };
         // ...plus cudnn64_9.dll, which loads its sub-libraries by name at run time (all must resolve from PATH)
         public static readonly string[] CudnnDlls =
         {
@@ -95,42 +103,44 @@ namespace Whales2.Other
         };
         public static IEnumerable<string> RequiredDlls => CudaDlls.Concat(CudnnDlls);
 
-        /// <summary>CUDA 12 minor-version compatibility needs driver 528.33 or newer on Windows.</summary>
-        public const double MinDriver = 528.33;
-        public const string CudaVersion = "12.9.2";
+        /// <summary>The CUDA major the DLLs must be built for (cuDNN's builds share file names, so it's checked inside them).</summary>
+        public const int CudaMajor = 13;
+
+        /// <summary>CUDA 13 runs on R580 drivers and newer (minor-version compatibility, NVIDIA's CUDA 13 release notes).</summary>
+        public const double MinDriver = 580.00;
+        public const string CudaVersion = "13.0.3";
         public const string CudnnVersion = "9.21.1";
 
         private const string CudaRedist = "https://developer.download.nvidia.com/compute/cuda/redist/";
         private const string CudnnRedist = "https://developer.download.nvidia.com/compute/cudnn/redist/";
 
-        // Pinned from https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.9.2.json and
-        // .../cudnn/redist/redistrib_9.21.1.json (windows-x86_64, cuDNN's cuda12 build). cuDNN 9.22 and later
-        // are ~1.9 GB for Windows, so 9.21.1 (677 MB, with RTX 50-series support) is used.
+        // Pinned from https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.0.3.json and
+        // .../cudnn/redist/redistrib_9.21.1.json (windows-x86_64, cuDNN's cuda13 build). CUDA 13.0 is what ONNX Runtime
+        // 1.32 is built with and what an R580 driver runs natively. Unpacked sizes are the archives' bin\x64 DLLs.
         public static readonly CudaPackage[] Packages =
         {
             new("cudart", "CUDA runtime",
-                CudaRedist + "cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.9.79-archive.zip",
-                3521238, "179e9c43b0735ffe67207b3da556eb5a0c50f3047961882b7657d3b822d34ef8",
-                650_000, new[] { "cudart64_12.dll" }),
-            new("cufft", "cuFFT",
-                CudaRedist + "libcufft/windows-x86_64/libcufft-windows-x86_64-11.4.1.4-archive.zip",
-                198361265, "f26f80bb9abff3269c548e1559e8c2b4ba58ccb8acc6095bbc6404fc962d4b80",
-                287_200_000, new[] { "cufft64_11.dll" }),
+                CudaRedist + "cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.0.96-archive.zip",
+                2873447, "a2ed875f9997aa24904fb70cc9db3acd9308433cde99bc8e63ec1271c9da31b4",
+                480_000, new[] { "cudart64_13.dll" }),
             new("cublas", "cuBLAS",
-                CudaRedist + "libcublas/windows-x86_64/libcublas-windows-x86_64-12.9.2.10-archive.zip",
-                549731131, "62782c354e1536118caab8fe5fd295ac5fd9076e4814aba0bdaf032fe2b833ae",
-                771_300_000, new[] { "cublas64_12.dll", "cublasLt64_12.dll" }),
+                CudaRedist + "libcublas/windows-x86_64/libcublas-windows-x86_64-13.1.1.3-archive.zip",
+                403660026, "d6dfb0f7ad09730bafa1fd948bc65472e28c8a6dc30b4a2b32191f2380f9282b",
+                532_000_000, new[] { "cublas64_13.dll", "cublasLt64_13.dll" }),
             new("cudnn", "cuDNN 9",
-                CudnnRedist + "cudnn/windows-x86_64/cudnn-windows-x86_64-9.21.1.3_cuda12-archive.zip",
-                676848984, "b08e44a464e8d534f334cf9b9aadaecb0614c81bcfeb8b0a30c1fd9890620120",
-                1_054_000_000, Array.Empty<string>(), AllCudnnDlls: true),
+                CudnnRedist + "cudnn/windows-x86_64/cudnn-windows-x86_64-9.21.1.3_cuda13-archive.zip",
+                394593427, "a511373690548296fb75897a259f58a44f2419c89e848e5c46030ee0bd369bf4",
+                552_000_000, Array.Empty<string>(), AllCudnnDlls: true),
         };
 
-        /// <summary>Where Whales' own copy goes: %LOCALAPPDATA%\Whales\cuda12 (or WHALES_CUDA_DIR).</summary>
+        /// <summary>
+        /// Where Whales' own copy goes: %LOCALAPPDATA%\Whales\cuda13 (or WHALES_CUDA_DIR). The CUDA 12 copy earlier
+        /// versions set up (%LOCALAPPDATA%\Whales\cuda12) isn't used: its cuDNN is the CUDA 12 build.
+        /// </summary>
         public static string InstallRoot { get; } =
             Environment.GetEnvironmentVariable("WHALES_CUDA_DIR") is { Length: > 0 } custom
                 ? Path.GetFullPath(custom)
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Whales", "cuda12");
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Whales", "cuda13");
 
         public static string InstallBin => Path.Combine(InstallRoot, "bin");
         private static string DownloadDir => Path.Combine(InstallRoot, "downloads");
@@ -139,8 +149,22 @@ namespace Whales2.Other
 
         // DLLs that must come from the same build, so from one folder: cuBLAS needs its own cuBLASLt, and cudnn64_9.dll
         // loads its sub-libraries by name (Windows would take each from the first folder that has it).
-        private static readonly string[][] MatchedSets = { new[] { "cublasLt64_12.dll", "cublas64_12.dll" }, CudnnDlls };
-        private static readonly string[] SingleDlls = { "cudart64_12.dll", "cufft64_11.dll" };
+        private static readonly string[][] MatchedSets = { new[] { "cublasLt64_13.dll", "cublas64_13.dll" }, CudnnDlls };
+        private static readonly string[] SingleDlls = { "cudart64_13.dll" };
+
+        /// <summary>
+        /// A folder's set can be used: cuDNN must be its CUDA 13 build (the CUDA 12 build has the same file names, e.g. in
+        /// a CUDA 12 Toolkit's bin or Whales' old cuda12 copy, and ONNX Runtime can't use it). The other sets carry the
+        /// CUDA major in their names. A cuDNN that names no CUDA build counts as usable; one that couldn't be read right now
+        /// doesn't (the next check reads it again).
+        /// </summary>
+        private static bool BuiltForThisCuda(string[] set, string dir) =>
+            set != CudnnDlls || (CudaBuildOfDll.TryCudnn(dir, out int? major) && (major == null || major == CudaMajor));
+
+        /// <summary>A folder holding a complete cuDNN 9 of another CUDA version's build.</summary>
+        private static bool OtherCudaBuild(string dir) =>
+            CudnnDlls.All(dll => File.Exists(Path.Combine(dir, dll))) &&
+            CudaBuildOfDll.TryCudnn(dir, out int? major) && major != null && major != CudaMajor;
 
         /// <summary>Quick check (file lookups only, no DLL is loaded): safe to run before the model loads.</summary>
         public static CudaCheck Check()
@@ -176,17 +200,19 @@ namespace Whales2.Other
             }
 
             // Matched sets come from one folder: Whales' copy, else the folder Windows would use for all of them,
-            // else the first complete set found anywhere. No complete set anywhere: the set is missing.
+            // else the first complete set found anywhere. No complete set (of the CUDA 13 build) anywhere: missing.
             foreach (var set in MatchedSets)
             {
+                bool Usable(string d) => HasAll(d, set) && BuiltForThisCuda(set, d);
                 string? dir = null;
-                if (own && HasAll(InstallBin, set)) dir = InstallBin;
+                if (own && Usable(InstallBin)) dir = InstallBin;
                 if (dir == null)
                 {
                     var picks = set.Select(dll => loaderDirs.FirstOrDefault(d => File.Exists(Path.Combine(d, dll)))).ToList();
-                    if (picks.All(d => d != null) && picks.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1) dir = picks[0];
+                    if (picks.All(d => d != null) && picks.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 && BuiltForThisCuda(set, picks[0]!))
+                        dir = picks[0];
                 }
-                dir ??= anywhere.FirstOrDefault(d => HasAll(d, set));
+                dir ??= anywhere.FirstOrDefault(Usable);
                 if (dir == null) missing.AddRange(set);
                 else foreach (var dll in set) Use(dll, dir);
             }
@@ -199,8 +225,33 @@ namespace Whales2.Other
             else if (dirsToAdd.Count > 0) state = CudaState.NotOnPath;
             else state = CudaState.Ready;
 
-            var preload = missing.Count == 0 ? LoadOrder(RequiredDlls).Select(d => found[d]).ToList() : new List<string>();
-            return new CudaCheck(state, driver, found, missing, dirsToAdd, preload);
+            var preload = missing.Count == 0 ? PreloadPaths(found) : new List<string>();
+            // Only worth naming when cuDNN itself is what's missing
+            var wrongBuild = missing.Contains("cudnn64_9.dll", StringComparer.OrdinalIgnoreCase)
+                ? anywhere.Where(OtherCudaBuild).ToList()
+                : new List<string>();
+            return new CudaCheck(state, driver, found, missing, dirsToAdd, preload, wrongBuild);
+        }
+
+        /// <summary>
+        /// Every chosen DLL by full path, in load order, plus cuDNN sub-libraries newer cuDNN 9 versions add (e.g.
+        /// cudnn_engines_tensor_ir64_9.dll) from the chosen cuDNN folder, so cudnn64_9's by-name loads can't pick up a
+        /// same-named file of another cuDNN build earlier on PATH.
+        /// </summary>
+        private static List<string> PreloadPaths(IReadOnlyDictionary<string, string> found)
+        {
+            var paths = RequiredDlls.Select(d => found[d]).ToList();
+            string? cudnnDir = Path.GetDirectoryName(found["cudnn64_9.dll"]);
+            if (cudnnDir != null)
+            {
+                try
+                {
+                    paths.AddRange(Directory.GetFiles(cudnnDir, "cudnn*64_9.dll")
+                        .Where(p => !CudnnDlls.Contains(Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)));
+                }
+                catch { }
+            }
+            return LoadOrder(paths).ToList();
         }
 
         /// <summary>
@@ -216,10 +267,14 @@ namespace Whales2.Other
             return Preload(check.Preload);
         }
 
-        /// <summary>Libraries before the DLLs that import them (cuBLASLt before cuBLAS, cuDNN's graph library first, cudnn64_9 last).</summary>
+        /// <summary>Libraries before the DLLs that import them (cuBLASLt before cuBLAS, cuDNN's graph library first, cudnn64_9 last). Names or full paths.</summary>
         private static IEnumerable<string> LoadOrder(IEnumerable<string> dlls) =>
-            dlls.OrderBy(d => d.Equals("cublasLt64_12.dll", StringComparison.OrdinalIgnoreCase) || d.Equals("cudnn_graph64_9.dll", StringComparison.OrdinalIgnoreCase) ? 0
-                            : d.Equals("cublas64_12.dll", StringComparison.OrdinalIgnoreCase) || d.Equals("cudnn64_9.dll", StringComparison.OrdinalIgnoreCase) ? 2 : 1);
+            dlls.OrderBy(path =>
+            {
+                string d = Path.GetFileName(path);
+                return d.Equals("cublasLt64_13.dll", StringComparison.OrdinalIgnoreCase) || d.Equals("cudnn_graph64_9.dll", StringComparison.OrdinalIgnoreCase) ? 0
+                     : d.Equals("cublas64_13.dll", StringComparison.OrdinalIgnoreCase) || d.Equals("cudnn64_9.dll", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+            });
 
         /// <summary>The packages that hold the given missing DLLs.</summary>
         public static List<CudaPackage> PackagesFor(IEnumerable<string> missingDlls)
@@ -321,22 +376,32 @@ namespace Whales2.Other
                 foreach (System.Collections.DictionaryEntry e in Environment.GetEnvironmentVariables())
                 {
                     string name = e.Key?.ToString() ?? "";
-                    if (name.Equals("CUDA_PATH", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CUDA_PATH_V12", StringComparison.OrdinalIgnoreCase))
-                        dirs.Add(Path.Combine(e.Value?.ToString() ?? "", "bin"));
+                    if (name.Equals("CUDA_PATH", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CUDA_PATH_V13", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // CUDA 13's redistributable archives keep the DLLs in bin\x64; look there and in bin
+                        string root = e.Value?.ToString() ?? "";
+                        dirs.Add(Path.Combine(root, "bin", "x64"));
+                        dirs.Add(Path.Combine(root, "bin"));
+                    }
                 }
             }
             catch { }
 
             string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            dirs.AddRange(VersionDirs(Path.Combine(pf, "NVIDIA GPU Computing Toolkit", "CUDA"), "v12.").Select(d => Path.Combine(d, "bin")));
-            // cuDNN 9's installer: NVIDIA\CUDNN\v9.x\bin\12.y (newer ones add \x64); also a plain bin
+            foreach (var toolkit in VersionDirs(Path.Combine(pf, "NVIDIA GPU Computing Toolkit", "CUDA"), "v13."))
+            {
+                dirs.Add(Path.Combine(toolkit, "bin", "x64"));
+                dirs.Add(Path.Combine(toolkit, "bin"));
+            }
+            // cuDNN 9's installer: NVIDIA\CUDNN\v9.x\bin\13.y (newer ones add \x64); also a plain bin. Which CUDA a
+            // cuDNN folder is for is checked inside its DLLs (BuiltForThisCuda), so a CUDA 12 one is never picked.
             foreach (var cudnn in VersionDirs(Path.Combine(pf, "NVIDIA", "CUDNN"), "v9."))
             {
                 string bin = Path.Combine(cudnn, "bin");
-                foreach (var cuda12 in VersionDirs(bin, "12."))
+                foreach (var cuda13 in VersionDirs(bin, "13."))
                 {
-                    dirs.Add(Path.Combine(cuda12, "x64"));
-                    dirs.Add(cuda12);
+                    dirs.Add(Path.Combine(cuda13, "x64"));
+                    dirs.Add(cuda13);
                 }
                 dirs.Add(Path.Combine(bin, "x64"));
                 dirs.Add(bin);
@@ -382,12 +447,25 @@ namespace Whales2.Other
 
         #region PATH
 
-        /// <summary>Puts the folders first on this process's PATH, so ONNX Runtime finds the DLLs without a restart.</summary>
-        public static void AddToProcessPath(IEnumerable<string> dirs)
+        /// <summary>
+        /// Puts the folders first on this process's PATH, so ONNX Runtime finds the DLLs without a restart. Folders already
+        /// on it stay where they are, unless <paramref name="moveToFront"/>: then they move ahead of the rest (for DLLs
+        /// loaded later by bare name, e.g. TensorRT's builder resource, which must come from the chosen folder).
+        /// </summary>
+        public static void AddToProcessPath(IEnumerable<string> dirs, bool moveToFront = false)
         {
             var current = LiteralPath(Environment.GetEnvironmentVariable("PATH")).ToList();
+            var wanted = dirs.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var keys = new HashSet<string>(wanted.Select(LiteralKey), StringComparer.OrdinalIgnoreCase);
+            if (moveToFront)
+            {
+                var front = current.Take(wanted.Count).Select(LiteralKey).ToList();
+                if (front.Count == wanted.Count && front.SequenceEqual(wanted.Select(LiteralKey), StringComparer.OrdinalIgnoreCase)) return;
+                Environment.SetEnvironmentVariable("PATH", string.Join(";", wanted.Concat(current.Where(p => !keys.Contains(LiteralKey(p))))));
+                return;
+            }
             var have = new HashSet<string>(current.Select(LiteralKey), StringComparer.OrdinalIgnoreCase);
-            var add = dirs.Where(d => !have.Contains(LiteralKey(d))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var add = wanted.Where(d => !have.Contains(LiteralKey(d))).ToList();
             if (add.Count == 0) return;
             Environment.SetEnvironmentVariable("PATH", string.Join(";", add.Concat(current)));
         }
@@ -462,6 +540,109 @@ namespace Whales2.Other
             {
                 try { SendMessageTimeout(new IntPtr(0xFFFF), 0x001A, UIntPtr.Zero, "Environment", 0x0002, 3000, out _); } catch { }
             });
+        }
+
+        /// <summary>
+        /// The user's saved PATH without <paramref name="dir"/>: every other entry stays exactly as written (empty ones and
+        /// unexpanded %VARS% too). Null when the folder isn't on it, so nothing needs saving.
+        /// </summary>
+        internal static string? PathWithout(string raw, bool expands, string dir)
+        {
+            string want = LiteralKey(dir);
+            var parts = raw.Split(';');
+            var kept = parts.Where(e => e.Trim().Length == 0 ||
+                !LiteralKey((expands ? Environment.ExpandEnvironmentVariables(e) : e).Trim().Trim('"')).Equals(want, StringComparison.OrdinalIgnoreCase)).ToList();
+            return kept.Count == parts.Length ? null : string.Join(";", kept);
+        }
+
+        /// <summary>Takes the folder off the user's PATH (HKCU\Environment), keeping the rest as it is. True when it was there.</summary>
+        public static bool RemoveFromUserPath(string dir)
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey("Environment", writable: true))
+            {
+                string? name = key.GetValueNames().FirstOrDefault(n => n.Equals("Path", StringComparison.OrdinalIgnoreCase));
+                if (name == null) return false;
+                var kind = key.GetValueKind(name);
+                string raw = key.GetValue(name, "", RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
+                if (PathWithout(raw, kind != RegistryValueKind.String, dir) is not { } value) return false;
+                key.SetValue(name, value, kind == RegistryValueKind.String ? RegistryValueKind.String : RegistryValueKind.ExpandString);
+            }
+            BroadcastEnvironmentChange();
+            return true;
+        }
+
+        #endregion
+
+        #region The CUDA 12 copy earlier versions set up
+
+        /// <summary>Where Whales up to v2.10.0 put its own CUDA 12 copy. Settable so tests never touch the real folder.</summary>
+        internal static string LegacyRoot { get; set; } =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Whales", "cuda12");
+
+        /// <summary>
+        /// The old CUDA 12 copy's size in bytes when it's there (its whales-cuda.json says CUDA 12.x), else null. This
+        /// version can't use it (its cuDNN is the CUDA 12 build), so the setup offers to remove it.
+        /// </summary>
+        public static long? LegacyCopySize()
+        {
+            try
+            {
+                if (Path.GetFullPath(LegacyRoot).TrimEnd('\\').Equals(Path.GetFullPath(InstallRoot).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return null;
+                string manifest = Path.Combine(LegacyRoot, "whales-cuda.json");
+                if (!File.Exists(manifest)) return null;
+                using (var doc = JsonDocument.Parse(File.ReadAllText(manifest)))
+                {
+                    if (!doc.RootElement.TryGetProperty("cuda", out var cuda) || cuda.GetString() is not { } version ||
+                        !version.StartsWith("12.", StringComparison.Ordinal)) return null;
+                }
+                return new DirectoryInfo(LegacyRoot).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Deletes the old CUDA 12 copy and takes its bin folder off the user's PATH once it's empty. Files in use (loaded
+        /// into this or another program) stay. Returns the bytes that couldn't be deleted.
+        /// </summary>
+        public static long RemoveLegacyCopy()
+        {
+            if (LegacyCopySize() == null) return 0;
+            long left = 0;
+            // whales-cuda.json is what marks the folder as the old copy: it goes last, and only once everything else is
+            // gone, so a removal stopped by files in use (an older Whales still running) can be offered again later
+            string manifest = Path.GetFullPath(Path.Combine(LegacyRoot, "whales-cuda.json"));
+            foreach (var file in Directory.EnumerateFiles(LegacyRoot, "*", SearchOption.AllDirectories)
+                         .Where(f => !Path.GetFullPath(f).Equals(manifest, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                long length = 0;
+                try
+                {
+                    length = new FileInfo(file).Length;
+                    IntPtr loaded = GetModuleHandle(Path.GetFileName(file));
+                    if (loaded != IntPtr.Zero && ModulePath(loaded) is { } path &&
+                        string.Equals(Path.GetFullPath(path), Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase))
+                    {
+                        left += length;
+                        continue;
+                    }
+                    File.Delete(file);
+                }
+                catch { left += length; }
+            }
+            if (left == 0)
+            {
+                try { File.Delete(manifest); } catch { left += 1; }
+            }
+            foreach (var dir in Directory.EnumerateDirectories(LegacyRoot, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(LegacyRoot))
+            {
+                try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch { }
+            }
+            string bin = Path.Combine(LegacyRoot, "bin");
+            if (!Directory.Exists(bin))
+            {
+                try { RemoveFromUserPath(bin); } catch { }
+            }
+            return left;
         }
 
         #endregion
@@ -573,22 +754,24 @@ namespace Whales2.Other
             try { if (!Directory.EnumerateFileSystemEntries(DownloadDir).Any()) Directory.Delete(DownloadDir); } catch { }
         }
 
-        /// <summary>Every DLL this package provides is already in <see cref="InstallBin"/> (sizes match the archive).</summary>
+        /// <summary>
+        /// Every DLL this package provides is already in <see cref="InstallBin"/>, unpacked from this very archive (sizes
+        /// match). The archive is checked because an older version's files can have the same names and sizes (cuDNN's CUDA
+        /// 12 and CUDA 13 builds do, for some files), e.g. in a WHALES_CUDA_DIR folder set up by an earlier Whales.
+        /// </summary>
         private static bool Unpacked(CudaPackage p)
         {
             try
             {
-                string manifest = Path.Combine(InstallRoot, "whales-cuda.json");
-                if (!File.Exists(manifest)) return false;
-                using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
-                if (!doc.RootElement.TryGetProperty("files", out var files)) return false;
+                var (sizes, archives) = ReadManifest();
                 bool any = false;
-                foreach (var f in files.EnumerateObject())
+                foreach (var (name, size) in sizes)
                 {
-                    if (!p.Wants(f.Name)) continue;
+                    if (!p.Wants(name)) continue;
                     any = true;
-                    var fi = new FileInfo(Path.Combine(InstallBin, f.Name));
-                    if (!fi.Exists || fi.Length != f.Value.GetInt64()) return false;
+                    if (!archives.TryGetValue(name, out var archive) || !archive.Equals(p.FileName, StringComparison.OrdinalIgnoreCase)) return false;
+                    var fi = new FileInfo(Path.Combine(InstallBin, name));
+                    if (!fi.Exists || fi.Length != size) return false;
                 }
                 return any && (p.AllCudnnDlls ? CudnnDlls : p.Dlls).All(d => File.Exists(Path.Combine(InstallBin, d)));
             }
@@ -690,7 +873,7 @@ namespace Whales2.Other
             if (entries.Count == 0) throw new InvalidDataException($"{p.Label}: no DLLs found in the archive.");
 
             long total = entries.Sum(e => e.Length), done = 0;
-            var sizes = ReadManifestFiles();
+            var (sizes, archives) = ReadManifest();
             var buffer = new byte[1 << 20];
             foreach (var entry in entries)
             {
@@ -698,7 +881,9 @@ namespace Whales2.Other
                 // entry.Name has no folders, so nothing can be written outside the bin folder
                 string target = Path.Combine(InstallBin, entry.Name);
                 var existing = new FileInfo(target);
-                if (existing.Exists && existing.Length == entry.Length && sizes.TryGetValue(entry.Name, out long known) && known == entry.Length)
+                // Kept only when this archive wrote it (a retry after a later package failed)
+                if (existing.Exists && existing.Length == entry.Length && sizes.TryGetValue(entry.Name, out long known) && known == entry.Length &&
+                    archives.TryGetValue(entry.Name, out var from) && from.Equals(p.FileName, StringComparison.OrdinalIgnoreCase))
                 {
                     done += entry.Length;
                     report(done, total);
@@ -728,7 +913,8 @@ namespace Whales2.Other
                     throw new IOException($"{entry.Name} is in use. Close other programs using CUDA (or restart Whales) and try again.");
                 }
                 sizes[entry.Name] = entry.Length;
-                WriteManifestFiles(sizes);
+                archives[entry.Name] = p.FileName;
+                WriteManifestFiles(sizes, archives);
                 report(done, total);
             }
 
@@ -744,27 +930,32 @@ namespace Whales2.Other
 
         private static string ManifestPath => Path.Combine(InstallRoot, "whales-cuda.json");
 
-        private static Dictionary<string, long> ReadManifestFiles()
+        /// <summary>whales-cuda.json: each unpacked DLL's size, and the archive it came from (missing in older manifests).</summary>
+        private static (Dictionary<string, long> Sizes, Dictionary<string, string> Archives) ReadManifest()
         {
             var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var archives = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                if (!File.Exists(ManifestPath)) return sizes;
+                if (!File.Exists(ManifestPath)) return (sizes, archives);
                 using var doc = JsonDocument.Parse(File.ReadAllText(ManifestPath));
                 if (doc.RootElement.TryGetProperty("files", out var files))
                     foreach (var f in files.EnumerateObject()) sizes[f.Name] = f.Value.GetInt64();
+                if (doc.RootElement.TryGetProperty("archives", out var from))
+                    foreach (var f in from.EnumerateObject()) if (f.Value.GetString() is { } archive) archives[f.Name] = archive;
             }
             catch { }
-            return sizes;
+            return (sizes, archives);
         }
 
-        private static void WriteManifestFiles(Dictionary<string, long> sizes, IEnumerable<CudaPackage>? packages = null)
+        private static void WriteManifestFiles(Dictionary<string, long> sizes, Dictionary<string, string> archives, IEnumerable<CudaPackage>? packages = null)
         {
             var data = new Dictionary<string, object>
             {
                 ["cuda"] = CudaVersion,
                 ["cudnn"] = CudnnVersion,
-                ["files"] = sizes.OrderBy(k => k.Key).ToDictionary(k => k.Key, k => k.Value)
+                ["files"] = sizes.OrderBy(k => k.Key).ToDictionary(k => k.Key, k => k.Value),
+                ["archives"] = archives.OrderBy(k => k.Key).ToDictionary(k => k.Key, k => k.Value)
             };
             if (packages != null) data["packages"] = packages.Select(p => p.FileName).ToArray();
             string temp = ManifestPath + ".tmp";
@@ -772,7 +963,11 @@ namespace Whales2.Other
             File.Move(temp, ManifestPath, overwrite: true);
         }
 
-        private static void WriteManifest(IEnumerable<CudaPackage> packages) => WriteManifestFiles(ReadManifestFiles(), packages);
+        private static void WriteManifest(IEnumerable<CudaPackage> packages)
+        {
+            var (sizes, archives) = ReadManifest();
+            WriteManifestFiles(sizes, archives, packages);
+        }
 
         #endregion
 
@@ -790,6 +985,10 @@ namespace Whales2.Other
             foreach (var path in paths)
             {
                 string name = Path.GetFileName(path);
+                // A cuDNN sub-library beyond the required set (PreloadPaths) is loaded so another copy can't be picked up,
+                // but cuDNN may never load it itself: only a different copy already loaded is a problem then
+                bool optional = name.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase) &&
+                                !CudnnDlls.Contains(name, StringComparer.OrdinalIgnoreCase);
                 IntPtr loaded = GetModuleHandle(name);
                 if (loaded != IntPtr.Zero)
                 {
@@ -799,7 +998,7 @@ namespace Whales2.Other
                     continue;
                 }
                 // LOAD_WITH_ALTERED_SEARCH_PATH: what it imports comes from its own folder first
-                if (LoadLibraryEx(path, IntPtr.Zero, 0x00000008) == IntPtr.Zero)
+                if (LoadLibraryEx(path, IntPtr.Zero, 0x00000008) == IntPtr.Zero && !optional)
                     problems.Add($"{name} couldn't be loaded (error {Marshal.GetLastWin32Error()})");
             }
             return problems;
@@ -816,7 +1015,7 @@ namespace Whales2.Other
             var missing = RequiredDlls.Where(d => !check.Found.ContainsKey(d)).ToList();
             if (missing.Count > 0) return $"Not found: {string.Join(", ", missing)}";
 
-            var problems = Preload(LoadOrder(RequiredDlls).Select(d => check.Found[d]));
+            var problems = Preload(PreloadPaths(check.Found));
             if (problems.Count > 0)
             {
                 needsRestart = problems.Any(p => p.Contains("already loaded"));
@@ -825,13 +1024,16 @@ namespace Whales2.Other
 
             try
             {
-                IntPtr cudart = GetModuleHandle("cudart64_12.dll");
+                IntPtr cudart = GetModuleHandle("cudart64_13.dll");
                 if (cudart == IntPtr.Zero) return "The CUDA runtime didn't load.";
                 var count = Marshal.GetDelegateForFunctionPointer<CudaIntOut>(NativeLibrary.GetExport(cudart, "cudaGetDeviceCount"));
                 int status = count(out int devices);
-                if (status == 35) return "Your NVIDIA driver is too old for CUDA 12. Update it, then restart Whales.";
+                if (status == 35) return "Your NVIDIA driver is too old for CUDA 13. Update it, then restart Whales.";
                 if (status == 100 || (status == 0 && devices < 1)) return "CUDA doesn't see an NVIDIA GPU.";
                 if (status != 0) return $"CUDA couldn't start (error {status}).";
+                // CUDA starts on any NVIDIA card, but ONNX Runtime's CUDA code only runs on some (CudaDevices.RunsCudaBuild)
+                var (_, device) = Whales2.AILogic.CudaDevices.Resolve(EngineSettings.GpuKey);
+                if (Whales2.AILogic.CudaDevices.TooOldForCuda(device) is { } tooOld) return tooOld;
                 return null;
             }
             catch (Exception ex)
