@@ -18,44 +18,42 @@
 > [!NOTE]
 > **Whales is a fork of [Aimmy](https://github.com/Babyhamsta/Aimmy)**, made by Babyhamsta, MarsQQ and Taylor. All the original work, ideas and credit belong to them and the Aimmy contributors (see [Credits](#credits)). This fork adds CUDA, hardware mouse devices, a new interface and reworked aiming. It is not made or supported by the Aimmy team, so please don't ask them for help with it.
 
-## Current release: v2.10.0
+## Current release: v2.10.1
 
-**[v2.10.0: Three-column layout, custom crosshair, game profiles](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.10.0)**, released 18 December 2026.
+**[v2.10.1: Audio radar, CUDA 13, every layer on the graphics card](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.10.1)**, released 21 December 2026.
 
 | Download | What it's for |
 |---|---|
-| `Whales-v2.10.0-Debug-x64.zip` (about 209 MB) | **New installs, CUDA build** (NVIDIA cards). The whole app, including ONNX Runtime and its CUDA provider. CUDA 12 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Performance](#performance)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.10.0-DirectML-Debug-x64.zip` (about 21 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
-| `Whales-v2.10.0-app-only-ort1.23.20251021.3.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
-| `Whales-v2.10.0-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
+| `Whales-v2.10.1-Debug-x64.zip` (about 154 MB) | **New installs, CUDA build** (NVIDIA GTX 16 / RTX 20 series or newer, driver 580 or newer). The whole app, including ONNX Runtime and its CUDA provider. CUDA 13 and cuDNN 9 aren't in the zip, but Whales finds them or sets them up for you when it opens (see **Set up CUDA on start** under [Performance](#performance)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.10.1-DirectML-Debug-x64.zip` (about 22 MB) | **New installs, DirectML build** (any DirectX 12 card: NVIDIA, AMD or Intel). The whole app with ONNX Runtime for DirectML; no CUDA or cuDNN to install (you still need the .NET 8 Desktop Runtime and the Visual C++ Redistributable from [Requirements](#requirements)). Extract all of it to a normal folder and run `WhaleCumOrganizer.exe`. |
+| `Whales-v2.10.1-app-only-ort1.32.0.20261112.zip` (about 7 MB) | **Updates of the CUDA build.** Only Whales' own files. The built-in updater picks it, so you normally never download it by hand. |
+| `Whales-v2.10.1-DirectML-app-only-ort1.23.20250926.7.zip` (about 7 MB) | **Updates of the DirectML build**, the same way. |
 
 On v2.5.6 or later, Whales offers the update itself when it starts, or click **Check for Updates** in Settings → About. Your models and settings are kept. From v2.6.3 the update window asks which build to install; updaters before v2.6.3 install the CUDA build. **Performance → Switch build** changes the build any time.
+
+> [!IMPORTANT]
+> **CUDA build: set CUDA up once more.** v2.10.1 runs on CUDA 13, so the CUDA 12 files earlier versions used aren't used any more. When it starts, Whales offers to set CUDA 13 up (about 0.8 GB to download from NVIDIA, only what's missing; your NVIDIA driver must be 580 or newer). If you use TensorRT, set it up again too (**Performance → Set up TensorRT**), and the first load of each model builds its TensorRT engine again. Updating from v2.10.0 downloads the full zip once, because ONNX Runtime changed.
 
 > [!NOTE]
 > **Coming from v2.8.1 or older?** Sensitivity got a new scale in v2.9.0, so re-adjust yours: the [v2.9.0 release notes](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0) have a table that converts your old value.
 
-**New in v2.10.0**
+**New in v2.10.1**
 
-- **Three columns, and every feature on the tab it belongs to.** The window opens wider (1500 by 880, or smaller to fit your screen) and every page shows its cards in three columns: two on a narrow window, one in the Simple layout. What moved:
-  - **Aim:** the aim keys and the aim assist toggle key (Activation), and a new **Search area** card with FOV size and Dynamic FOV.
-  - **Visuals:** the FOV ring, the new crosshair, the target overlay and **Hide from recordings**.
-  - **Models:** your configs (**Save config**, config share codes), **Game profiles** and **Training data**. The library's tabs are now Models, Configs, Get models and Get configs.
-  - **Device:** a **Board setup** card with the sketch builder and RP2350 setup, both always shown.
-  - **Performance:** an **Engine** card (graphics card, engine, TensorRT, CUDA setup, **Switch build**) and **Benchmark**, next to the graphs.
-  - **Settings:** layout, appearance, hotkey notices, phone remote and app options. Each hotkey is now on its own page only.
-- **Custom crosshair** (Visuals → Crosshair). Your own crosshair in the exact middle of the screen: Cross, Cross and dot, Dot, Circle or Circle and dot, with colour, size, thickness, gap, outline and opacity, hidden while you hold an aim key. It's left out of screen capture, so the model never sees it in the middle of its picture (recordings and streams don't show it either). Its shape is part of configs.
-- **Game profiles** (Models → Game profiles). Link a game to a config, a model or both. When the game starts, or comes to the front after another game in your list, Whales loads them and a small label says so. Whales only asks Windows which program is in front: it never opens the game's process.
-- **Fixes:** a sub-page (sketch builder, RP2350 setup, what's new) no longer leaves the sidebar stuck on the previous page, those pages keep their reading width again, and Home's Quick tune describes Sensitivity the v2.9.0 way.
+- **Audio radar** (the new [Radar](#radar) page). Whales listens to the sound your game plays (or an input device) and shows where sudden sounds come from, how far away they are and whether they're gunfire, footsteps or something else. Distance is measured against how loud nearby sounds are in your game, learned from the loudest ones, so quiet mixes work too. 5.1 and 7.1 outputs place sounds all around you; stereo gives left or right. Presets, six themes, an in-game radar over the game and a pop-out window, both left out of screen capture. It only hears the PC's sound: it reads nothing from the game.
+- **CUDA 13 and ONNX Runtime 1.32** (CUDA build). Models exported with newer ONNX versions run fully on the graphics card: an opset 20 Apex model went from 7.52 ms per run (part CPU, no CUDA graphs) to 2.20 ms on an RTX 4080 Laptop GPU. **Set up CUDA** downloads about 0.8 GB instead of 1.4 GB, and TensorRT moves to 10.16.1 for CUDA 13. Cards: GTX 16, RTX 20, 30, 40 and 50 series; older cards are pointed to the DirectML build.
+- **Models exported at ONNX opset 22 to 24 run on the graphics card** in both builds. Whales checks every layer and runs a copy stamped opset 21 when the model is the same there (see [Supported models](#supported-models)): MW4-WZ at opset 22 went from 175 ms to 2.8 ms per run on DirectML, and from 6.8 ms to 2.6 ms on CUDA, with CUDA graphs back on. DirectML can now load opset 24 models.
+- **Capture on the GPU** (Performance, CUDA build, on by default). The screen picture stays in graphics memory: it's resized and converted on your NVIDIA card and handed straight to CUDA graphs or TensorRT, which now also runs from graphics memory. Whales' CPU use with TensorRT dropped from about 17% to 11–15%.
+- **No more silent CPU fallback.** When CUDA or cuDNN is missing or can't start, the **Engine** chip turns amber with the reason and Whales opens the fix (set up CUDA, update the driver, or switch to the DirectML build). Models partly on the CPU show **CUDA · part CPU**, and the FPS chip no longer counts the live view.
 
 **Recent releases**
 
 | Version | Highlights |
 |---|---|
+| [v2.10.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.10.1) | An **audio radar** that shows where gunfire and footsteps come from, **CUDA 13** with every common layer on the graphics card, **opset 22 to 24 models on the GPU**, and **capture on the GPU** |
 | [v2.10.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.10.0) | **Three columns** with every feature on the tab it belongs to, a **custom crosshair** the model never sees, and **game profiles** that load a config and model when you switch games |
 | [v2.9.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0) | A **new Sensitivity scale** (0.70 locks on, 0.90 trails like a person; re-adjust yours), smoother on target, and **steadier tracking in long sessions** |
 | [v2.8.1](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.1) | **Pose and OBB models without metadata** load correctly: their keypoints and rotation angle are no longer read as classes |
 | [v2.8.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.8.0) | A **phone remote** with live status, aim assist, model and config pickers and Quick tune; **YOLO26** in every export mode; OBB models aim at the box around the rotated one |
-| [v2.7.0](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.7.0) | **Scan size** for any model (fixed-size ones too), **config share codes**, TensorRT optimizes new models **in the background**, a **hotkey label and sound** |
 
 Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases).
 
@@ -73,6 +71,7 @@ Every release, with its full notes: [Releases](https://github.com/DEORA2/Whales-
   - [Aim](#aim)
   - [Movement paths](#movement-paths)
   - [Visuals](#visuals)
+  - [Radar](#radar)
   - [Models](#models)
   - [Device](#device)
   - [Performance](#performance)
@@ -97,15 +96,17 @@ Aimmy's website is [aimmy.dev](https://aimmy.dev/) and its Discord is [discord.g
 
 | Area | What's different from Aimmy 2.5.0 |
 |---|---|
-| **Detection engine** | Runs on **NVIDIA CUDA** through ONNX Runtime GPU, with **CUDA graphs** when the model supports them (about 40% faster per frame in testing). From v2.6.3 every release also has a separate **DirectML build** for any DirectX 12 graphics card (NVIDIA, AMD or Intel), and the updater asks which build you want. Both fall back to the CPU if the GPU can't be used. |
+| **Detection engine** | Runs on **NVIDIA CUDA** through ONNX Runtime GPU, with **CUDA graphs** when the model supports them (about 40% faster per frame in testing). From v2.10.1 the CUDA build runs on ONNX Runtime 1.32 and CUDA 13, and with DirectX capture and CUDA graphs or TensorRT the screen picture can go to the model without leaving the graphics card (**Capture on the GPU**). From v2.6.3 every release also has a separate **DirectML build** for any DirectX 12 graphics card (NVIDIA, AMD or Intel), and the updater asks which build you want. Both fall back to the CPU if the GPU can't be used. |
 | **Mouse output** | Moves the mouse through an **Arduino** (with a USB Host Shield) over a COM port, or an **RP2350** board as a USB HID device. Movement comes from real hardware, not Windows' software input. |
-| **Interface** | A new sidebar layout: Home, Aim, Visuals, Models, Device, Performance and Settings pages with their cards in three columns, live status chips, a quick-tune panel and a **Show advanced** switch that hides settings most people never touch. |
+| **Interface** | A new sidebar layout: Home, Aim, Visuals, Radar, Models, Device, Performance and Settings pages with their cards in three columns, live status chips, a quick-tune panel and a **Show advanced** switch that hides settings most people never touch. |
 | **Movement paths** | 18 paths for how the crosshair travels to a new target, each with a live preview on the Aim page. |
 | **Aiming** | Reworked tracking: frame-rate independent speed, sub-pixel accuracy, a Sensitivity scale from a full lock-on to human-like trailing, and an ease on target that keeps the crosshair steady. |
 | **Sticky aim** | Rewritten. It follows the same target between frames, holds on through brief detection drop-outs, and only switches when you move your crosshair onto another target. |
 | **Models** | Image sizes from 160 to 1024 px, and support for every YOLO output format from YOLOv5 to YOLO26 (see [Supported models](#supported-models)). |
 | **Phone remote** | Your phone's browser shows live status and switches aim assist, the model and configs, and moves the Quick tune sliders, over your home Wi-Fi (see [Phone remote](#phone-remote)). |
+| **Audio radar** | From v2.10.1, the **Radar** page shows where sudden sounds in the game's audio come from, how far away they are and what they are (gunfire, footsteps or other sounds), on the page, in a pop-out window and over the game (see [Radar](#radar)). It only listens to the sound your PC plays, or a recording device: it reads nothing from the game. |
 | **Memory** | Lower RAM use: memory-hungry options are turned off, and the libraries ship as normal DLLs instead of being packed into the exe. |
+
 ## How it works
 
 ```mermaid
@@ -119,12 +120,14 @@ flowchart LR
 
 While you hold your aim key, Whales captures a square around your crosshair, runs it through the model, picks a target inside your FOV, works out where on the target to aim, and sends a small mouse movement to your device. This repeats every frame, usually hundreds of times a second.
 
+The **Radar** page works apart from this, and from the model. It listens to the sound Windows plays on your output device (WASAPI loopback), or to a recording device, on a background thread, picks out sudden sounds, and places each one by how loud it was in each channel: the direction from the stereo, 5.1 or 7.1 channels, the distance from how much quieter it was than the loudest recent sounds. The audio is never recorded or saved, and the radar reads nothing from the game.
+
 ## Requirements
 
 - **Windows 10 or 11, 64-bit.**
 - **[.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)** and the **[Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
 - **A graphics card**, for the build you download (every release from v2.6.3 has both):
-  - **CUDA build** (`Whales-vX-Debug-x64.zip`): an **NVIDIA GPU** with the **CUDA 12** runtime and **cuDNN 9** on your `PATH`. Whales checks for them when it opens: if they're installed but Windows can't find them, it adds them to your `PATH`; if they're missing, it offers to set them up for you (see **Set up CUDA on start** under [Performance](#performance)). Without them Whales still runs, but on the CPU, which is much slower.
+  - **CUDA build** (`Whales-vX-Debug-x64.zip`): an **NVIDIA GTX 16, RTX 20, 30, 40 or 50 series card** (compute capability 7.5, 8.x or 12.x), an **NVIDIA driver 580 or newer**, and the **CUDA 13** runtime and **cuDNN 9 for CUDA 13** on your `PATH`. From v2.10.1 the CUDA build runs on ONNX Runtime 1.32 and CUDA 13: CUDA 12 files, including the copy earlier versions set up in `%LOCALAPPDATA%\Whales\cuda12`, aren't used any more, so Whales sets up CUDA 13 once (about 0.8 GB to download). Whales checks for them when it opens: if they're installed but Windows can't find them, it adds them to your `PATH`; if they're missing, it offers to set them up for you (see **Set up CUDA on start** under [Performance](#performance)). Without them Whales still runs, but on the CPU, usually 10 to 40 times slower: the **Engine** chip turns amber and Whales offers the fix. Older NVIDIA cards (GTX 10 series, MX 150-350 and older) and the compute 9-11 data-centre cards (H100, B200) can't run the CUDA build at all, because ONNX Runtime's CUDA code doesn't include them: use the DirectML build, which Whales offers to switch to. In a PC with two NVIDIA cards, Whales uses the supported one unless you picked the other on the Performance page.
   - **DirectML build** (`Whales-vX-DirectML-Debug-x64.zip`): any **DirectX 12** graphics card, NVIDIA, AMD or Intel. No CUDA or cuDNN needed.
 - **A mouse device** for aim assist to move your mouse:
   - **Arduino** (e.g. a Leonardo) with a **USB Host Shield**, controlled over its **COM port**. Make and upload the sketch with the built-in **sketch builder** (Device → **Make a sketch for your board**). No Arduino software yet? Whales sets up the Arduino IDE for you.
@@ -159,8 +162,8 @@ Each page shows its cards in three columns (two on a narrow window, one in the S
 | **Whale logo** (top of the sidebar) | Shows what's going on at a glance: whether a model is loaded, whether your mouse board is connected, and when aim assist is on. |
 | **Aim assist switch** (bottom of the sidebar) | The master switch, also shown on Home and Aim. Below it you see the model status, your aim key and your aim assist toggle key. |
 | **Show advanced** | Shows or hides the advanced settings on every page. |
-| **FPS** | How many new screen frames the model checked in the last second. The model only runs when the screen has changed, so this can't go above your monitor's refresh rate (or your game's frame rate, if that's lower). It reads 0 while you aren't aiming. |
-| **Engine** | What is running the model: **CUDA** (CUDA build), **DirectML** (DirectML build) or **CPU**. When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. In the DirectML build, a click shows which build you have and which graphics card the model runs on, with a **Switch to CUDA** button. |
+| **FPS** | How many new screen frames the model checked in the last second. The model only runs when the screen has changed, so this can't go above your monitor's refresh rate (or your game's frame rate, if that's lower). It reads 0 while you aren't aiming, and **–** while only Home's live view runs (the live view checks about 15 frames a second on purpose, so that isn't your detection speed). |
+| **Engine** | What is running the model: **CUDA** (CUDA build), **DirectML** (DirectML build) or **CPU**. It turns amber when the model runs on the CPU (hover for why; the first time in a session Whales opens the fix: set up CUDA, update the driver, or switch to the DirectML build) or shows **CUDA · part CPU** when some of the model's layers can't run on CUDA and run on the CPU every frame (slower than the model's size suggests; hover for why and what helps). When a model loads, a notice also says whether CUDA graphs (the fastest mode) are in use. Click it to check the CUDA setup; while a CUDA setup runs in the background it shows how far it is. In the DirectML build, a click shows which build you have and which graphics card the model runs on, with a **Switch to CUDA** button. |
 | **Update ready** | Shown when an update was downloaded with **Update later**. It installs when you close Whales; click it to restart and install it now, or to remove it. |
 | **Port chip** | Shows whether your mouse device is connected. With **Arduino** (COM port), click it to pick a port and connect or disconnect. With **Arduino (Raw HID)**, **RP2350** or **RP2350 (Raw HID)**, it shows that board's status (**Raw HID**, **RP2350** or **RP2350 Raw HID**) and clicking it opens the Device page. |
 
@@ -321,6 +324,92 @@ The style, size, thickness, gap, outline and opacity are part of configs, so a c
 
 The **Preview** card shows your FOV, crosshair, boxes and tracers at real proportions and updates as you change them.
 
+### Radar
+
+From v2.10.1. The Radar page shows where sudden sounds in the game's audio come from, how far away they are, and what they most likely were: **gunfire**, **footsteps** or **other sounds** (doors, reloads, impacts). Steady sound and music are ignored. It only hears the sound your PC plays, or a recording device you pick: it reads nothing from the game, and the audio is never recorded or saved. The radar card spans two columns, with **Radar settings** beside it.
+
+**Radar**
+
+You're in the middle, facing up (**FRONT**). Each sound shows as a blip in the direction it came from, and the closer it is to the middle, the louder it was compared with the loudest recent sounds. Gunfire, footsteps and other sounds each have their own colour, shown under the radar. A new blip pings once and then fades; more sounds of the same kind from about the same place soon after move that blip instead of adding new ones. With a stereo source the back half is shaded (**BEHIND UNKNOWN (STEREO)**), because only left and right can be told.
+
+| Item | What it does |
+|---|---|
+| **Status** | The pill and line above the radar: **OFF** (not listening), **STARTING** (looking for or opening the device), **LIVE**, **QUIET** (nothing above the noise floor for 4 seconds), **NO DEVICE** (the chosen device isn't connected, or there's no device of that kind), **NO DIRECTION** (the device gives one channel, or channels without a known speaker layout, so no direction can be told) or **ERROR** (the device stopped or couldn't start; the line says why). While it listens, the line names the device and its format, such as `Speakers · 48 kHz · 7.1`, and says so when only left and right can be told. |
+| **Start** / **Stop** | Starts or stops listening, the same as **Listen** under Radar settings. |
+| **Pop-out** | Opens or closes the radar in its own window (see **Overlay** below). It starts listening if it's off. |
+| **In-game** | Turns the in-game radar on or off, the same as **In-game radar** under Overlay. Switching it on starts listening if it's off. |
+| **Recent sounds** | The last 6 sounds: what it was (**Gunfire**, **Footstep** or **Sound**), where it came from (such as `front-right (+40°)`, or `left (30°)` in stereo), how far (**close**, **mid** or **far**) and how long ago, with how many of each kind it has shown since Whales opened. |
+
+**Radar settings: Audio**
+
+The **Radar settings** card has three tabs: **Audio**, **Style** and **Overlay**. The Audio tab picks what the radar listens to and what counts as a sound.
+
+| Option | What it does |
+|---|---|
+| **Listen** | Turns the radar on. Off by default. If it was on when you closed Whales, it listens again when Whales opens. |
+| **Listen to** | **Game sound** (default): what you hear, from an output device. **Input device**: a recording device, such as a capture card's audio, line-in or a virtual cable. |
+| **Device** | Where that sound plays or comes in: use the output your game plays to. With **Game sound**, **Windows default** (with the current default's name in brackets) follows Windows' default output and switches when it changes, for example when you plug in a headset. A device you picked that's unplugged stays in the list as "(not found)" and is used again once it's back. |
+| **Channels** | **Auto detect** (default) uses the device's own layout. **Stereo** gives left or right only: front and back can't be told apart. **5.1 surround** and **7.1 surround** (Windows' speaker setup, or a virtual surround output like Sonar's) place sounds all around you. Pick a layout when a driver doesn't report its own; it only applies when the device has that many channels. |
+| **Refresh devices** | Looks for audio devices again, after you plug one in or change Windows' sound settings. |
+| **Input level** | A meter from -90 to 0 dB of the sound the radar judges (only the **Low cut** to **High cut** range, added up over the speakers): the bar is the level, the white tick the loudest moment, the amber mark the **Noise floor** and the green mark the **Close** level, with a green band below it, as wide as **Distance range**, where sounds go from close to far. The readout gives **Level**, **Peak**, **Close** and **Floor** in dB. The close level is the loudness of the loudest recent sounds (your own gunfire, a fight next to you): each louder sound pulls it halfway up, it sinks back slowly while things are quieter, and it never goes below **Noise floor** plus **Distance range**. Whales remembers it for the device it last listened to, so distances are right from the next start. |
+| **Presets** | Ready-made Audio settings for common situations (see the table below). A preset sets **Noise floor**, **Sensitivity**, **Gunfire threshold**, **Repeat suppression**, **Low cut** and **High cut**; **Distance range** stays as it is. The preset your settings match is highlighted, and none is once you move one of those sliders. |
+| **Noise floor** | -90 to -20 dB, default -75. Sounds whose peak stays below this are ignored. It's the amber mark on the meter, on the same scale: put it just above the level while the game is quiet. Games mix quietly: Apex's own gunfire measures about -50 here. |
+| **Distance range** | 10 to 50 dB, default 28. How much quieter than the loudest recent sounds a sound is when it shows as far. The loudest level (the green mark) follows the game's volume by itself. Raise this if too much shows as far. |
+| **Gunfire threshold** | 0.30 to 1.00, default 0.50. How sure the radar must be that a sound is a shot (loud, bright, ringing on, with a hard start) to show it as gunfire. Lower marks more sounds as gunfire. A sound that isn't gunfire is a footstep when it's short and not among the loudest, otherwise an other sound. |
+| **Repeat suppression** | 0 to 1000 ms, default 300. After a sound, others from the same direction are skipped this long: echoes, and one blip per burst of fire. |
+| **Sensitivity** (advanced) | 3 to 15 dB, default 6. How much louder than the moment before a sound must be to count. Lower finds quieter steps, and more noise. |
+| **Low cut** (advanced) | 20 to 1000 Hz, default 150. Ignores everything below this: rumble, explosions' boom and music bass. |
+| **High cut** (advanced) | 2000 to 16000 Hz, default 6000. Ignores everything above this: hiss and very bright effects. |
+| **Ignore centred sounds** | On by default. Stereo only: sounds equally loud on both sides (your own steps and shots, voice chat) aren't placed. With 5.1 or 7.1, sounds spread evenly over every speaker are left out anyway, so a sound straight ahead still shows. |
+| **Show gunfire / Show footsteps / Show other sounds** | All on by default. Which kinds of sound go on the radar and in **Recent sounds**. |
+
+| Preset | For | Noise floor | Sensitivity | Gunfire threshold | Repeat suppression | Low cut | High cut |
+|---|---|---|---|---|---|---|---|
+| **Balanced** | Steps and gunfire, the defaults | -75 dB | 6 dB | 0.50 | 300 ms | 150 Hz | 6000 Hz |
+| **Footsteps** | Quiet, short sounds in the step range; gunfire still shows | -80 dB | 5 dB | 0.60 | 250 ms | 120 Hz | 4000 Hz |
+| **Gunfire** | Clear shots only, ignores most movement | -70 dB | 8 dB | 0.45 | 400 ms | 300 Hz | 9000 Hz |
+| **Everything** | Every sudden sound, wide frequency range | -85 dB | 4 dB | 0.55 | 180 ms | 60 Hz | 12000 Hz |
+| **Loud game** | Games (or volume settings) with loud, busy mixes | -60 dB | 9 dB | 0.55 | 350 ms | 200 Hz | 7000 Hz |
+
+**Radar settings: Style**
+
+| Option | What it does |
+|---|---|
+| **Theme** | The radar's colours. **Whales** (default) follows your theme colour; **Sonar**, **Amber**, **Ice**, **Crimson** and **Mono** are fixed looks. Each has its own colours for gunfire, footsteps and other sounds. |
+| **Sweep** | On by default. A turning scan line, one turn every 3 seconds. Sounds show the moment they're heard either way. |
+| **Labels** | On by default. **SHOT**, **STEP** or **SOUND** over each blip, with ×N for repeats from the same place. The in-game radar never shows them. |
+| **Trails** | On by default. Small fading dots where a moving sound was a moment ago. |
+| **Rings** | 2 to 6, default 4. The distance rings on the disc. |
+| **Blip size** | 50 to 200%, default 100%. |
+| **Fade time** | 0.5 to 8 s, default 2.5. How long a sound stays on the radar. |
+| **Background** | 0 to 100%, default 85%. How solid the radar's disc is. Lower lets the game show through the in-game radar. |
+
+**Radar settings: Overlay**
+
+The in-game radar and the pop-out window are always left out of screen capture, like the crosshair: the model never sees them, and recordings and streams don't show them either.
+
+| Option | What it does |
+|---|---|
+| **In-game radar** | Off by default. The radar drawn over the game, on the display the model watches. Like every overlay it shows over borderless and windowed games, not exclusive fullscreen. Clicks go through it and it never takes focus; if a game pushes itself on top, Whales puts the radar back within 2 seconds. It's drawn plainer than the page's radar: no blip labels, no tick marks and no status text, only **FRONT**. Switching it on starts listening too. |
+| **Position** | **Top left**, **Top right** (default), **Bottom left**, **Bottom right**, **Top middle** or **Bottom middle** of that display. |
+| **Size** | 120 to 700 px, default 260, in screen pixels. It's never bigger than the display. |
+| **Distance from the side** | 0 to 800 px, default 24. From the left or right edge; the middle positions don't use it. |
+| **Distance from the top or bottom** | 0 to 800 px, default 24. |
+| **Opacity** | 10 to 100%, default 90%. |
+| **Pop-out window** | Opens or closes the radar in its own window, for a second monitor (the same as **Pop-out** above the radar). Drag it by its top and resize it from its corner; its title bar shows the status. It has no taskbar button, and while Whales runs it opens where you left it. |
+| **Pop-out stays on top** | On by default. Keeps the pop-out window above other windows. |
+
+The Audio and Style sliders, **Theme**, and the in-game radar's position, size, distances and opacity are part of configs (on/off switches aren't, as with every config). **Listen to**, **Device** and **Channels** stay on this PC in `%LOCALAPPDATA%\Whales\radar.json`, with the close level learnt on the device it last listened to, so loading a config or a game profile never changes your audio device.
+
+**Setting it up for a game**
+
+1. Under **Listen to**, keep **Game sound**, and pick the **Device** your game plays to (or **Windows default**, if the game plays to that).
+2. For front and back, that output must give 5.1 or 7.1: set it to surround in Windows' speaker setup, or use a virtual surround output (such as Sonar's). With a stereo output the radar only tells left from right, and shades the back half. The line above the radar shows what it gets, such as `Speakers · 48 kHz · 7.1`.
+3. Press **Start**, then press the preset that suits the game (**Balanced** to begin with).
+4. Fire a few shots, or stand next to a fight, so the **Close** level (the green mark on the meter) settles at the loudest sounds. Until it has heard a few loud sounds, sounds can show closer than they are. Whales remembers it for that device, so next time distances are right from the start.
+5. While the game is quiet, the bar should stay left of the amber **Noise floor** mark: if quiet background sounds still show, raise **Noise floor** to just above the bar. If too much shows as far, raise **Distance range**.
+6. Switch on **In-game** to see it over the game, or open **Pop-out** for a second monitor.
+
 ### Models
 
 ![Models page](readme_assets/whales_models.png)
@@ -395,7 +484,7 @@ Both are always shown, whichever device type is picked.
 |---|---|
 | **Display** | Which monitor the model watches, if you have more than one. |
 | **Refresh displays** | Updates the list after you plug in or unplug a monitor. |
-| **Capture method** | **DirectX** is faster; **GDI+** works on more systems. Try GDI+ if you get a black screen or no detections. |
+| **Capture method** | **DirectX** is faster; **GDI+** works on more systems. Try GDI+ if you get a black screen or no detections. In the CUDA build, DirectX capture can also stay on the graphics card (**Capture on the GPU** under [Performance](#performance)). |
 
 ### Performance
 
@@ -413,8 +502,9 @@ What runs the model on this PC. These settings stay on this PC; they aren't part
 |---|---|
 | **Graphics card** | Which graphics card runs the model, or automatic (the fastest card). The choice stays on this PC (`%LOCALAPPDATA%\Whales\engine.json`), not in configs you share. |
 | **Engine** (CUDA build) | **CUDA** or **TensorRT (FP16)**. TensorRT is often faster on NVIDIA cards: on an RTX 4080, **Benchmark models** measured `6403.onnx` at 2.11 ms per frame with TensorRT against 3.69 ms with CUDA. Until TensorRT is set up, its item reads **TensorRT (FP16), set it up first**, and picking it opens **Set up TensorRT**; once it's set up, the item shows its version (such as **TensorRT 10.16 (FP16)**). The first time a model loads with TensorRT, TensorRT optimizes it for your card, which takes a few minutes (about 3 minutes for `6403.onnx` on an RTX 4080). From v2.7.0 that happens in the background: the model starts on CUDA straight away, the Engine chip's tooltip shows how long the optimizing has taken, and Whales switches to TensorRT by itself when it's ready. After that it's cached in `%LOCALAPPDATA%\Whales\trt-cache` and loads quickly. If a model doesn't load with TensorRT, set this back to CUDA. |
-| **Set up TensorRT** (CUDA build) | Downloads and installs TensorRT for you (from v2.6.8). It downloads NVIDIA's TensorRT 10.16.1 runtime DLLs from this repository's GitHub (the `tensorrt-10.16.1.11` pre-release), checks every file against a size and SHA-256 built into Whales, and installs them in `%LOCALAPPDATA%\Whales\tensorrt`. It only downloads the core DLLs and the builder file for your card's generation (its compute capability): 404 MB for an RTX 4080 instead of 2.2 GB for every generation. Then it loads TensorRT once to check it works. The setup links NVIDIA's licence for TensorRT. **Use a folder I downloaded** sets it up from NVIDIA's own zip instead (TensorRT 10 for Windows and CUDA 12, 10.9 or a newer 10.x): unzip it anywhere and pick the folder, and Whales checks the files and copies the ones it needs. TensorRT needs CUDA 12 and cuDNN 9 set up first, and a card with compute capability 7.5 or newer (the GTX 16 and RTX 20 series and newer); on an older card the setup says so. From v2.6.9, once TensorRT is set up the row reads **TensorRT** and says which version is installed, so there is nothing to download again. |
-| **Set up CUDA on start** | CUDA build only. On by default. When Whales opens it looks for the NVIDIA CUDA 12 and cuDNN 9 files the model needs. If they're installed but not on your `PATH` (so Windows can't find them), it adds their folders to your user `PATH`. If they're missing, it offers to set them up: it downloads NVIDIA's own files (about 1.4 GB: CUDA 12.9 runtime, cuBLAS and cuFFT, and cuDNN 9.21), checks them against NVIDIA's checksums, unpacks only the DLLs Whales needs into `%LOCALAPPDATA%\Whales\cuda12` and adds that to your user `PATH`. No installer windows and no admin rights; an interrupted download carries on where it stopped. Then it checks your GPU and moves the model onto CUDA. If your NVIDIA driver is too old for CUDA 12 (older than 528.33), it tells you to update it. |
+| **Set up TensorRT** (CUDA build) | Downloads and installs TensorRT for you (from v2.6.8). It downloads NVIDIA's TensorRT 10.16.1 runtime DLLs for CUDA 13 from this repository's GitHub (the `tensorrt-10.16.1.11-cuda13` pre-release), checks every file against a size and SHA-256 built into Whales, and installs them in `%LOCALAPPDATA%\Whales\tensorrt`. It only downloads the core DLLs and the builder file for your card's generation (its compute capability): 371 MB for an RTX 4080 instead of 1.9 GB for every generation. Then it loads TensorRT once to check it works. The setup links NVIDIA's licence for TensorRT. **Use a folder I downloaded** sets it up from NVIDIA's own zip instead (TensorRT 10 for Windows and CUDA 13.x): unzip it anywhere and pick the folder, and Whales checks the files and copies the ones it needs. TensorRT needs CUDA 13 and cuDNN 9 set up first, and a card with compute capability 7.5 or newer (the GTX 16 and RTX 20 series and newer); on an older card the setup says so. From v2.6.9, once TensorRT is set up the row reads **TensorRT** and says which version is installed, so there is nothing to download again. From v2.10.1 TensorRT must be its CUDA 13 build: a TensorRT set up by an earlier version (the CUDA 12 build) asks to be set up again once. |
+| **Set up CUDA on start** | CUDA build only. On by default. When Whales opens it looks for the NVIDIA CUDA 13 and cuDNN 9 files the model needs (cuDNN must be its CUDA 13 build: Whales checks inside the files, so a CUDA 12 cuDNN, for example in a CUDA 12 Toolkit folder, is skipped). If they're installed but not on your `PATH` (so Windows can't find them), it adds their folders to your user `PATH`. If they're missing, it offers to set them up: it downloads NVIDIA's own files (about 0.8 GB: the CUDA 13.0 runtime, cuBLAS 13 and cuDNN 9.21 for CUDA 13; only the ones missing), checks them against NVIDIA's checksums, unpacks only the DLLs Whales needs into `%LOCALAPPDATA%\Whales\cuda13` and adds that to your user `PATH`. No installer windows and no admin rights; an interrupted download carries on where it stopped. Then it checks your GPU and moves the model onto CUDA. If your NVIDIA driver is too old for CUDA 13 (older than 580), it tells you to update it. The CUDA 12 copy versions up to v2.10.0 set up in `%LOCALAPPDATA%\Whales\cuda12` (about 2 GB) isn't used any more: while it's there, the CUDA setup screens show **Remove the old CUDA 12 copy**, which deletes it and takes it off your `PATH`. |
+| **Capture on the GPU** | CUDA build only, from v2.10.1. On by default. With DirectX capture, the screen picture never leaves your NVIDIA card: a small Direct3D compute shader crops, resizes and converts it, and CUDA hands it straight to the model's input in graphics memory, instead of copying it to the CPU, converting it there and uploading it again. The model's input is exactly the same as with the CPU path. It works when the model runs with CUDA graphs or with TensorRT (which now also runs from buffers in graphics memory); a model on plain CUDA, without CUDA graphs, uses the CPU path. Measured on an RTX 4080 Laptop GPU, the average time from capture to the model's input stayed about the same (about 1.4 ms at 640), the fastest frame took 0.43 ms instead of 0.90 ms, and Whales' CPU use with TensorRT went down from about 17% to 11 to 15%. It's only used when the display runs on the same NVIDIA card as the model (on a laptop where the Intel or AMD graphics drive the screen, Whales uses the CPU path), and Home's live view and **Save training images** still use the CPU path while they're on. Turn it off to use the CPU path always. |
 | **Check CUDA and cuDNN** | CUDA build only. Shows where CUDA and cuDNN were found, sets them up if they're missing, switches a model that's still on the CPU to CUDA, or installs Whales' own copy. |
 | **Switch build** | Installs the other build of the latest release in place of yours: the **DirectML** build if you have CUDA, the **CUDA** build if you have DirectML. It opens the update window with the other build picked; **Switch to DirectML** / **Switch to CUDA** downloads its whole zip, checks it, installs it and restarts Whales. Your models and settings are kept. |
 
@@ -451,6 +541,8 @@ All three ways Ultralytics exports a model to ONNX work:
 | `format="onnx", nms=False` (or the default on 8.4.0 to 8.4.141) | YOLO26's NMS-free head: up to 1000 finished boxes | Also YOLOv10. Segment, pose and OBB models carry their extra values after each box, which Whales skips. |
 | `format="onnx", nms=True` | Boxes after NMS built into the model | Works for YOLOv8 to YOLO26. |
 
+Models exported at ONNX opset 22 to 24 (newer Ultralytics and PyTorch versions) run fully on the graphics card too. ONNX Runtime has no GPU code yet for some layer versions those opsets added, so it would run them on the CPU: in the CUDA build MaxPool, which also turns CUDA graphs off, and in the DirectML build every Conv layer (60 to 100 times slower in tests), with opset 24 not loading at all. Those opsets only gave the layers YOLO models use new number types (bfloat16, float8, float4), so the model is the same at opset 21: Whales checks every layer and runs a copy stamped opset 21, kept in `%LOCALAPPDATA%\Whales\opset-copies`. A model with a layer that really changed (MaxPool, AveragePool or LpPool with `ceil_mode`, opset 23 quantize layers, layers new in 23 or 24, bfloat16 and newer types, or a file format newer than ONNX IR 12) runs as exported, and the log says why.
+
 OBB (rotated box) models aim at the upright box around each rotated box. Models whose metadata was stripped (no task or class names) work too: Whales tells class scores from pose keypoints and OBB angles on the first frames. Classification, semantic segmentation and depth models aren't detectors: Whales says so when you load one.
 
 To train your own model, collect images with **Save training images** and **Auto-label images**, then follow Aimmy's [training video](https://youtu.be/i98wF4218-Q).
@@ -477,15 +569,19 @@ Your models, settings files and training data are stored in a `bin` folder next 
 | `bin\images`, `bin\labels` | Training images and labels, if you collect them. |
 | `bin\benchmarks.json` | The results of **Benchmark models**. |
 | `%LOCALAPPDATA%\Whales\engine.json` | Your **Graphics card** and **Engine** choice (kept on this PC, not in configs). |
+| `%LOCALAPPDATA%\Whales\radar.json` | The radar's **Listen to**, **Device** and **Channels** choice, and the close level it learnt on the device it last listened to (kept on this PC, not in configs). |
+| `%LOCALAPPDATA%\Whales\cuda13` | The CUDA 13 and cuDNN files Whales sets up for you (CUDA build: about 0.8 GB to download, about 1.1 GB once unpacked; see **Set up CUDA on start** under [Performance](#performance)). The `cuda12` folder earlier versions set up isn't used any more: **Remove the old CUDA 12 copy** on the CUDA setup screens deletes it. |
 | `%LOCALAPPDATA%\Whales\tensorrt` | The TensorRT files **Set up TensorRT** installs (CUDA build). |
 | `%LOCALAPPDATA%\Whales\trt-cache` | Models TensorRT has already optimized for your card, so they load quickly. |
+| `%LOCALAPPDATA%\Whales\opset-copies` | Opset 21 copies of models exported at opset 22 to 24 (see [Supported models](#supported-models)); the 12 most recently used are kept. |
 | `%LOCALAPPDATA%\Whales\sketches\rp2350_backups` | The firmware backups **Set up an RP2350 board** makes before flashing. |
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| **Engine shows CPU** | CUDA build: CUDA 12 or cuDNN 9 is missing or not on your `PATH`. Click the **Engine** chip (or Performance → **Check CUDA and cuDNN**) and Whales sets them up for you. If it says your NVIDIA driver is too old, update the driver first. DirectML build: DirectML couldn't start on your graphics card; update its driver. |
+| **Engine shows CPU, or FPS around 10** | The model runs on the CPU, usually 10 to 40 times slower; hover the **Engine** chip for why. CUDA build: CUDA 13 or cuDNN 9 is missing or not on your `PATH`: click the **Engine** chip (or Performance → **Check CUDA and cuDNN**) and Whales sets them up for you. If it says your NVIDIA driver is too old, update the driver first (CUDA 13 needs 580 or newer). With no NVIDIA card, or one the CUDA build has no code for (older than the GTX 16 / RTX 20 series), the CUDA build can't use it: **Switch to DirectML**. DirectML build: DirectML couldn't start on your graphics card; update its driver. |
+| **Engine shows CUDA · part CPU** | Some of the model's layers can't run on CUDA, so they run on the CPU every frame and CUDA graphs are off. The usual cause was a model exported at a newer ONNX opset than ONNX Runtime has CUDA code for. From v2.10.1 every common detection layer up to opset 21 runs on CUDA, and Whales runs models exported at opset 22 to 24 as opset 21 when their layers are the same there (see [Supported models](#supported-models)), so this is now mostly a model with a layer that really changed: the tooltip names it. Export the model again at opset 21 or lower (for example `opset=21` in Ultralytics' export), try another model, or try the DirectML build. |
 | **The mouse doesn't move** | Check the Device page: is the device connected? Use **Send test move**. For Arduino, make sure no other program has the COM port open. |
 | **"fatal error: Usb.h: No such file or directory"** (sketch builder) | The USB Host Shield library isn't installed. From v2.6.5 Whales installs it (and HID-Project) by itself: update and try again. On an older version, install **USB Host Shield Library 2.0** and **HID-Project** in the Arduino IDE (Sketch → Include Library → Manage Libraries). |
 | **"Didn't answer the Raw HID handshake"** | The Leonardo is running the normal COM-port sketch. Pick **Arduino** (COM port), or upload a Raw HID sketch from the sketch builder (step 5, **Control over: Raw HID**) to use Raw HID. |
@@ -495,6 +591,8 @@ Your models, settings files and training data are stored in a `bin` folder next 
 | **Aim is too slow or lags behind** | Lower **Sensitivity** (around 0.70 locks on), or turn on **Prediction**. |
 | **Aim swings or feels wrong after updating to v2.9.0** | Sensitivity has a new scale: convert your old value with the table in the [v2.9.0 release notes](https://github.com/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases/tag/v2.9.0), then fine-tune it. |
 | **Aims at the wrong target** | Turn on **Stick to target**, reduce **FOV size**, or raise **Minimum confidence**. |
+| **The radar shows nothing, or says QUIET** | Check that **Device** is the output your game plays to (or that **Windows default** is), and press **Refresh devices** after plugging one in. Watch the **Input level** meter while sounds play: if the bar stays left of the amber mark, lower **Noise floor**, or try the **Everything** preset. |
+| **The radar only shows left and right** | The device gives stereo, so front and back can't be told apart. Use an output that gives 5.1 or 7.1 (Windows' speaker setup, or a virtual surround output like Sonar's); the line above the radar shows the format it gets. |
 | **The phone remote page doesn't open** | The phone must be on the same Wi-Fi as the PC (not mobile data or a guest network). Windows Firewall may be blocking Whales: in Windows Security → Firewall & network protection → Allow an app through firewall, allow WhaleCumOrganizer on Private networks. Some routers keep Wi-Fi devices apart ("AP isolation"); a cable or another network fixes that. |
 
 ## Building from source
