@@ -72,6 +72,9 @@ namespace AILogic
         // "In this case, the lookup table should be faster than using direct calculation. The more complex the math (trigonometry, etc.), the bigger the performance gain."
         // although we used small calculations, something is better than nothing.
         private static readonly float[] _byteToFloatLut = CreateByteToFloatLut();
+
+        /// <summary>A copy of the byte-to-float table the conversions use (for the GPU capture, so it gives the same numbers).</summary>
+        internal static float[] ByteToFloatTable() => (float[])_byteToFloatLut.Clone();
         private static float[] CreateByteToFloatLut()
         {
             var lut = new float[256];

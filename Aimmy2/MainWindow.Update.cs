@@ -32,7 +32,7 @@ namespace Whales2
 
         private static readonly Dictionary<string, string> BuildBlurb = new()
         {
-            [ReleaseBuilds.Cuda] = "For NVIDIA graphics cards. Runs on CUDA 12 and cuDNN 9, which Whales can set up for you.",
+            [ReleaseBuilds.Cuda] = "For NVIDIA graphics cards. Runs on CUDA 13 and cuDNN 9, which Whales can set up for you.",
             [ReleaseBuilds.DirectML] = "For any DirectX 12 graphics card: NVIDIA, AMD or Intel. Nothing extra to install.",
         };
 
@@ -392,7 +392,7 @@ namespace Whales2
             var notes = new List<string>();
             if (_updateChoice != AppInfo.Build)
                 notes.Add(_updateChoice == ReleaseBuilds.Cuda
-                    ? "Switches to the CUDA build. After the restart Whales looks for CUDA 12 and cuDNN 9, and offers to download them if they're missing."
+                    ? "Switches to the CUDA build. After the restart Whales looks for CUDA 13 and cuDNN 9, and offers to download them if they're missing."
                     : "Switches to the DirectML build. The CUDA build's ONNX Runtime files are removed from the Whales folder.");
             if (_cudaSetupRunning)
                 notes.Add("The CUDA setup that's running stops when Whales restarts; next time it carries on from where it was.");

@@ -80,7 +80,7 @@ namespace Whales2.Other
                 _protectedWindows.Remove(hWnd);
                 // The hotkey label and the crosshair stay out of captures (the model's too) and out of the taskbar,
                 // StreamGuard or not
-                if (window is Visuality.HotkeyIndicator or Visuality.CrosshairWindow) return;
+                if (window is Visuality.HotkeyIndicator or Visuality.CrosshairWindow or Visuality.RadarOverlayWindow or Visuality.RadarPopoutWindow) return;
             }
 
             SetWindowDisplayAffinity(hWnd, enable ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);

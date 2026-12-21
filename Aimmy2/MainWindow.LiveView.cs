@@ -159,9 +159,14 @@ namespace Whales2
             _livePlaceholder.Text = "Waiting for the screen to change…";
             _livePlaceholder.Visibility = hasFrame ? Visibility.Collapsed : Visibility.Visible;
 
-            double fps = ai?.CurrentFps ?? 0;
+            // While aiming here the model runs at full speed; otherwise the live view checks a frame every 66 ms on
+            // purpose, which is its own rate, not how fast detection is
+            double fps = ai?.CurrentFps ?? 0, live = ai?.CurrentLiveViewFps ?? 0;
+            string rate = fps > 0 ? $"{Math.Round(fps)} fps"
+                : live > 0 && live < 0.85 * AIManager.LiveViewTargetFps ? $"{Math.Round(live)} checks/s, the model's top speed"
+                : $"live view, {Math.Round(live)} checks/s";
             _liveStatus.Text = hasFrame
-                ? $"{_liveTargets} target{(_liveTargets == 1 ? "" : "s")} in view  ·  {Math.Round(fps)} fps"
+                ? $"{_liveTargets} target{(_liveTargets == 1 ? "" : "s")} in view  ·  {rate}"
                 : "Waiting for the screen to change…";
         }
 

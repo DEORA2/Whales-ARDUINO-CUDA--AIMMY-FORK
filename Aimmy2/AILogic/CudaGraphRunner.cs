@@ -17,14 +17,21 @@ namespace Whales2.AILogic
     /// </summary>
     internal sealed unsafe class CudaGraphRunner : IDisposable
     {
-        // cudart is already loaded by ONNX Runtime's CUDA provider (CUDA 12 runtime on PATH)
-        [DllImport("cudart64_12.dll")] private static extern int cudaMemcpy(IntPtr dst, IntPtr src, nuint count, int kind);
-        [DllImport("cudart64_12.dll")] private static extern int cudaMallocHost(out IntPtr ptr, nuint size);
-        [DllImport("cudart64_12.dll")] private static extern int cudaFreeHost(IntPtr ptr);
-        [DllImport("cudart64_12.dll")] private static extern int cudaSetDevice(int device);
+        // cudart64_13.dll is loaded by full path before the session (CudaSetup.PrepareForSession), so these bind to that copy.
+        // The CUDA runtime works in the device's primary context, the one ONNX Runtime's buffers live in.
+        [DllImport("cudart64_13.dll")] private static extern int cudaMemcpy(IntPtr dst, IntPtr src, nuint count, int kind);
+        [DllImport("cudart64_13.dll")] private static extern int cudaMallocHost(out IntPtr ptr, nuint size);
+        [DllImport("cudart64_13.dll")] private static extern int cudaFreeHost(IntPtr ptr);
+        [DllImport("cudart64_13.dll")] private static extern int cudaSetDevice(int device);
         private const int HostToDevice = 1, DeviceToHost = 2;
 
         public InferenceSession Session { get; }
+        /// <summary>False for a session bound to GPU buffers without a CUDA graph (TensorRT, see <see cref="ForSession"/>).</summary>
+        public bool UsesCudaGraph { get; private init; } = true;
+        /// <summary>The CUDA device the input and outputs live on.</summary>
+        public int DeviceId => _deviceId;
+        /// <summary>The model's input in GPU memory (fixed for this runner): the GPU capture writes here, then calls <see cref="RunPrepared"/>.</summary>
+        public IntPtr InputDevicePointer => DevicePointer(_inputGpu);
         public string InputName { get; }
         public string OutputName { get; }
         /// <summary>Page-locked input buffer, NCHW float [1, 3, size, size]. Fill it, then call <see cref="Run"/>.</summary>
@@ -38,10 +45,10 @@ namespace Whales2.AILogic
         private readonly RunOptions _runOptions = new();
         private readonly OrtValue _inputGpu;
         private readonly List<OrtValue> _outputsGpu = new();
-        private readonly IntPtr _inputHost;
+        private IntPtr _inputHost;
         private readonly int _inputLength;
         private readonly float[] _outputHost;
-        private readonly GCHandle _outputHandle;
+        private GCHandle _outputHandle;
         private readonly int _deviceId;
         private bool _disposed;
 
@@ -52,29 +59,38 @@ namespace Whales2.AILogic
             OutputName = session.OutputNames[0];
             _deviceId = deviceId;
 
-            _gpuInfo = new OrtMemoryInfo("Cuda", OrtAllocatorType.DeviceAllocator, deviceId, OrtMemType.Default);
-            _gpuAllocator = new OrtAllocator(session, _gpuInfo);
-
-            long[] inputShape = { 1, 3, imageSize, imageSize };
-            _inputLength = 3 * imageSize * imageSize;
-            _inputGpu = OrtValue.CreateAllocatedTensorValue(_gpuAllocator, TensorElementType.Float, inputShape);
-            SelectDevice();
-            Check(cudaMallocHost(out _inputHost, (nuint)(_inputLength * sizeof(float))), "cudaMallocHost");
-            Input.Clear();
-
-            _binding = session.CreateIoBinding();
-            _binding.BindInput(InputName, _inputGpu);
-            foreach (var name in session.OutputNames)
+            try
             {
-                var value = OrtValue.CreateAllocatedTensorValue(_gpuAllocator, TensorElementType.Float, outputShapes[name]);
-                _outputsGpu.Add(value);
-                _binding.BindOutput(name, value);
-            }
+                _gpuInfo = new OrtMemoryInfo("Cuda", OrtAllocatorType.DeviceAllocator, deviceId, OrtMemType.Default);
+                _gpuAllocator = new OrtAllocator(session, _gpuInfo);
 
-            var primary = outputShapes[OutputName];
-            _outputHost = new float[primary.Aggregate(1L, (a, d) => a * d)];
-            _outputHandle = GCHandle.Alloc(_outputHost, GCHandleType.Pinned);
-            Output = new DenseTensor<float>(_outputHost, primary.Select(d => (int)d).ToArray());
+                long[] inputShape = { 1, 3, imageSize, imageSize };
+                _inputLength = 3 * imageSize * imageSize;
+                _inputGpu = OrtValue.CreateAllocatedTensorValue(_gpuAllocator, TensorElementType.Float, inputShape);
+                SelectDevice();
+                Check(cudaMallocHost(out _inputHost, (nuint)(_inputLength * sizeof(float))), "cudaMallocHost");
+                Input.Clear();
+
+                _binding = session.CreateIoBinding();
+                _binding.BindInput(InputName, _inputGpu);
+                foreach (var name in session.OutputNames)
+                {
+                    var value = OrtValue.CreateAllocatedTensorValue(_gpuAllocator, TensorElementType.Float, outputShapes[name]);
+                    _outputsGpu.Add(value);
+                    _binding.BindOutput(name, value);
+                }
+
+                var primary = outputShapes[OutputName];
+                _outputHost = new float[primary.Aggregate(1L, (a, d) => a * d)];
+                _outputHandle = GCHandle.Alloc(_outputHost, GCHandleType.Pinned);
+                Output = new DenseTensor<float>(_outputHost, primary.Select(d => (int)d).ToArray());
+            }
+            catch
+            {
+                // Out of graphics memory part-way, for example: free what was made, keep the session (the caller owns it)
+                ReleaseBuffers();
+                throw;
+            }
         }
 
         /// <summary>
@@ -130,10 +146,85 @@ namespace Whales2.AILogic
             ObjectDisposedException.ThrowIf(_disposed, this);
             SelectDevice();
             Check(cudaMemcpy(DevicePointer(_inputGpu), _inputHost, (nuint)(_inputLength * sizeof(float)), HostToDevice), "copy to GPU");
+            RunPrepared();
+        }
+
+        /// <summary>Runs on the input already in GPU memory (written to <see cref="InputDevicePointer"/>) and copies the first output back.</summary>
+        public void RunPrepared()
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            SelectDevice();
             Session.RunWithBinding(_runOptions, _binding);
             Check(cudaMemcpy(_outputHandle.AddrOfPinnedObject(), DevicePointer(_outputsGpu[0]),
                 (nuint)(_outputHost.Length * sizeof(float)), DeviceToHost), "copy from GPU");
         }
+
+        /// <summary>
+        /// Binds an existing session (TensorRT, which builds its own engine) to fixed GPU buffers, without a CUDA graph, so
+        /// its input can come straight from the GPU capture (and otherwise from page-locked memory). The runner owns the
+        /// session from then on. Null (with a reason) when the model doesn't fit: the session stays usable as it was.
+        /// </summary>
+        public static CudaGraphRunner? ForSession(InferenceSession session, int imageSize, int deviceId, out string? reason)
+        {
+            reason = null;
+            try
+            {
+                var input = session.InputMetadata[session.InputNames[0]];
+                var dims = input.Dimensions;
+                if (input.ElementDataType != TensorElementType.Float || dims.Length != 4 || (dims[2] > 0 && dims[2] != imageSize))
+                {
+                    reason = "the model's input isn't a float image of this size";
+                    return null;
+                }
+                if (session.OutputNames.Any(n => session.OutputMetadata[n].ElementDataType != TensorElementType.Float))
+                {
+                    reason = "model outputs are not float32";
+                    return null;
+                }
+                // Normal runs tell the output shapes for this size. Two different pictures must give the same shapes: a model
+                // whose box count depends on the picture (NMS inside) can't have fixed output buffers
+                Dictionary<string, long[]> ShapesFor(DenseTensor<float> picture)
+                {
+                    using var results = session.Run(new[] { NamedOnnxValue.CreateFromTensor(session.InputNames[0], picture) });
+                    return results.ToDictionary(r => r.Name, r => r.AsTensor<float>().Dimensions.ToArray().Select(d => (long)d).ToArray());
+                }
+                var zeros = new DenseTensor<float>(new[] { 1, 3, imageSize, imageSize });
+                var noise = new DenseTensor<float>(new[] { 1, 3, imageSize, imageSize });
+                uint seed = 2463534242;
+                var span = noise.Buffer.Span;
+                for (int i = 0; i < span.Length; i++) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; span[i] = (seed & 0xFFFF) / 65535f; }
+                var shapes = ShapesFor(zeros);
+                var other = ShapesFor(noise);
+                if (shapes.Any(kv => !other.TryGetValue(kv.Key, out var s) || !s.SequenceEqual(kv.Value)))
+                {
+                    reason = "the model's output size changes with the picture";
+                    return null;
+                }
+
+                var runner = new CudaGraphRunner(session, imageSize, shapes, deviceId) { UsesCudaGraph = false };
+                try { runner.Run(); }
+                catch
+                {
+                    runner.DetachSession();
+                    runner.Dispose();
+                    throw;
+                }
+                return runner;
+            }
+            catch (Exception ex)
+            {
+                reason = ex.Message;
+                return null;
+            }
+        }
+
+        private bool _sessionDetached;
+
+        /// <summary>
+        /// Dispose without disposing the session: a failed <see cref="ForSession"/>, or a bound session that stopped working
+        /// with fixed buffers, which the caller then keeps running normally.
+        /// </summary>
+        public void DetachSession() => _sessionDetached = true;
 
         /// <summary>
         /// Output shapes for this input size. Fixed shapes come from the model; dynamic ones are found with
@@ -189,14 +280,25 @@ namespace Whales2.AILogic
         {
             if (_disposed) return;
             _disposed = true;
-            _binding.Dispose();
-            _inputGpu.Dispose();
+            ReleaseBuffers();
+            if (!_sessionDetached) Session.Dispose();
+        }
+
+        /// <summary>Everything this runner made (not the session). Safe on a part-built runner.</summary>
+        private void ReleaseBuffers()
+        {
+            _binding?.Dispose();
+            _inputGpu?.Dispose();
             foreach (var v in _outputsGpu) v.Dispose();
-            _gpuAllocator.Dispose();
-            _gpuInfo.Dispose();
+            _outputsGpu.Clear();
+            _gpuAllocator?.Dispose();
+            _gpuInfo?.Dispose();
             _runOptions.Dispose();
-            Session.Dispose();
-            if (_inputHost != IntPtr.Zero) cudaFreeHost(_inputHost);
+            if (_inputHost != IntPtr.Zero)
+            {
+                cudaFreeHost(_inputHost);
+                _inputHost = IntPtr.Zero;
+            }
             if (_outputHandle.IsAllocated) _outputHandle.Free();
         }
     }

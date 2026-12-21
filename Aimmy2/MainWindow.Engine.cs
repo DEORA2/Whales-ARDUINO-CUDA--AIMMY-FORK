@@ -389,7 +389,11 @@ namespace Whales2
             bool running = FileManager.AIManager?.IsRunning == true;
             string engine = running ? AIManager.ExecutionProvider : FileManager.CurrentlyLoadingModel && HasModel ? (AIManager.LoadStage ?? "Loading the model") : "No model running";
             text.Append("Engine: ").Append(engine).Append(AppInfo.IsDirectML ? " (DirectML build)" : "");
+            if (running && AIManager.CpuFallbackReason is { } why)
+                text.Append("\nThe model runs on the CPU, usually 10 to 40 times slower than on a graphics card. ").Append(why)
+                    .Append("\nClick this chip to fix it.");
             if (running && AIManager.GpuName is { } gpu) text.Append("\nGraphics card: ").Append(gpu);
+            if (running && AIManager.PartlyOnCpu && AIManager.PartlyOnCpuNote is { } partly) text.Append('\n').Append(partly);
             if (AIManager.EngineNote is { } note) text.Append('\n').Append(note);
             if (FileManager.AIManager?.TensorRtBuildStartedUtc is DateTime started)
                 text.Append($" ({SoFar(started)} so far)");

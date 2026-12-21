@@ -12,21 +12,37 @@ namespace Whales2.AILogic
     /// </summary>
     internal static class SessionFactory
     {
-        /// <summary>The model runs on the GPU, so ONNX Runtime's CPU-side memory pools only hold on to RAM.</summary>
-        public static SessionOptions CreateSessionOptions()
+        /// <summary>
+        /// Session options for a GPU engine (default) or for the CPU. On a GPU the model runs there, so ONNX Runtime's
+        /// CPU-side memory pools only hold on to RAM and its idle worker threads must sleep. On the CPU the model is
+        /// the CPU's work, so it gets ONNX Runtime's own defaults: the memory pool and spinning worker threads.
+        /// </summary>
+        public static SessionOptions CreateSessionOptions() => CreateSessionOptions(onCpu: false);
+
+        /// <inheritdoc cref="CreateSessionOptions()"/>
+        public static SessionOptions CreateSessionOptions(bool onCpu)
         {
             var options = new SessionOptions
             {
-                EnableCpuMemArena = false,
+                EnableCpuMemArena = onCpu,
                 EnableMemoryPattern = false,
                 GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
                 ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
             };
-            // ONNX Runtime's CPU worker threads (one per core by default) spin-wait after every run. On CUDA the CPU
-            // does almost nothing per run, so with the model running every frame that spinning alone kept ~12 cores
-            // busy. Let idle workers sleep instead.
-            options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
-            options.AddSessionConfigEntry("session.inter_op.allow_spinning", "0");
+            if (!onCpu)
+            {
+                // ONNX Runtime's CPU worker threads (one per core by default) spin-wait after every run. On CUDA the CPU
+                // does almost nothing per run, so with the model running every frame that spinning alone kept ~12 cores
+                // busy. Let idle workers sleep instead.
+                options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+                options.AddSessionConfigEntry("session.inter_op.allow_spinning", "0");
+            }
+            else
+            {
+                // On the CPU the workers spin inside a run (that is the model's work), but stop as soon as it returns:
+                // between runs (the live view's 66 ms pace, a still screen) every core would spin for nothing otherwise
+                options.AddSessionConfigEntry("session.force_spinning_stop", "1");
+            }
             return options;
         }
 

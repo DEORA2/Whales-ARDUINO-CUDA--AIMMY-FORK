@@ -6,13 +6,13 @@ namespace Whales2.AILogic
 {
     /// <summary>
     /// Lists the CUDA devices through the driver API in nvcuda.dll (installed with the NVIDIA driver), not through the
-    /// CUDA runtime, so no cudart64_12.dll gets loaded from a random folder before the matched CUDA set is preloaded.
+    /// CUDA runtime, so no cudart64_13.dll gets loaded from a random folder before the matched CUDA set is preloaded.
     /// Ordinals follow the driver's own order (CUDA_DEVICE_ORDER / CUDA_VISIBLE_DEVICES), the same as ONNX Runtime's device_id.
     /// </summary>
     internal static unsafe class CudaDevices
     {
         // Signatures from cuda.h (CUresult is an int enum, CUdevice an int, CUDAAPI is __stdcall = the x64 convention).
-        // cuDeviceTotalMem and cuDeviceGetUuid are macros for the _v2 exports in CUDA 12 headers.
+        // cuDeviceTotalMem and cuDeviceGetUuid are macros for the _v2 exports in CUDA 12 and 13 headers.
         // CUdevice_attribute values: CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR = 75, _MINOR = 76.
         private const int AttributeComputeMajor = 75, AttributeComputeMinor = 76;
         private static readonly object Gate = new();
@@ -42,6 +42,32 @@ namespace Whales2.AILogic
             if (found is int i) return (devices[i].Ordinal, devices[i]);
             return (0, devices.FirstOrDefault(d => d.Ordinal == 0));
         }
+
+        /// <summary>
+        /// Whether ONNX Runtime 1.32's CUDA provider (CUDA 13 build) has code that runs on this compute capability. Its
+        /// kernels are built for compute 7.5, 8.0, 8.6, 8.9 and 12.0, plus compute 12.0 PTX (read from the fatbins in
+        /// onnxruntime_providers_cuda.dll). Compiled code runs on its own version and later minor versions of the same
+        /// major, and PTX only on its version and newer, so 7.5, 8.x and 12.0+ are covered: the GTX 16, RTX 20, 30, 40 and
+        /// 50 series. GTX 10 series, MX 150-350 and Titan V (below 7.5) and the compute 9-11 data-centre cards (H100,
+        /// B200, Thor) have nothing that runs.
+        /// </summary>
+        public static bool RunsCudaBuild(ComputeCapability c) =>
+            (c.Major == 7 && c.Minor >= 5) || c.Major == 8 || c.Major >= 12;
+
+        /// <summary>The words every "card not supported" reason contains, so the fix for it can be recognised.</summary>
+        public const string UnsupportedMarker = "isn't supported by the CUDA build";
+
+        /// <summary>Why this card can't run the CUDA build, or null when it can or the driver didn't say.</summary>
+        public static string? TooOldForCuda(CudaDeviceInfo? device)
+        {
+            if (device?.Compute is not { } c || RunsCudaBuild(c)) return null;
+            return $"{device.Name} (CUDA compute {c}) {UnsupportedMarker}, which runs on GTX 16 and RTX 20 series and newer " +
+                   "gaming cards. The DirectML build runs on it.";
+        }
+
+        /// <summary>The first card the CUDA build supports, for when the default one isn't (null when there's none).</summary>
+        public static CudaDeviceInfo? FirstSupported() =>
+            List().FirstOrDefault(d => d.Compute is { } c && RunsCudaBuild(c));
 
         public static List<(string Id, string Name)> Items(IReadOnlyList<CudaDeviceInfo> devices) =>
             devices.Select(d => (d.Uuid ?? d.PciBusId ?? $"cuda{d.Ordinal}", d.Name)).ToList();
@@ -81,7 +107,7 @@ namespace Whales2.AILogic
                     error = status switch
                     {
                         100 => "CUDA doesn't see an NVIDIA GPU.",               // CUDA_ERROR_NO_DEVICE
-                        35 => "The NVIDIA driver is too old for CUDA 12.",       // CUDA_ERROR_INSUFFICIENT_DRIVER
+                        35 => "The NVIDIA driver is too old for CUDA 13.",       // CUDA_ERROR_INSUFFICIENT_DRIVER
                         _ => $"CUDA couldn't start (error {status})."
                     };
                     return list;

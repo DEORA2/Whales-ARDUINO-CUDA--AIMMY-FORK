@@ -127,6 +127,7 @@ namespace Whales2.AILogic
             Task.Factory.StartNew(() =>
             {
                 var results = new List<BenchmarkResult>();
+                _cudnnMissing = null;
 #if !WHALES_DIRECTML
                 // Like a live model load: the chosen CUDA / cuDNN DLLs by full path first, so ONNX Runtime gets one
                 // matching set (with no model loaded since start, nothing has done this yet). TensorRT's preload comes after.
@@ -137,6 +138,9 @@ namespace Whales2.AILogic
                         var problems = CudaSetup.PrepareForSession();
                         if (problems.Count > 0)
                             global::Other.LogManager.Log(global::Other.LogManager.LogLevel.Warning, $"Benchmark CUDA DLLs: {string.Join("; ", problems)}");
+                        // ONNX Runtime tries to load cuDNN once per run and remembers a failure: don't let it try without one
+                        if (CudaSetup.Check().Missing.Any(d => CudaSetup.CudnnDlls.Contains(d, StringComparer.OrdinalIgnoreCase)))
+                            _cudnnMissing = "cuDNN 9 for CUDA 13 isn't set up";
                     }
                     catch (Exception ex)
                     {
@@ -179,12 +183,31 @@ namespace Whales2.AILogic
                 return results;
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);   // cancelling marks the rest, it doesn't throw
 
+        /// <summary>Set when the run starts without a CUDA 13 cuDNN: the CUDA rows then say so instead of running.</summary>
+        private string? _cudnnMissing;
+
         private BenchmarkResult Result(string model, BenchEngine engine, BenchStatus status, string? note, int imageSize = 0, double? loadMs = null) =>
             new(model, EngineName(engine), status, note, imageSize, loadMs, 0, 0, null, null, null, null, null);
 
+        /// <summary>
+        /// Like a live load, a model exported at opset 22-24 runs from its opset 21 copy when its layers are the same there
+        /// (see OnnxOpset). A row that fails from the copy is tried once as exported (the live load is what sets a bad
+        /// copy aside). TensorRT rows aren't tried twice: a second engine build would take minutes.
+        /// </summary>
         private BenchmarkResult RunOne(string modelPath, BenchEngine engine, Action<string> phase, CancellationToken ct)
         {
+            var sessionModel = OnnxOpset.ForSession(modelPath);
+            var result = RunOne(modelPath, sessionModel, engine, phase, ct);
+            if (!sessionModel.Relabelled || result.Status != BenchStatus.Failed || engine == BenchEngine.TensorRt ||
+                ct.IsCancellationRequested) return result;
+            var asExported = RunOne(modelPath, sessionModel with { Path = modelPath, Relabelled = false }, engine, phase, ct);
+            return asExported.Status == BenchStatus.Done ? asExported : result;
+        }
+
+        private BenchmarkResult RunOne(string modelPath, OnnxOpset.SessionModel sessionModel, BenchEngine engine, Action<string> phase, CancellationToken ct)
+        {
             string model = Path.GetFileName(modelPath);
+            string sessionPath = sessionModel.Path;
             InferenceSession? session = null;
             CudaGraphRunner? graph = null;
             RunOptions? runOptionsToDispose = null;
@@ -192,7 +215,7 @@ namespace Whales2.AILogic
             try
             {
                 phase("Loading");
-                var (inputName, dims) = SessionFactory.ReadInput(modelPath);
+                var (inputName, dims) = SessionFactory.ReadInput(sessionPath);
                 if (dims.Length != 4)
                     return Result(model, engine, BenchStatus.NotSupported, $"Input {string.Join("x", dims)} isn't an image input");
                 if (dims[2] > 0 && dims[3] > 0 && dims[2] != dims[3])
@@ -204,10 +227,10 @@ namespace Whales2.AILogic
                 {
                     case BenchEngine.Cpu:
                         {
-                            using var options = SessionFactory.CreateSessionOptions();
+                            using var options = SessionFactory.CreateSessionOptions(onCpu: true);
                             SessionFactory.SetCpuThreads(options, onCpu: true);
                             options.AppendExecutionProvider_CPU();
-                            session = new InferenceSession(modelPath, options);
+                            session = new InferenceSession(sessionPath, options);
                             break;
                         }
 #if WHALES_DIRECTML
@@ -216,21 +239,23 @@ namespace Whales2.AILogic
                             using var options = SessionFactory.CreateSessionOptions();
                             SessionFactory.SetCpuThreads(options, onCpu: false);
                             options.AppendExecutionProvider_DML(_settings.DeviceId);
-                            session = new InferenceSession(modelPath, options);
+                            session = new InferenceSession(sessionPath, options);
                             break;
                         }
 #else
+                    case BenchEngine.Cuda or BenchEngine.CudaGraphs or BenchEngine.TensorRt when _cudnnMissing != null:
+                        return Result(model, engine, BenchStatus.NotSupported, _cudnnMissing, size);
                     case BenchEngine.Cuda:
                         {
                             using var options = SessionFactory.CreateSessionOptions();
                             SessionFactory.SetCpuThreads(options, onCpu: false);
                             SessionFactory.AppendCuda(options, _settings.DeviceId);
-                            session = new InferenceSession(modelPath, options);
+                            session = new InferenceSession(sessionPath, options);
                             break;
                         }
                     case BenchEngine.CudaGraphs:
                         {
-                            graph = CudaGraphRunner.TryCreate(modelPath, size, SessionFactory.CudaOptions(_settings.DeviceId),
+                            graph = CudaGraphRunner.TryCreate(sessionPath, size, SessionFactory.CudaOptions(_settings.DeviceId),
                                 SessionFactory.CreateSessionOptions, out string? reason, _settings.DeviceId);
                             if (graph == null)
                                 return Result(model, engine, BenchStatus.NotSupported, reason == null ? "CUDA graphs can't run it" : Explained(reason, engine, model), size);
@@ -243,7 +268,7 @@ namespace Whales2.AILogic
                                 return Result(model, engine, BenchStatus.NotSupported, "TensorRT isn't set up", size);
                             var problems = TensorRtSetup.PrepareForSession(trt);
                             if (problems.Count > 0) Debug.WriteLine($"TensorRT DLLs: {string.Join("; ", problems)}");
-                            string cache = TensorRtCacheFolder(modelPath, size, trt);
+                            string cache = TensorRtCacheFolder(sessionModel, size, trt);
                             phase(TensorRtSetup.HasEngine(cache) ? "Loading the TensorRT engine" : "Optimizing for TensorRT (first load only)");
                             using var options = SessionFactory.CreateSessionOptions();
                             SessionFactory.SetCpuThreads(options, onCpu: false);
@@ -251,7 +276,7 @@ namespace Whales2.AILogic
                                 SessionFactory.TensorRtOptions(_settings.DeviceId, cache, TimingCacheFolder(trt),
                                     SessionFactory.ProfileShape(inputName, dims, size)),
                                 _settings.DeviceId);
-                            session = new InferenceSession(modelPath, options);
+                            session = new InferenceSession(sessionPath, options);
                             break;
                         }
 #endif
@@ -346,11 +371,12 @@ namespace Whales2.AILogic
             return EngineErrorText.Explain(raw, name);
         }
 
-        private string TensorRtCacheFolder(string modelPath, int size, TensorRtCheck trt)
+        /// <summary>The same folder a live load uses (keyed on the model as exported, tagged when it runs as an opset copy).</summary>
+        private string TensorRtCacheFolder(OnnxOpset.SessionModel sessionModel, int size, TensorRtCheck trt)
         {
-            var file = new FileInfo(modelPath);
+            var (file, tag) = sessionModel.EngineCacheKey;
             string folder = Path.Combine(TensorRtSetup.CacheRoot, SessionFactory.EngineCacheFolderName(file.Name, file.Length, file.LastWriteTimeUtc,
-                size, _settings.GpuName ?? $"cuda{_settings.DeviceId}", trt.CacheId, OrtVersion() ?? ""));
+                size, _settings.GpuName ?? $"cuda{_settings.DeviceId}", trt.CacheId, (OrtVersion() ?? "") + tag));
             Directory.CreateDirectory(folder);
             return folder;
         }

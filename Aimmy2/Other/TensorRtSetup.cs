@@ -50,14 +50,17 @@ namespace Whales2.Other
     /// </summary>
     internal static class TensorRtSetup
     {
-        // onnxruntime_providers_tensorrt.dll (ONNX Runtime 1.23) imports nvinfer_10 and nvonnxparser_10 and loads
-        // nvinfer_plugin_10 at run time; nvinfer loads its builder resource DLL by name when it builds an engine.
+        // onnxruntime_providers_tensorrt.dll (ONNX Runtime 1.32, CUDA 13 build) imports nvinfer_10 and nvonnxparser_10
+        // (plus cuBLAS 13 and cuDNN 9, which CudaSetup provides) and loads nvinfer_plugin_10 at run time; nvinfer loads its
+        // builder resource DLL by name when it builds an engine. TensorRT must be its CUDA 13 build (CudaBuildOfDll).
         public static readonly string[] RequiredDlls = { "nvinfer_10.dll", "nvonnxparser_10.dll", "nvinfer_plugin_10.dll" };
         public const string BuilderResourcePattern = "nvinfer_builder_resource*_10.dll";
         public const string DownloadPage = "https://developer.nvidia.com/tensorrt";
         public const int RequiredMajor = 10;
         public const string NotSetUp = "TensorRT isn't set up.";
         private const string CopiedSource = "Copied from a folder";
+        /// <summary>whales-tensorrt.json's source for the TensorRT for CUDA 12 that Whales v2.6.8 to v2.10.0 downloaded.</summary>
+        private const string LegacyCuda12Source = "GitHub tensorrt-10.16.1.11";
 
         private static readonly Regex TensorRtDll = new(@"^(nvinfer|nvonnxparser)\w*\.dll$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex FolderVersion = new(@"^TensorRT[-_ ]?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -110,6 +113,11 @@ namespace Whales2.Other
             }
 
             bool fromPackage = record.Source == Package.Source;
+            // An earlier Whales' download (TensorRT for CUDA 12) or a copied CUDA 12 build: TensorRT 10 is built per CUDA major.
+            // The DLL says which; only when it can't be told does the source name the CUDA 12 download (v2.6.8 to v2.10.0).
+            if (WrongCudaBuild(dir) is string wrongBuild) return NotReady(wrongBuild + " Set up TensorRT again.");
+            if (!fromPackage && record.Source == LegacyCuda12Source && CudaBuildOfDll.TensorRt(dir) == null)
+                return NotReady("Whales' TensorRT folder has the CUDA 12 download from an earlier version of Whales. Set up TensorRT again.");
             if (fromPackage)
             {
                 foreach (var (name, file) in record.Files)
@@ -129,6 +137,7 @@ namespace Whales2.Other
         /// <summary>A folder on PATH or next to the app: the DLLs' version resources, else <see cref="FallbackVersion"/>.</summary>
         private static TensorRtCheck CheckFolder(string dir)
         {
+            if (WrongCudaBuild(dir) is string wrongBuild) return NotReady(wrongBuild);
             var fallback = new Lazy<Version?>(() => FallbackVersion(dir));
             var versions = RequiredDlls.ToDictionary(d => d, d => ReadVersion(Path.Combine(dir, d)) ?? fallback.Value, StringComparer.OrdinalIgnoreCase);
             if (VersionProblem(versions, out var version) is string problem) return NotReady(problem);
@@ -383,7 +392,7 @@ namespace Whales2.Other
             return list;
         }
 
-        /// <summary>"TensorRT-10.9.0.34.Windows.win10.cuda-12.8" names a CUDA 11 build? Then it's the wrong download.</summary>
+        /// <summary>"TensorRT-10.16.1.11.Windows.amd64.cuda-12.9" names a CUDA 12 build? Then it's the wrong download.</summary>
         public static string? CudaBuildProblem(string path)
         {
             foreach (var segment in path.Split('\\', '/').Where(s => s.Contains("TensorRT", StringComparison.OrdinalIgnoreCase)))
@@ -391,10 +400,20 @@ namespace Whales2.Other
                 var match = Regex.Match(segment, @"cuda[-_ ]?(\d+)", RegexOptions.IgnoreCase);
                 if (!match.Success) continue;
                 int major = int.Parse(match.Groups[1].Value);
-                if (major != 12) return $"This is TensorRT for CUDA {major}. Whales uses CUDA 12: download the TensorRT 10 zip for CUDA 12.x.";
+                if (major != CudaSetup.CudaMajor)
+                    return $"This is TensorRT for CUDA {major}. Whales uses CUDA {CudaSetup.CudaMajor}: download the TensorRT 10 zip for CUDA {CudaSetup.CudaMajor}.x.";
             }
             return null;
         }
+
+        /// <summary>
+        /// nvinfer_10.dll in the folder is built for another CUDA major than Whales' (TensorRT's CUDA 12 and CUDA 13 builds
+        /// share file names; the nvrtc name inside tells them apart). Null when it matches or can't be told.
+        /// </summary>
+        public static string? WrongCudaBuild(string dir) =>
+            CudaBuildOfDll.TensorRt(dir) is int major && major != CudaSetup.CudaMajor
+                ? $"This TensorRT is built for CUDA {major}, and Whales uses CUDA {CudaSetup.CudaMajor}."
+                : null;
 
         /// <summary>Finds the TensorRT 10 DLLs in a folder the user picked and checks them. Null with a reason when unusable.</summary>
         public static TensorRtSource? Inspect(string picked, out string? problem)
@@ -419,6 +438,11 @@ namespace Whales2.Other
             }
 
             if (CudaBuildProblem(dllFolder) is string cudaProblem) { problem = cudaProblem; return null; }
+            if (WrongCudaBuild(dllFolder) is string wrongBuild)
+            {
+                problem = wrongBuild + $" Download the TensorRT 10 zip for CUDA {CudaSetup.CudaMajor}.x.";
+                return null;
+            }
 
             var files = RequiredDlls.Select(d => Path.Combine(dllFolder, d)).ToList();
             try { files.AddRange(Directory.GetFiles(dllFolder, BuilderResourcePattern)); } catch { }
@@ -569,7 +593,9 @@ namespace Whales2.Other
         public static List<string> PrepareForSession(TensorRtCheck check)
         {
             if (!check.Ready || check.Folder == null) return new List<string> { check.Problem ?? NotSetUp };
-            CudaSetup.AddToProcessPath(new[] { check.Folder });
+            // First on PATH even if it's there already: nvinfer loads its builder resource by bare name, and an earlier
+            // folder (e.g. a CUDA 12 TensorRT that Check skipped) would hand it the wrong build's
+            CudaSetup.AddToProcessPath(new[] { check.Folder }, moveToFront: true);
             return CudaSetup.Preload(RequiredDlls.Select(d => Path.Combine(check.Folder, d)));
         }
 

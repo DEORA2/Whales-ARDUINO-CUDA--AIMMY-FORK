@@ -5,7 +5,7 @@
 .DESCRIPTION
     Every release ships both builds (attach all four zips):
 
-      CUDA (NVIDIA GPUs, CUDA 12 + cuDNN 9):
+      CUDA (NVIDIA GPUs, CUDA 13 + cuDNN 9):
         Whales-v<version>-Debug-x64.zip
         Whales-v<version>-app-only-ort<onnxruntime version>.zip
       DirectML (any DirectX 12 GPU):
@@ -22,6 +22,9 @@
         gh api repos/DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK/releases --jq '.[0].assets[].name'
     The CUDA full zip must come before the DirectML full zip.
 
+    Versions: every release raises only the third number by 1 (v2.10.0 -> v2.10.1). The script stops if <Version> in
+    Aimmy2.csproj isn't the latest release tag plus one, or that same version (a rebuild).
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File tools\Make-Release.ps1 -OutDir C:\temp\release
 .EXAMPLE
@@ -37,6 +40,53 @@ $project = Join-Path $repo 'Aimmy2\Aimmy2.csproj'
 
 $version = ([xml](Get-Content $project)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if (-not $version) { throw "No <Version> in $project" }
+
+# Every release goes up by 1 on the third number only (2.10.0 -> 2.10.1 -> 2.10.2). Rebuilding the latest released
+# version is allowed. Release tags come from GitHub, or from the local tags when it can't be reached.
+function Get-ReleasedVersions {
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $names = git -C $repo ls-remote --tags --refs origin 2>$null | ForEach-Object { ($_ -split 'refs/tags/', 2)[1] }
+        if ($LASTEXITCODE -ne 0 -or -not $names) { $names = git -C $repo tag --list 2>$null }
+    }
+    finally { $ErrorActionPreference = $eap }
+    foreach ($name in $names) { if ($name -match '^v(\d+\.\d+\.\d+)$') { [version]$Matches[1] } }
+}
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "<Version> $version must be three numbers, like 2.10.1" }
+$latest = Get-ReleasedVersions | Sort-Object -Descending | Select-Object -First 1
+if ($latest) {
+    $next = [version]::new($latest.Major, $latest.Minor, $latest.Build + 1)
+    if ([version]$version -eq $latest) {
+        Write-Warning "v$version is already released; rebuilding it. A new release must be v$next."
+    }
+    elseif ([version]$version -ne $next) {
+        throw "<Version> is $version, but the latest release is v$latest, so the next one must be $next (third number up by 1)"
+    }
+}
+
+# The CUDA build's "Set up TensorRT" downloads the files pinned in TensorRtPackage.cs from a GitHub pre-release: it must
+# be published with exactly those files before the app is, or every TensorRT setup fails on a missing download
+if ($Builds -contains 'CUDA') {
+    $pins = Get-Content (Join-Path $repo 'Aimmy2\Other\TensorRtPackage.cs') -Raw
+    if ($pins -notmatch 'Pinned\s*=\s*new\("[^"]+",\s*"([^"]+)"') { throw "No pinned TensorRT release tag in TensorRtPackage.cs" }
+    $trtTag = $Matches[1]
+    $wanted = [regex]::Matches($pins, '"([\w.]+\.dll\.zip)",\s*(\d+),') | ForEach-Object { [pscustomobject]@{ Name = $_.Groups[1].Value; Size = [long]$_.Groups[2].Value } }
+    if (-not $wanted) { throw "No pinned TensorRT assets in TensorRtPackage.cs" }
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $json = gh release view $trtTag --repo DEORA2/Whales-ARDUINO-CUDA--AIMMY-FORK --json assets,isDraft,isPrerelease 2>$null }
+    finally { $ErrorActionPreference = $eap }
+    if ($LASTEXITCODE -ne 0 -or -not $json) { throw "TensorRT pre-release $trtTag isn't on GitHub: publish its files (tools\Pack-TensorRt.py) before this release" }
+    $rel = ($json -join "`n") | ConvertFrom-Json
+    # A draft's files can't be downloaded by anyone else, and a full release would become "latest" for the updater
+    if ($rel.isDraft) { throw "TensorRT release $trtTag is still a draft: publish it (as a pre-release) before this release" }
+    if (-not $rel.isPrerelease) { throw "TensorRT release $trtTag must be a pre-release, or the updater takes it for the latest Whales release" }
+    $have = @{}
+    foreach ($asset in $rel.assets) { $have[$asset.name] = [long]$asset.size }
+    $bad = $wanted | Where-Object { $have[$_.Name] -ne $_.Size }
+    if ($bad) { throw "TensorRT pre-release $trtTag doesn't have the pinned files: $(($bad | ForEach-Object { $_.Name }) -join ', ')" }
+    Write-Host "TensorRT pre-release $trtTag has all $(@($wanted).Count) pinned files."
+}
+
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 

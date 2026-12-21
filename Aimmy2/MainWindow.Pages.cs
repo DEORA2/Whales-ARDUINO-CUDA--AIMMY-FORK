@@ -36,12 +36,13 @@ namespace Whales2
         private AboutMenuControl? _aboutMenu;
 
         private readonly Dictionary<string, FrameworkElement> _pages = new();
-        private static readonly string[] PageOrder = { "Home", "Aim", "Visuals", "Models", "Device", "Performance", "Settings" };
+        private static readonly string[] PageOrder = { "Home", "Aim", "Visuals", "Radar", "Models", "Device", "Performance", "Settings" };
         private static readonly Dictionary<string, string> PageSubtitles = new()
         {
             ["Home"] = "Status and quick setup",
             ["Aim"] = "When, where and how the crosshair moves",
             ["Visuals"] = "What gets drawn on your screen",
+            ["Radar"] = "Footsteps and gunfire around you, from the game's audio",
             ["Models"] = "Models, configs, game profiles and detection settings",
             ["Device"] = "Mouse hardware, board setup and screen capture",
             ["Performance"] = "Graphics card, engine and detection speed",
@@ -55,6 +56,7 @@ namespace Whales2
             ["Home"] = "See what the model sees, then switch aim on",
             ["Aim"] = "Turn aim on, pick your aim key and how fast it moves",
             ["Visuals"] = "What Whales draws on your screen",
+            ["Radar"] = "See where steps and shots come from, from the game's sound",
             ["Models"] = "Pick the AI model that finds players, and your configs",
             ["Device"] = "Connect the Arduino or RP2350 board that moves your mouse",
             ["Performance"] = "Your graphics card, the engine, and how fast detection runs",
@@ -173,6 +175,7 @@ namespace Whales2
                 // Home mirrors sliders from the other pages, so it is built last
                 _pages["Aim"] = BuildAimPage();
                 _pages["Visuals"] = BuildVisualsPage();
+                _pages[RadarPage] = BuildRadarPage();
                 _pages["Models"] = BuildModelsPage();
                 _pages["Device"] = BuildDevicePage();
                 _pages["Settings"] = BuildSettingsPage();
@@ -182,6 +185,8 @@ namespace Whales2
                 _pages["Home"] = BuildHomePage();
 
                 RestoreDropdowns(savedDropdowns);
+                // The radar's look was built while its Theme dropdown still showed its first item
+                ApplyRadarStyle();
             }
             finally
             {
@@ -255,6 +260,7 @@ namespace Whales2
             if (name == "Home") UpdateStatus();
             SetLiveViewVisible(name == "Home");
             SetPerformanceVisible(name == PerformancePage);
+            SetRadarVisible(name == RadarPage);
         }
 
         private void CyclePage(int direction)
@@ -348,6 +354,7 @@ namespace Whales2
             DisposeSketchBuilder();
             DisposeRp2350Setup();
             SetLiveViewVisible(false);
+            SetRadarVisible(false);
             SetPerformanceVisible(false);
         }
 
@@ -993,7 +1000,7 @@ namespace Whales2
             grid.Children.Add(value);
         }
 
-        private void UpdateHomePage(double fps, bool running, bool hasModel, string modelName, bool aimOn)
+        private void UpdateHomePage(FpsReading fps, bool running, bool hasModel, string modelName, bool aimOn)
         {
             if (_homeAimTitle == null || _homeAimSub == null) return;
 
@@ -1006,9 +1013,8 @@ namespace Whales2
                     : $"Switch it on, then hold {aimKey} to aim  ·  {modelName}";
             _homeAimSwitch?.Set(aimOn);
 
-            if (_homeFps != null) _homeFps.Text = fps > 0 ? Math.Round(fps).ToString() : "0";
-            if (_homeFpsSub != null)
-                _homeFpsSub.Text = fps <= 0 && IsAimingNow(running, aimOn) ? "waiting for the screen to change" : "frames per second";
+            if (_homeFps != null) _homeFps.Text = fps.Text;
+            if (_homeFpsSub != null) _homeFpsSub.Text = fps.Sub;
             if (_homeEngine != null) _homeEngine.Text = running ? AIManager.ExecutionProvider : "Idle";
 
             if (_homeDevice != null && _homeDeviceSub != null)
